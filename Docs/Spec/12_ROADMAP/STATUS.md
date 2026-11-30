@@ -1,0 +1,136 @@
+# Project Status
+
+Status: IN PROGRESS  
+Current milestone: M7 — Galaxy-scale representation  
+Last updated: 2026-11-30
+
+## Milestone status
+
+- [x] M0 Audit and project setup. Evidence: `Docs/AUDIT_M0.md` §6; commit `8f086f7`.
+- [x] M1 Core foundation. Evidence: see "M1 evidence"; commit `9a49c1e`.
+- [x] M2 Solar-system slice. Evidence: see "M2 evidence"; commit `a6bad6f`.
+- [x] M3 Visual production pipeline. Evidence: see "M3 evidence"; tag `m3`.
+- [x] M4 Planet presentation. Evidence: see "M4 evidence"; tag `m4`.
+- [x] M5 Exploration gameplay. Evidence: see "M5 evidence"; tag `m5`.
+- [x] M6 Procedural star systems. Evidence: see "M6 evidence"; tag `m6`.
+- [ ] M7 Galaxy-scale representation
+- [ ] M8 Advanced simulation
+- [ ] M9 Polish and release
+
+## Design boards (2026-11-30)
+
+The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIGN_BOARDS.md` (ADR-023). Every board element is marked Done, Planned (with a milestone), Stretch or Out. The adopted parameters are:
+- ship 28.5 × 18.2 × 6.7 m, 120 t, max 0.35 c (M9);
+- a sourced "Avg Temp" data row (M8);
+- galaxies and nebulae (M7);
+- simulation settings: gravity mode (M8), display mode and quality level (M9).
+
+## M6 evidence (2026-11-30)
+
+Gate: reproducibility and scientific-labelling review (IMPLEMENTATION_ROADMAP.md). Design: ADR-022.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Editor / Game build | `Tools\build.ps1` / `-Target UniverseExplorer` | Both succeeded |
+| Unit tests | `Tools\test.ps1` | **111 / 111 passed**. New `RUE.Procedural` (10 cases, listed below) |
+| Reproducibility | same run | Same seed gives byte-identical catalog JSON, independent of generation order; golden fixture `Data/TestVectors/procedural_neighbourhood-v1_seed42.json` matches (generator 1.0.0, profile v1) |
+| Validity sweep | same run | 300 seeds → 300 valid systems, 879 planets, 236 moons, 20 ringed bodies. Every system parses with 0 errors and 0 warnings and evaluates to finite states. Planets keep ≥ 8 mutual Hill radii between apoapsis and periapsis; moons lie within 3 R to 0.4 R_Hill |
+| Population | same run | 20,000 stars: each spectral class within 4σ of the profile's LeDrew (2001) fractions; masses within class ranges |
+| Runtime | `Tools\test.ps1 -Runtime` | **4 / 4 passed**, including `RUE.Runtime.ProceduralScenario`: visit seed 42 via the console, search, focus a generated planet, save → Sol → load regenerates the system, a bookmark into the system works from Sol |
+| Labelling review | `Tools\test.ps1 -Gallery` | System PS-3F3 (seed 1011): PROCEDURAL banner, message line, inspector notice, `procedural` classification and provenance rows, "(procedural)" in search. Kept in `Docs/Evidence/M6/` |
+
+New `RUE.Procedural` cases: SplitMix64 known answers (independent Python check), distributions, profile parsing and rejection, physics relations, ID round trip, reproducibility, golden fixture, 300-seed validity, class statistics.
+
+## M5 evidence (2026-11-30)
+
+Gate: end-to-end exploration scenarios pass (IMPLEMENTATION_ROADMAP.md, TEST_PLAN.md "Runtime acceptance scenarios"). Design: ADR-021.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Editor / Game build | `Tools\build.ps1` / `-Target UniverseExplorer` | Both succeeded |
+| Unit tests | `Tools\test.ps1` | **101 / 101 passed**. New: `RUE.Exploration.Flight` (11 cases, including landing from 10 km on the Moon in under 60 s at ≤ 3 m/s, never penetrating a surface, determinism, non-finite input), `RUE.Save.ExplorationState` (8 cases: exact round trip, newer-version / schema / NaN / range / ID / duplicate rejection, all-or-nothing, atomic write with `.bak`, slot names), 3D marker occlusion, speed formatting |
+| End-to-end scenario | `Tools\test.ps1 -Runtime` | **3 / 3 passed**. `RUE.Runtime.ExplorationScenario` (21 s) covers:<br>• launch on Earth (logged; the Sun is not falsely "visited")<br>• search Mars and fly there (distance strictly decreasing every frame: no coordinate jumps)<br>• map and back, with the selection and view restored exactly<br>• bookmark round trip<br>• save → perturb → load (time bit-exact, selection, view and log restored)<br>• corrupt save rejected with no state change<br>• ship landing autopilot from 300 m on the Moon (touchdown ≤ 3 m/s, resting on the 3 m gear)<br>• save while landed → lift off → load (landed again at the same body-fixed spot) |
+| Visual review | `Tools\test.ps1 -Gallery` | 14 framings, adding the ship in low Earth orbit and landed on the Moon (near-surface patch, horizon, star-lit ship, no markers below the horizon). Kept in `Docs/Evidence/M5/` |
+| Performance profile | same run, `gallery_fps.csv` | Ship framings: **33–45 FPS** average on the audited iGPU (the lit ship adds a shadow-casting directional light); other framings unchanged (33–58 FPS) |
+
+## M4 evidence (2026-11-30)
+
+Gate: visual review and performance profile (IMPLEMENTATION_ROADMAP.md). Design: ADR-020.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Material generation | `Tools\Unreal\run_python.ps1 Tools\Unreal\create_materials.py` (v1.1.0) | 7 materials (adds `M_RueAtmosphere`, `M_RueClouds`; ring shadow in `M_RueRing`), 0 Python errors |
+| Editor / Game build | `Tools\build.ps1` / `-Target UniverseExplorer` | Both succeeded. The Game target first failed because an M3 asset test used the editor-only `UStaticMesh::IsNaniteEnabled`; game builds now check `HasValidNaniteData()` instead |
+| Unit tests | `Tools\test.ps1` | **81 / 81 passed** (new: orbit drawing path passes exactly through the body, refined to < 1e-6 of the circumference) |
+| Runtime scenario | `Tools\test.ps1 -Runtime` | 2 / 2 passed |
+| Visual review | `Tools\test.ps1 -Gallery` | 12 framings reviewed. Earth: lit-limb atmosphere and a rotating cloud layer. Crescent: no orbit line across the disc after the sampling fix. Saturn 2017 solstice: planet shadow falls across the rings on the antisolar side. Close approach (Earth at 2,629 km, Moon at 1,263 km altitude): smooth LOD0 silhouettes, no jitter. Kept in `Docs/Evidence/M4/` |
+| Performance profile | same run, `gallery_fps.csv` | Audited iGPU (UHD 630), 1280×720: **36–58 FPS average** per framing; worst frame 28–48 ms, except one 0.64 s hitch on the first shot (first-use shader/streaming) |
+
+## M3 evidence (2026-11-30)
+
+| Check | Command | Observed result |
+|---|---|---|
+| Blender generation (5.2.2 LTS, headless) | `Tools\Blender\run_blender.ps1 Tools\Blender\scripts\make_{planet_kit,spacecraft_explorer,asteroid}_v001.py` | 7 assets, all validations passed. Planet sphere LOD0 16,128 tris and LOD1 2,208; ring annulus 512; spacecraft 4,532 tris, 21.6 × 11.3 × 5.9 m, nose +X; collision proxy 12; asteroid LOD0 5,120 and LOD1 320 (seed 7341) |
+| Unreal import | `Tools\Unreal\run_python.ps1 Tools\Unreal\import_assets.py` | 7 / 7 passed bounds and axis checks (cm, Y mirrored); Nanite disabled. Report: `Data/Reports/asset_import_report.json` |
+| Fresh-process verification | `Tools\test.ps1` | **80 / 80 passed**, including `RUE.Assets.GeneratedMeshes` (triangles, slots and bounds exactly equal Blender) |
+| In-app use | `Tools\test.ps1 -Gallery` | Bodies use the Blender spheres (LOD0 above 48 px) and Saturn uses the annulus; smooth silhouettes confirmed visually |
+
+Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/Manifests/*.json`.
+
+## M2 evidence (2026-11-30)
+
+| Check | Command | Observed result |
+|---|---|---|
+| Data import | `python -I Tools\Data\build_solar_system_catalog.py` | 10 objects, 36 Horizons vectors. Worst planet error is 4.50× JPL nominal (acceptance ≤ 5×); Moon worst is 13,587 km (≤ 25,000 km). Report: `Data/Reports/solar_system_import_report.md` |
+| Material generation | `Tools\Unreal\run_python.ps1 Tools\Unreal\create_materials.py` | 5 materials generated, 0 Python errors |
+| Editor build / Game build | `Tools\build.ps1` / `-Target UniverseExplorer` | Both succeeded with no warnings |
+| Unit tests | `Tools\test.ps1` | **79 / 79 passed**: orbit, Horizons validation, IAU rotation, parser v2, scaled space, search, inspector, formatting, plus all M1 tests |
+| Horizons validation (in the tests) | — | C++ against the Python reference: worst 0.006 m. Worst error / bound: 0.90 |
+| Rotation model | — | All 8 planetary obliquities match NSSDC values (Mars 25.19° needs the IAU periodic terms); Earth sidereal day 86,164.09 s; Venus 243.02 d retrograde |
+| Runtime scenario | `Tools\test.ps1 -Runtime` | Passed: 10 body visuals, search/select/reject, Saturn focus transition, and time flow at 86,400× tracking Earth's orbital motion (sim 386,115 s vs 386,108 s expected) |
+| Visual review | `Tools\test.ps1 -Gallery` | 8 framings captured; key shots kept in `Docs/Evidence/M2/`. Rendered at **41 FPS** on the audited iGPU |
+
+## Requirement coverage
+
+| ID | State | Evidence / gap |
+|---|---|---|
+| RUE-001 | Met (dev build) | Launches into the 3D solar system with UI. Packaged build: M9 |
+| RUE-002 | Met | Stable ID tests |
+| RUE-003 | Met | SI units and provenance on every science block (test "provenance on every science block") |
+| RUE-004 | Met | Frame and scaled-space tests; camera-relative rendering replaces origin rebasing (ADR-016) |
+| RUE-005 | Met | Clock tests plus runtime checks |
+| RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
+| RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
+| RUE-008 | Met | 111 unit tests and 4 runtime scenarios |
+| RUE-009 | Met | Validated against 36 JPL Horizons vectors |
+| RUE-010 | Partial | Orbit, free, ship and map views; log-speed flights from 3 m (landed) to 1e21 m, with a monotonic approach verified. Galaxy-scale bands: M7 |
+| RUE-011 | Met (illustrative) | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). No mapped imagery (disclosed) |
+| RUE-012 | Met | Search by exact ID, name, prefix and tag, with parent disambiguation |
+| RUE-013 | Met | Deterministic generator: byte-identical output per seed, golden fixture, seed and generator version recorded in every dataset (ADR-022) |
+| RUE-015 | Met | JSON exploration state (time, view, selection, bookmarks, discoveries): exact round-trip test and runtime save/load/reject scenario |
+| RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. No terrain relief |
+
+## Known limitations (after M5)
+
+- Surface appearance is procedural and illustrative (disclosed in the UI). Up close, surfaces are soft: there is no texture or height data.
+- The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
+- The planet shadows the rings, but the rings don't shadow the planet. Moons cast no eclipse shadows.
+- The orbit camera always centres the focused body; horizon views use the ship or the free camera.
+- Spacecraft flight is assisted (speed scales with distance to the nearest surface), not orbital mechanics. There is no gravity or damage model.
+- The near-surface patch is a smooth sphere with the illustrative pattern: no terrain relief or detail texture, and the ship casts no shadow on the ground.
+- Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
+- One star system is loaded at a time: Sol or a single procedural system (G / Home / `rue.System.*`). Placing many systems in a galaxy is M7.
+- Procedural systems are bit-reproducible on the same build and platform only (std math library); a different compiler may need the golden fixture regenerated after review (ADR-022).
+- Procedural systems contain single main-sequence stars only: no binaries, giants or remnants. Planet radii follow the mean mass–radius relation, without scatter.
+- The first gallery shot has a one-off hitch of about 0.6 s (first-use shaders and streaming).
+- The clock is per game world (ADR-006).
+- Duplicate JSON keys are not detected.
+- Packaging is unverified (M9).
+
+## Current blockers
+
+- None for M7–M8. Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware (recorded, not blocking).
+
+## Update rules
+
+Update this file after every accepted milestone. Do not check a box without evidence.

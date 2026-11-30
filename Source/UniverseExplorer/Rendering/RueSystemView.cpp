@@ -1,0 +1,630 @@
+#include "Rendering/RueSystemView.h"
+
+#include "Astronomy/RueOrbit.h"
+#include "Astronomy/RueRotation.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/LineBatchComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Core/RueSelectionSubsystem.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Math/RandomStream.h"
+#include "ProceduralMeshComponent.h"
+#include "Rendering/RueAssets.h"
+#include "Rendering/RueScaledSpace.h"
+#include "Simulation/RueSimulationSubsystem.h"
+#include "UniverseExplorer.h"
+
+namespace
+{
+	const TCHAR* SphereMeshPath = TEXT("/Engine/BasicShapes/Sphere.Sphere");
+	const TCHAR* PlaneMeshPath = TEXT("/Engine/BasicShapes/Plane.Plane");
+	const TCHAR* BodyMaterialPath = TEXT("/Game/Generated/Materials/M_RueBody.M_RueBody");
+	const TCHAR* StarMaterialPath = TEXT("/Game/Generated/Materials/M_RueStar.M_RueStar");
+	const TCHAR* RingMaterialPath = TEXT("/Game/Generated/Materials/M_RueRing.M_RueRing");
+	const TCHAR* GlowMaterialPath = TEXT("/Game/Generated/Materials/M_RueGlow.M_RueGlow");
+	const TCHAR* StarfieldMaterialPath = TEXT("/Game/Generated/Materials/M_RueStarfield.M_RueStarfield");
+	const TCHAR* AtmosphereMaterialPath = TEXT("/Game/Generated/Materials/M_RueAtmosphere.M_RueAtmosphere");
+	const TCHAR* CloudMaterialPath = TEXT("/Game/Generated/Materials/M_RueClouds.M_RueClouds");
+
+	/** Shell radii relative to the body (illustrative presentation, not atmospheric scale heights). */
+	constexpr double AtmosphereShellScale = 1.025;
+	constexpr double CloudShellScale = 1.008;
+
+	/** Engine basic shapes: sphere radius 50 uu, plane 100 x 100 uu in XY. */
+	constexpr double BasicShapeHalfSizeUU = 50.0;
+	/** Background star shell, beyond every compressed body distance (< UE large-world limit). */
+	constexpr double SkyRadiusUU = 4.0e11;
+	constexpr int32 BackgroundStarCount = 6000;
+	constexpr int32 BackgroundStarSeed = 20261130;
+	constexpr int32 OrbitSegments = 192;
+
+	FLinearColor Linear(const FColor& Color)
+	{
+		return FLinearColor::FromSRGBColor(Color);
+	}
+
+	FVector ToVector(const FVector3d& V)
+	{
+		return FVector(V.X, V.Y, V.Z);
+	}
+
+	double MeanRadiusM(const FRueCelestialBodyRecord& Record)
+	{
+		return Record.MeanRadiusM.Get(Record.Radii.IsSet() ? Record.Radii->EquatorialAM : 1.0e6);
+	}
+
+	void ApplyBodyStyle(UMaterialInstanceDynamic* Material, const FRuePresentation& Presentation)
+	{
+		Material->SetVectorParameterValue(TEXT("BaseColor"), Linear(Presentation.Color));
+		Material->SetVectorParameterValue(TEXT("SecondaryColor"), Linear(Presentation.SecondaryColor));
+		Material->SetVectorParameterValue(TEXT("AtmosphereColor"), Linear(Presentation.AtmosphereColor.Get(Presentation.Color)));
+		Material->SetScalarParameterValue(TEXT("AtmosphereStrength"), static_cast<float>(Presentation.AtmosphereStrength));
+		struct FStyle { float Bands, BandFrequency, Noise, NoiseScale, Threshold; };
+		FStyle Style = { 0.0f, 14.0f, 0.55f, 4.0f, 0.0f };
+		switch (Presentation.Style)
+		{
+		case ERuePresentationStyle::EarthLike: Style = { 0.0f, 14.0f, 1.0f, 2.2f, 0.08f }; break;
+		case ERuePresentationStyle::Cloudy: Style = { 0.18f, 6.0f, 0.25f, 3.0f, 0.0f }; break;
+		case ERuePresentationStyle::GasGiant: Style = { 0.6f, 9.0f, 0.1f, 5.0f, 0.0f }; break;
+		case ERuePresentationStyle::IceGiant: Style = { 0.18f, 10.0f, 0.05f, 3.0f, 0.0f }; break;
+		default: break;
+		}
+		Material->SetScalarParameterValue(TEXT("BandStrength"), Style.Bands);
+		Material->SetScalarParameterValue(TEXT("BandFrequency"), Style.BandFrequency);
+		Material->SetScalarParameterValue(TEXT("NoiseStrength"), Style.Noise);
+		Material->SetScalarParameterValue(TEXT("NoiseScale"), Style.NoiseScale);
+		Material->SetScalarParameterValue(TEXT("NoiseThreshold"), Style.Threshold);
+	}
+
+	FRuePresentation DefaultPresentation(ERueObjectType Type)
+	{
+		FRuePresentation Presentation;
+		Presentation.Style = Type == ERueObjectType::Star ? ERuePresentationStyle::Star : ERuePresentationStyle::Rocky;
+		Presentation.Color = Type == ERueObjectType::Star ? FColor(255, 242, 214) : FColor(150, 150, 150);
+		Presentation.SecondaryColor = FColor(100, 100, 100);
+		return Presentation;
+	}
+}
+
+ARueSystemView::ARueSystemView()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	OrbitLines = CreateDefaultSubobject<ULineBatchComponent>(TEXT("OrbitLines"));
+	OrbitLines->SetupAttachment(RootComponent);
+	Starfield = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Starfield"));
+	Starfield->SetupAttachment(RootComponent);
+	Starfield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Starfield->SetCastShadow(false);
+	SurfacePatch = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SurfacePatch"));
+	SurfacePatch->SetupAttachment(RootComponent);
+	SurfacePatch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SurfacePatch->SetCastShadow(false);
+	SurfacePatch->SetVisibility(false);
+	SetActorEnableCollision(false);
+}
+
+void ARueSystemView::BeginPlay()
+{
+	Super::BeginPlay();
+	SetActorLocation(FVector::ZeroVector);
+	BuildStarfield();
+	RebuildIfNeeded();
+}
+
+UStaticMeshComponent* ARueSystemView::MakeMeshComponent(UStaticMesh* Mesh, UMaterialInterface* Material, const TCHAR* Name)
+{
+	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), Name));
+	Component->SetStaticMesh(Mesh);
+	Component->SetMobility(EComponentMobility::Movable);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetCastShadow(false);
+	Component->bReceivesDecals = false;
+	Component->SetupAttachment(RootComponent);
+	Component->RegisterComponent();
+	if (Material)
+	{
+		Component->SetMaterial(0, Material);
+	}
+	OwnedComponents.Add(Component);
+	return Component;
+}
+
+void ARueSystemView::RebuildIfNeeded()
+{
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	if (!Simulation)
+	{
+		return;
+	}
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const uint32 Revision = Simulation->GetCatalogRevision();
+	if (Revision == BuiltCatalogRevision)
+	{
+		return;
+	}
+
+	for (UStaticMeshComponent* Component : OwnedComponents)
+	{
+		if (Component)
+		{
+			Component->DestroyComponent();
+		}
+	}
+	OwnedComponents.Reset();
+	OwnedMaterials.Reset();
+	Visuals.Reset();
+
+	SphereLod0 = Rue::Assets::LoadGeneratedMesh(Rue::Assets::PlanetSphereLod0, SphereMeshPath);
+	SphereLod1 = Rue::Assets::LoadGeneratedMesh(Rue::Assets::PlanetSphereLod1, SphereMeshPath);
+	UStaticMesh* Sphere = SphereLod1;
+	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, PlaneMeshPath);
+	UStaticMesh* RingMesh = Rue::Assets::LoadGeneratedMesh(Rue::Assets::PlanetRing, PlaneMeshPath);
+	UMaterialInterface* BodyMaterial = LoadObject<UMaterialInterface>(nullptr, BodyMaterialPath);
+	UMaterialInterface* StarMaterial = LoadObject<UMaterialInterface>(nullptr, StarMaterialPath);
+	UMaterialInterface* RingMaterial = LoadObject<UMaterialInterface>(nullptr, RingMaterialPath);
+	UMaterialInterface* GlowMaterial = LoadObject<UMaterialInterface>(nullptr, GlowMaterialPath);
+	UMaterialInterface* AtmosphereMaterial = LoadObject<UMaterialInterface>(nullptr, AtmosphereMaterialPath); // optional (M4)
+	UMaterialInterface* CloudMaterial = LoadObject<UMaterialInterface>(nullptr, CloudMaterialPath);           // optional (M4)
+	if (!Sphere || !Plane || !BodyMaterial || !StarMaterial || !RingMaterial || !GlowMaterial)
+	{
+		UE_LOG(LogRue, Error, TEXT("System view: missing meshes or generated materials (run Tools/Unreal/run_python.ps1 Tools/Unreal/create_materials.py)"));
+		return;
+	}
+
+	for (int32 Index = 0; Index < Ephemeris.Num(); ++Index)
+	{
+		const FRueCelestialBodyRecord& Record = Ephemeris.GetRecord(Index);
+		const FRuePresentation Presentation = Record.Presentation.Get(DefaultPresentation(Record.ObjectType));
+		FBodyVisual& Visual = Visuals.AddDefaulted_GetRef();
+		Visual.EphemerisIndex = Index;
+		Visual.bIsStar = Record.ObjectType == ERueObjectType::Star;
+		const double Mean = MeanRadiusM(Record);
+		Visual.RadiiM = Record.Radii.IsSet() ? FVector3d(Record.Radii->EquatorialAM, Record.Radii->EquatorialBM, Record.Radii->PolarM) : FVector3d(Mean, Mean, Mean);
+
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Visual.bIsStar ? StarMaterial : BodyMaterial, this);
+		OwnedMaterials.Add(Material);
+		if (Visual.bIsStar)
+		{
+			Material->SetVectorParameterValue(TEXT("StarColor"), Linear(Presentation.Color));
+			Material->SetScalarParameterValue(TEXT("StarIntensity"), 6.0f);
+			Material->SetScalarParameterValue(TEXT("LimbDarkening"), 0.6f);
+
+			Visual.GlowMaterial = UMaterialInstanceDynamic::Create(GlowMaterial, this);
+			OwnedMaterials.Add(Visual.GlowMaterial);
+			Visual.GlowMaterial->SetVectorParameterValue(TEXT("GlowColor"), Linear(Presentation.SecondaryColor));
+			Visual.GlowMaterial->SetScalarParameterValue(TEXT("GlowIntensity"), 1.2f);
+			Visual.GlowMaterial->SetScalarParameterValue(TEXT("GlowFalloff"), 3.2f);
+			Visual.Glow = MakeMeshComponent(Plane, Visual.GlowMaterial, TEXT("Glow"));
+			Visual.Glow->SetTranslucentSortPriority(10);
+		}
+		else
+		{
+			ApplyBodyStyle(Material, Presentation);
+			if (AtmosphereMaterial && Presentation.AtmosphereColor.IsSet() && Presentation.AtmosphereStrength > 0.0)
+			{
+				Visual.AtmosphereMaterial = UMaterialInstanceDynamic::Create(AtmosphereMaterial, this);
+				OwnedMaterials.Add(Visual.AtmosphereMaterial);
+				Visual.AtmosphereMaterial->SetVectorParameterValue(TEXT("AtmosphereColor"), Linear(*Presentation.AtmosphereColor));
+				Visual.AtmosphereMaterial->SetScalarParameterValue(TEXT("AtmosphereStrength"), static_cast<float>(1.6 * Presentation.AtmosphereStrength));
+				Visual.Atmosphere = MakeMeshComponent(SphereLod1, Visual.AtmosphereMaterial, TEXT("Atmosphere"));
+					Visual.Atmosphere->SetTranslucentSortPriority(2); // shells share the body centre: fixed order clouds < atmosphere < rings
+			}
+			if (CloudMaterial && Presentation.Style == ERuePresentationStyle::EarthLike)
+			{
+				Visual.CloudMaterial = UMaterialInstanceDynamic::Create(CloudMaterial, this);
+				OwnedMaterials.Add(Visual.CloudMaterial);
+					// Illustrative cloud field: ~20% opaque cover in smaller cells (tuned in the M4 gallery review).
+					Visual.CloudMaterial->SetScalarParameterValue(TEXT("CloudScale"), 7.0f);
+					Visual.CloudMaterial->SetScalarParameterValue(TEXT("CloudCoverage"), 0.28f);
+					Visual.CloudMaterial->SetScalarParameterValue(TEXT("CloudOpacity"), 0.8f);
+				Visual.Clouds = MakeMeshComponent(SphereLod1, Visual.CloudMaterial, TEXT("Clouds"));
+					Visual.Clouds->SetTranslucentSortPriority(1);
+			}
+		}
+		Visual.Material = Material;
+		Visual.Mesh = MakeMeshComponent(Sphere, Material, *FString::Printf(TEXT("Body_%s"), *Record.Id.ToString()));
+
+		if (Record.Rings.IsSet())
+		{
+			const FRueRingSystem& Rings = Record.Rings->Value;
+			Visual.RingOuterRadiusM = Rings.OuterRadiusM;
+			Visual.RingMaterial = UMaterialInstanceDynamic::Create(RingMaterial, this);
+			OwnedMaterials.Add(Visual.RingMaterial);
+			auto BandEdge = [&Rings](const TCHAR* Name, bool bOuter, double Fallback)
+			{
+				for (const FRueRingBand& Band : Rings.Bands)
+				{
+					if (Band.Name == Name)
+					{
+						return (bOuter ? Band.OuterRadiusM : Band.InnerRadiusM) / Rings.OuterRadiusM;
+					}
+				}
+				return Fallback;
+			};
+			Visual.RingMaterial->SetScalarParameterValue(TEXT("InnerFraction"), static_cast<float>(Rings.InnerRadiusM / Rings.OuterRadiusM));
+			Visual.RingMaterial->SetVectorParameterValue(TEXT("RingEdges"), FLinearColor(
+				static_cast<float>(BandEdge(TEXT("C"), true, 0.672)), static_cast<float>(BandEdge(TEXT("B"), true, 0.859)),
+				static_cast<float>(BandEdge(TEXT("A"), false, 0.894)), 1.0f));
+			Visual.RingMaterial->SetVectorParameterValue(TEXT("RingColor"), Linear(Presentation.Color));
+			Visual.Ring = MakeMeshComponent(RingMesh, Visual.RingMaterial, TEXT("Rings"));
+				Visual.Ring->SetTranslucentSortPriority(3);
+		}
+	}
+	BuiltCatalogRevision = Revision;
+	UE_LOG(LogRue, Log, TEXT("System view built: %d bodies"), Visuals.Num());
+}
+
+void ARueSystemView::BuildStarfield()
+{
+	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, StarfieldMaterialPath);
+	FRandomStream Random(BackgroundStarSeed);
+
+	// Concentrate procedural stars towards the real galactic plane (north galactic pole: RA 192.85948, Dec 27.12825, ICRF).
+	const double PoleRa = FMath::DegreesToRadians(192.85948), PoleDec = FMath::DegreesToRadians(27.12825);
+	const FVector3d GalacticNorth = Rue::Rotation::IcrfToEclipticJ2000().RotateVector(
+		FVector3d(FMath::Cos(PoleDec) * FMath::Cos(PoleRa), FMath::Cos(PoleDec) * FMath::Sin(PoleRa), FMath::Sin(PoleDec)));
+	const FVector3d AxisX = GalacticNorth.Cross(FVector3d(0.0, 0.0, 1.0)).GetSafeNormal();
+	const FVector3d AxisY = GalacticNorth.Cross(AxisX);
+
+	TArray<FVector> Vertices;
+	TArray<int32> Triangles;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UVs;
+	TArray<FLinearColor> Colors;
+	TArray<FProcMeshTangent> Tangents;
+	for (int32 Star = 0; Star < BackgroundStarCount; ++Star)
+	{
+		FVector3d Direction;
+		if (Random.FRand() < 0.65f)
+		{
+			const double Longitude = Random.FRandRange(0.0f, 2.0f * PI);
+			const double Latitude = (Random.FRand() < 0.5f ? -1.0 : 1.0) * -0.18 * FMath::Loge(FMath::Max(1.0e-6, static_cast<double>(Random.FRand())));
+			const double ClampedLat = FMath::Clamp(Latitude, -UE_DOUBLE_HALF_PI, UE_DOUBLE_HALF_PI);
+			Direction = (AxisX * FMath::Cos(Longitude) + AxisY * FMath::Sin(Longitude)) * FMath::Cos(ClampedLat) + GalacticNorth * FMath::Sin(ClampedLat);
+		}
+		else
+		{
+			Direction = FVector3d(Random.GetUnitVector());
+		}
+		const FVector3d Center = Rue::ScaledSpace::DomainDirectionToUnreal(Direction.GetSafeNormal()) * SkyRadiusUU;
+		const double Brightness = FMath::Pow(static_cast<double>(Random.FRand()), 3.0);
+		const double SizeRad = 0.0008 * (0.6 + 1.4 * Brightness);
+		const FVector3d Up = FMath::Abs(Center.GetSafeNormal().Z) < 0.9 ? FVector3d(0, 0, 1) : FVector3d(1, 0, 0);
+		const FVector3d U = Center.GetSafeNormal().Cross(Up).GetSafeNormal();
+		const FVector3d V = Center.GetSafeNormal().Cross(U);
+		const float Pick = Random.FRand();
+		const FLinearColor Tint = Pick < 0.3f ? FLinearColor(0.72f, 0.82f, 1.0f) : (Pick < 0.7f ? FLinearColor(1.0f, 1.0f, 1.0f) : FLinearColor(1.0f, 0.84f, 0.62f));
+		const FLinearColor Color = Tint * static_cast<float>(0.12 + 1.6 * Brightness);
+		const int32 Base = Vertices.Num();
+		for (int32 Corner = 0; Corner < 3; ++Corner)
+		{
+			const double Angle = Corner * UE_DOUBLE_TWO_PI / 3.0;
+			Vertices.Add(ToVector(Center + (U * FMath::Cos(Angle) + V * FMath::Sin(Angle)) * (SkyRadiusUU * SizeRad)));
+			Normals.Add(ToVector(-Center.GetSafeNormal()));
+			UVs.Add(FVector2D(0.5, 0.5));
+			Colors.Add(Color);
+		}
+		Triangles.Append({ Base, Base + 1, Base + 2 });
+	}
+	Starfield->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, false);
+	if (Material)
+	{
+		Starfield->SetMaterial(0, Material);
+	}
+}
+
+double ARueSystemView::PixelsPerRadian() const
+{
+	double ViewportWidth = 1280.0;
+	if (GEngine && GEngine->GameViewport)
+	{
+		FVector2D Size;
+		GEngine->GameViewport->GetViewportSize(Size);
+		ViewportWidth = Size.X > 1.0 ? Size.X : ViewportWidth;
+	}
+	double FovDeg = 60.0;
+	if (const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		if (Controller->PlayerCameraManager)
+		{
+			FovDeg = Controller->PlayerCameraManager->GetFOVAngle();
+		}
+	}
+	return (ViewportWidth * 0.5) / FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5));
+}
+
+void ARueSystemView::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	SetActorLocation(FVector::ZeroVector);
+	RebuildIfNeeded();
+
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	if (!Simulation)
+	{
+		return;
+	}
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	if (States.Num() != Visuals.Num())
+	{
+		return;
+	}
+
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	const ARueExplorerPawn* Pawn = Controller ? Cast<ARueExplorerPawn>(Controller->GetPawn()) : nullptr;
+	const FVector3d CameraM = Pawn ? Pawn->GetCameraPositionM() : FVector3d(0.0, -2.0e11, 5.0e10);
+	const int32 StarIndex = Ephemeris.GetPrimaryStarIndex();
+	const FVector3d StarPositionM = States.IsValidIndex(StarIndex) ? States[StarIndex].PositionM : FVector3d::ZeroVector;
+	const double PixelsPerRad = PixelsPerRadian();
+
+	int32 SelectedIndex = INDEX_NONE;
+	if (const URueSelectionSubsystem* Selection = GetWorld()->GetSubsystem<URueSelectionSubsystem>())
+	{
+		SelectedIndex = Selection->HasSelection() ? Ephemeris.FindIndex(Selection->GetSelected()) : INDEX_NONE;
+	}
+
+	Placements.SetNum(Visuals.Num());
+	for (int32 VisualIndex = 0; VisualIndex < Visuals.Num(); ++VisualIndex)
+	{
+		FBodyVisual& Visual = Visuals[VisualIndex];
+		const FRueBodyState& State = States[Visual.EphemerisIndex];
+		const FRueCelestialBodyRecord& Record = Ephemeris.GetRecord(Visual.EphemerisIndex);
+		const Rue::ScaledSpace::FPlacement Placement = Rue::ScaledSpace::Place(State.PositionM - CameraM);
+		const double MeanRadius = MeanRadiusM(Record);
+		const double AngularRadius = Placement.DistanceM > MeanRadius ? FMath::Asin(MeanRadius / Placement.DistanceM) : UE_DOUBLE_HALF_PI;
+		const double PixelRadius = AngularRadius * PixelsPerRad;
+		const bool bMeshVisible = PixelRadius >= MinMeshPixelRadius && Placement.DistanceM > MeanRadius;
+
+		const FQuat Rotation = FQuat(Rue::ScaledSpace::DomainRotationToUnreal(State.BodyToEcliptic));
+		const FVector Location = ToVector(Placement.PositionUU);
+		const FVector3d BodyScaleUU = Visual.RadiiM * (Placement.SizeScale * 100.0 / BasicShapeHalfSizeUU);
+		UStaticMesh* const SphereForSize = PixelRadius > SphereLod0MinPixelRadius ? SphereLod0 : SphereLod1;
+		Visual.Mesh->SetVisibility(bMeshVisible);
+		if (bMeshVisible)
+		{
+			Visual.Mesh->SetStaticMesh(SphereForSize); // no-op when unchanged
+			Visual.Mesh->SetWorldTransform(FTransform(Rotation, Location, ToVector(BodyScaleUU)));
+		}
+
+		// Lighting comes from the true direction of the star, independent of the compressed placement.
+		const FVector3d ToStarDomain = (StarPositionM - State.PositionM).GetSafeNormal();
+		const FVector ToStar = ToVector(Rue::ScaledSpace::DomainDirectionToUnreal(ToStarDomain));
+		const FLinearColor SunParam(ToStar.X, ToStar.Y, ToStar.Z, 0.0f);
+		if (!Visual.bIsStar)
+		{
+			Visual.Material->SetVectorParameterValue(TEXT("SunDirection"), SunParam);
+		}
+
+		// M4 shells: same transform and LOD as the body, slightly larger.
+		auto UpdateShell = [&](UStaticMeshComponent* Shell, UMaterialInstanceDynamic* ShellMaterial, double Factor)
+		{
+			if (!Shell)
+			{
+				return;
+			}
+			Shell->SetVisibility(bMeshVisible);
+			if (bMeshVisible)
+			{
+				Shell->SetStaticMesh(SphereForSize);
+				Shell->SetWorldTransform(FTransform(Rotation, Location, ToVector(BodyScaleUU * Factor)));
+				ShellMaterial->SetVectorParameterValue(TEXT("SunDirection"), SunParam);
+			}
+		};
+		UpdateShell(Visual.Atmosphere, Visual.AtmosphereMaterial, AtmosphereShellScale);
+		UpdateShell(Visual.Clouds, Visual.CloudMaterial, CloudShellScale);
+
+		if (Visual.Ring)
+		{
+			const double RingPixels = PixelRadius * Visual.RingOuterRadiusM / MeanRadius;
+			const bool bRingVisible = RingPixels >= 1.0;
+			Visual.Ring->SetVisibility(bRingVisible);
+			if (bRingVisible)
+			{
+				const double RingScale = Visual.RingOuterRadiusM * Placement.SizeScale * 100.0 / BasicShapeHalfSizeUU;
+				Visual.Ring->SetWorldTransform(FTransform(Rotation, Location, FVector(RingScale)));
+				const double Elevation = FMath::Abs(FVector(Rotation.GetUpVector()).Dot(ToStar));
+				Visual.RingMaterial->SetScalarParameterValue(TEXT("RingLight"), static_cast<float>(0.25 + 0.75 * Elevation));
+				// Analytic planet shadow (M4): camera-relative world position == render position (camera at origin).
+				Visual.RingMaterial->SetVectorParameterValue(TEXT("PlanetCenter"), FLinearColor(Location.X, Location.Y, Location.Z, 0.0f));
+				Visual.RingMaterial->SetScalarParameterValue(TEXT("PlanetRadius"), static_cast<float>(Visual.RadiiM.X * Placement.SizeScale * 100.0));
+				Visual.RingMaterial->SetVectorParameterValue(TEXT("SunDirection"), SunParam);
+			}
+		}
+
+		if (Visual.Glow)
+		{
+			// Keep a minimum apparent size so the star stays visible from the outer system.
+			const double DistanceUU = Placement.PositionUU.Size();
+			const double GlowRadiusUU = FMath::Max(MeanRadius * Placement.SizeScale * 100.0 * 2.6, DistanceUU * 0.02);
+			const FRotator Facing = FRotationMatrix::MakeFromZ(-Location).Rotator();
+			Visual.Glow->SetWorldTransform(FTransform(Facing, Location, FVector(GlowRadiusUU / BasicShapeHalfSizeUU)));
+		}
+
+		FRueBodyPlacement& Out = Placements[VisualIndex];
+		Out.Id = Record.Id;
+		Out.Name = Record.Name;
+		Out.EphemerisIndex = Visual.EphemerisIndex;
+		Out.PositionUU = Location;
+		Out.DistanceM = Placement.DistanceM;
+		Out.AngularRadiusRad = AngularRadius;
+		Out.bMeshVisible = bMeshVisible;
+		Out.bIsStar = Visual.bIsStar;
+		Out.Depth = Ephemeris.GetDepth(Visual.EphemerisIndex);
+	}
+
+	UpdateSurfacePatch(CameraM);
+	UpdateOrbitLines(CameraM, SelectedIndex);
+}
+
+void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)
+{
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	if (PatchCatalogRevision != BuiltCatalogRevision)
+	{
+		PatchCatalogRevision = BuiltCatalogRevision;
+		PatchEphemerisIndex = INDEX_NONE;
+	}
+
+	// Nearest solid body (stars are skipped) by altitude above its mean surface.
+	int32 BestVisual = INDEX_NONE;
+	double BestAltitude = TNumericLimits<double>::Max();
+	for (int32 VisualIndex = 0; VisualIndex < Visuals.Num(); ++VisualIndex)
+	{
+		const FBodyVisual& Visual = Visuals[VisualIndex];
+		if (Visual.bIsStar || !States.IsValidIndex(Visual.EphemerisIndex))
+		{
+			continue;
+		}
+		const double Altitude = (CameraPositionM - States[Visual.EphemerisIndex].PositionM).Size() - MeanRadiusM(Ephemeris.GetRecord(Visual.EphemerisIndex));
+		if (Altitude < BestAltitude)
+		{
+			BestAltitude = Altitude;
+			BestVisual = VisualIndex;
+		}
+	}
+	const int32 Body = BestVisual != INDEX_NONE ? Visuals[BestVisual].EphemerisIndex : INDEX_NONE;
+	const double Radius = Body != INDEX_NONE ? MeanRadiusM(Ephemeris.GetRecord(Body)) : 0.0;
+	if (Body == INDEX_NONE || BestAltitude > FMath::Min(PatchMaxAltitudeM, 0.1 * Radius))
+	{
+		SurfacePatch->SetVisibility(false);
+		PatchEphemerisIndex = INDEX_NONE;
+		return;
+	}
+
+	const FRueBodyState& State = States[Body];
+	const FVector3d CentreBodyFixed = State.BodyToEcliptic.Inverse().RotateVector((CameraPositionM - State.PositionM).GetSafeNormal());
+	// Size the cap from at least 500 m altitude so small height changes near the ground do not rebuild it.
+	const double Altitude = FMath::Max(BestAltitude, 500.0);
+	const double HorizonRad = FMath::Acos(FMath::Clamp(Radius / (Radius + Altitude), -1.0, 1.0));
+	const double AngularRadius = FMath::Clamp(HorizonRad * 1.3, 0.002, 0.6);
+	const double MovedRad = FMath::Acos(FMath::Clamp(CentreBodyFixed.Dot(PatchCentreBodyFixed), -1.0, 1.0));
+	if (Body != PatchEphemerisIndex || MovedRad > 0.15 * PatchAngularRadiusRad || Altitude > 2.0 * PatchBuiltAltitudeM || Altitude < 0.5 * PatchBuiltAltitudeM)
+	{
+		BuildSurfacePatch(Radius, CentreBodyFixed, AngularRadius);
+		SurfacePatch->SetMaterial(0, Visuals[BestVisual].Material);
+		PatchEphemerisIndex = Body;
+		PatchCentreBodyFixed = CentreBodyFixed;
+		PatchAngularRadiusRad = AngularRadius;
+		PatchBuiltAltitudeM = Altitude;
+	}
+	// Body-centred component: the body centre is within the true-scale range whenever the camera is this close.
+	const Rue::ScaledSpace::FPlacement Placement = Rue::ScaledSpace::Place(State.PositionM - CameraPositionM);
+	SurfacePatch->SetWorldTransform(FTransform(FQuat(Rue::ScaledSpace::DomainRotationToUnreal(State.BodyToEcliptic)),
+		ToVector(Placement.PositionUU), FVector(Placement.SizeScale)));
+	SurfacePatch->SetVisibility(true);
+}
+
+void ARueSystemView::BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad)
+{
+	// Rings spaced quadratically: about 1/2300 of the cap radius at the centre, coarser towards the horizon.
+	constexpr int32 Rings = 48;
+	constexpr int32 Segments = 96;
+	const FVector3d Centre = CentreDirectionBodyFixed.GetSafeNormal();
+	const FVector3d E1 = (FMath::Abs(Centre.Z) < 0.9 ? Centre.Cross(FVector3d(0.0, 0.0, 1.0)) : Centre.Cross(FVector3d(1.0, 0.0, 0.0))).GetSafeNormal();
+	const FVector3d E2 = Centre.Cross(E1);
+
+	TArray<FVector> Vertices;
+	TArray<FVector> Normals;
+	TArray<int32> Triangles;
+	Vertices.Reserve(1 + Rings * Segments);
+	Normals.Reserve(1 + Rings * Segments);
+	Triangles.Reserve(3 * Segments * (2 * Rings - 1));
+	// Vertices lie exactly on the sphere, in the body's (Unreal-axis) local frame, in cm. The body material
+	// derives its pattern from the normalised local position, so the patch matches the globe.
+	auto AddVertex = [&](const FVector3d& Direction)
+	{
+		const FVector3d Local = Rue::ScaledSpace::DomainDirectionToUnreal(Direction.GetSafeNormal());
+		Vertices.Add(ToVector(Local * (RadiusM * 100.0)));
+		Normals.Add(ToVector(Local));
+	};
+	AddVertex(Centre);
+	for (int32 Ring = 1; Ring <= Rings; ++Ring)
+	{
+		const double Theta = AngularRadiusRad * FMath::Square(static_cast<double>(Ring) / Rings);
+		for (int32 Segment = 0; Segment < Segments; ++Segment)
+		{
+			const double Phi = UE_DOUBLE_TWO_PI * Segment / Segments;
+			AddVertex(Centre * FMath::Cos(Theta) + (E1 * FMath::Cos(Phi) + E2 * FMath::Sin(Phi)) * FMath::Sin(Theta));
+		}
+	}
+	auto VertexIndex = [](int32 Ring, int32 Segment) { return 1 + (Ring - 1) * Segments + Segment % Segments; };
+	auto AddTriangle = [&](int32 A, int32 B, int32 C)
+	{
+		// Unreal front faces appear clockwise to the viewer, i.e. (B - A) x (C - A) points away from an outside viewer.
+		const FVector3d Normal = FVector3d(Vertices[B] - Vertices[A]).Cross(FVector3d(Vertices[C] - Vertices[A]));
+		if (Normal.Dot(FVector3d(Normals[A])) < 0.0)
+		{
+			Triangles.Append({ A, B, C });
+		}
+		else
+		{
+			Triangles.Append({ A, C, B });
+		}
+	};
+	for (int32 Segment = 0; Segment < Segments; ++Segment)
+	{
+		AddTriangle(0, VertexIndex(1, Segment), VertexIndex(1, Segment + 1));
+	}
+	for (int32 Ring = 1; Ring < Rings; ++Ring)
+	{
+		for (int32 Segment = 0; Segment < Segments; ++Segment)
+		{
+			const int32 A = VertexIndex(Ring, Segment), B = VertexIndex(Ring, Segment + 1);
+			const int32 C = VertexIndex(Ring + 1, Segment), D = VertexIndex(Ring + 1, Segment + 1);
+			AddTriangle(A, C, B);
+			AddTriangle(B, C, D);
+		}
+	}
+	SurfacePatch->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+}
+
+void ARueSystemView::UpdateOrbitLines(const FVector3d& CameraPositionM, int32 SelectedIndex)
+{
+	OrbitLines->Flush();
+	// Near a surface (patch active) heliocentric orbit overlays only clutter the horizon view.
+	if (!bOrbitsVisible || PatchEphemerisIndex != INDEX_NONE)
+	{
+		return;
+	}
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	const double Time = Simulation->GetStatesTime();
+
+	TArray<FBatchedLine> Lines;
+	TArray<FVector3d> Path;
+	for (int32 Index = 0; Index < Ephemeris.Num(); ++Index)
+	{
+		const FRueCelestialBodyRecord& Record = Ephemeris.GetRecord(Index);
+		const int32 Parent = Ephemeris.GetParentIndex(Index);
+		if (!Record.Orbit.IsSet() || Parent == INDEX_NONE
+			|| !Rue::Orbit::SampleOrbitPathAroundBody(Record.Orbit->Value, Ephemeris.GetParentGravitationalParameter(Index), Time, OrbitSegments, Path))
+		{
+			continue;
+		}
+		const bool bSelected = Index == SelectedIndex;
+		const float Alpha = bSelected ? 0.95f : (Ephemeris.GetDepth(Index) > 1 ? 0.18f : 0.32f);
+		const FLinearColor Color = bSelected ? FLinearColor(0.30f, 0.79f, 0.94f, Alpha) : FLinearColor(0.43f, 0.66f, 1.0f, Alpha);
+		const FVector3d ParentM = States[Parent].PositionM;
+		FVector Previous = ToVector(Rue::ScaledSpace::Place(ParentM + Path[0] - CameraPositionM).PositionUU);
+		for (int32 Point = 1; Point < Path.Num(); ++Point)
+		{
+			const FVector Current = ToVector(Rue::ScaledSpace::Place(ParentM + Path[Point] - CameraPositionM).PositionUU);
+			Lines.Emplace(Previous, Current, Color, 0.0f, 0.0f, SDPG_World);
+			Previous = Current;
+		}
+	}
+	OrbitLines->DrawLines(Lines);
+}

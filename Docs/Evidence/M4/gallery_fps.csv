@@ -1,0 +1,13 @@
+shot,avg_fps,worst_frame_ms,frames
+01_earth,45.0,637.7,91
+02_moon,58.4,27.6,117
+03_sun,54.3,30.0,109
+04_jupiter,51.7,32.8,104
+05_saturn,51.5,31.5,103
+06_mars,51.5,32.8,103
+07_inner_system,52.7,32.0,106
+08_outer_system,54.1,29.7,109
+09_earth_crescent,41.7,41.4,84
+10_saturn_ring_shadow_2017,53.3,30.6,107
+11_earth_close,36.3,48.0,74
+12_moon_close,52.3,43.4,105

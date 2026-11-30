@@ -1,0 +1,51 @@
+# Design boards: traceability
+
+Received 2026-11-30 from the project owner as "detailed design files to complete this project". The boards are kept unmodified in the repository root:
+
+| File | Content |
+|---|---|
+| `Realistic Universe Explorer Design Package.png` | Complete design package: galaxies, nebulae, solar system, planets, environments, spacecraft, assets, materials, effects, UI/UX, HUD, data panels, simulation settings, technical design, architecture, roadmap |
+| `Explorateur d'univers réaliste _ dossier de conception futuriste.png` | Specification overview: feature pillars, key features, technical highlights, package contents, vision, 6-step timeline |
+| `Realistic Universe Explorer Showcase.png` | Showcase: galaxies and nebulae, solar-system simulation, planets and moons with data cards, environments, spacecraft (free flight, landing, navigation), assets, materials, UI, data panels, galaxy types, landscapes, advanced simulation, roadmap |
+
+## How the boards are read (ADR-023)
+
+- **Concept art, not data.** The boards set the target experience, composition and feature scope. Scientific values shown in the app always come from sourced data or documented generators. Example: the Jupiter card's "Avg Temp −110 °C" becomes a sourced field, never a value copied from the image.
+- **The spec still decides when they conflict.** The boards show spectacle effects and fantasy landscapes. The "Realistic" product pillar (PROJECT_VISION.md) and the scientific data policy take precedence: anything not grounded in data is labelled `procedural` or `fictional` in the UI.
+- **Trademarks:** the boards carry the Unreal Engine logo. The application does not reproduce third-party logos in its UI.
+
+## Traceability
+
+Status: **Done** (implemented and tested), **Planned** (milestone), **Stretch** (beyond the first release, see the PROJECT_VISION.md tiers), **Out** (conflicts with the realism pillar or the scope).
+
+| Board element | Status | Where / plan |
+|---|---|---|
+| Solar-system simulation (Sun, 8 planets, Moon, orbits, rotation) | Done | M2 (JPL/NAIF data, Horizons-validated) |
+| Planet detail: atmospheres, clouds, rings, shadows | Done | M4 (illustrative materials, disclosed) |
+| Planets & moons data cards (radius, mass, gravity, orbital and rotation periods) | Done | Inspector (M2) |
+| Data card "Avg Temp" | Planned M8 | Sourced mean temperatures (NSSDC fact sheets) with provenance, as part of the richer data import (RUE-019) |
+| Spacecraft: free flight, planetary landing, real-time navigation | Done | M5 (assisted flight, landing autopilot, map, bookmarks) |
+| Spacecraft technical design (28.5 × 18.2 × 6.7 m, 120 t, crew 4–6, max 0.35 c) | Planned M9 | Blender ship v002 to these dimensions. The assisted-flight cap becomes 0.35 c and the mass is shown in a ship panel |
+| Procedural planets and star systems ("Planets & Moons: procedural generation") | Done | M6 (deterministic generator, profile, labels) |
+| Galaxies & nebulae (Milky Way, Andromeda, Triangulum, Whirlpool, Sombrero; Orion, Carina, Ring, Crab) | Planned M7 | Galaxy-scale representation: instanced procedural Milky Way population, plus real Local Group galaxies and nebulae placed from sourced positions. Their imagery is illustrative impostors |
+| Galaxy types (spiral, elliptical, irregular, star cluster) | Planned M7 | Procedural galaxy/cluster generator profiles (labelled procedural) |
+| Universe map / control panel / object info / planet view UI | Done (system scale) | M2/M5 UI. Galaxy-scale map in M7 |
+| Simulation settings: time scale | Done | Time controls (M1/M2) |
+| Simulation settings: gravity mode | Planned M8 | Selective N-body option versus Kepler ("Normal") |
+| Simulation settings: display mode, quality level | Planned M9 | Quality presets and a display mode (realistic brightness vs enhanced visibility), with accessibility settings |
+| Orbital mechanics, time control | Done | M2 |
+| Gravity simulation | Planned M8 | Selective N-body with stability tests (RUE-018) |
+| Atmospheric effects | Done (illustrative) | M4 shells. Scattering model is Stretch |
+| 3D assets: planet models, asteroids, spaceship | Done | M3 Blender pipeline |
+| 3D assets: space station | Planned M8 | Blender script v001, placed in Earth orbit (fictional object, labelled) |
+| 3D assets: astronaut, rover | Out (first release) | No on-foot or rover gameplay in scope |
+| Materials: rock, metal, ice, sand, water, clouds | Partly done | Procedural styles (M4). Licence-reviewed real imagery (e.g. NASA public-domain maps) is Planned M9 |
+| Planetary environments / realistic landscapes / terrain | Stretch | Tier 3 surface terrain. M5 has a smooth near-surface patch; procedural relief is a candidate for M9 polish |
+| Dynamic weather | Stretch | Clouds rotate with the body; no weather simulation |
+| HUD & gameplay UI (cockpit view) | Stretch | Chase camera exists. A cockpit interior needs a new Blender asset |
+| Visual effects (explosions, wormholes) | Out | No physical counterpart in scope. Real phenomena (e.g. a black-hole lensing impostor) only if data-backed |
+| Spacecraft customization | Out (first release) | Not in PRODUCT_REQUIREMENTS |
+| System architecture (Galaxy / Star / Planetary systems, Exploration, Physics, Rendering, UI, Database) | Done / Planned | Matches SYSTEM_ARCHITECTURE.md modules. The galaxy system is M7 |
+| Development roadmap (7 phases / 6 steps) | Mapped | Phases 1–7 → M1, M2, M3–M4, M5, M6–M7, M8, M9 |
+| Technical highlights: UE5 C++, double precision, modular, scalable world, high-performance rendering | Done / Planned | Double-precision frames and scaled space (M1–M2). Scalable world and performance in M7/M9 |
+| Cross-platform support | Planned M9 (Windows) | Windows desktop packaging verified in M9. Other platforms are future targets (PROJECT_VISION.md) |

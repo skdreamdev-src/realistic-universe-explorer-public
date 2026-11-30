@@ -1,0 +1,343 @@
+# Architecture Decision Log
+
+## ADR-000 — Initial product direction
+
+- Status: Accepted as product direction
+- Decision: Hybrid scientific + cinematic presentation.
+- Decision: Extremely ambitious, expandable universe.
+- Decision: Unreal Engine 5 C++ runtime, Blender-assisted asset pipeline, Claude Code implementation workflow.
+- Consequence: Build a scientifically grounded, multi-scale architecture in incremental vertical slices.
+
+## ADR-001 — No single global render scale
+
+- Status: Proposed; validate in M1
+- Decision: Separate astronomical domain coordinates from local Unreal render coordinates.
+- Reason: Precision and scale span many orders of magnitude.
+- Consequence: Hierarchical frames, double precision domain state, local render origin, scale-band representations.
+
+## ADR-002 — Procedural and observed data remain distinct
+
+- Status: Accepted
+- Decision: Every object has a classification and provenance.
+- Consequence: Generated content must not be presented as observed astronomy.
+
+## ADR-003 — Engine, project name and repository layout
+
+- Date: 2026-11-29
+- Status: Accepted (user approved the M0 plan)
+- Context: The M0 audit found UE 5.8.3 installed as a launcher build and no existing project (`Docs/AUDIT_M0.md`).
+- Decision: Target **UE 5.8.3**. The project is `UniverseExplorer.uproject` with a single runtime game module `UniverseExplorer` and no extra plugins. Target files use `BuildSettingsVersion.V7` and `EngineIncludeOrderVersion.Unreal5_8`, as in the engine's TP_Blank template. The specification lives in `Docs/Spec/`. The root `CLAUDE.md` is the spec's working agreement plus a short orientation preamble.
+- Alternatives: keeping the package as a separate planning workspace, which would split the source of truth.
+- Consequences: Engine upgrades are explicit decisions. Spec documents (`STATUS.md`, `DECISIONS.md`) are versioned alongside the code.
+
+## ADR-004 — Source control
+
+- Date: 2026-11-29
+- Status: Accepted (user approved local git and one baseline commit; no remote)
+- Decision: Local git repository on branch `main`. Git LFS covers Unreal binary assets, Blender sources and exports, images, audio and archives (`.gitattributes`). The original package zip is committed via LFS as the pristine reference.
+- Consequences: Each further commit and any remote or push still needs user approval.
+
+## ADR-005 — Test framework and test runner
+
+- Date: 2026-11-29
+- Status: Accepted (implemented in M1)
+- Decision: Tests are Unreal Automation specs (`BEGIN_DEFINE_SPEC`) in `Source/UniverseExplorer/Tests/`, named `RUE.*`, and run headless with `-nullrhi`.
+  - The runtime scenario (`RUE.Runtime.*`, ClientContext only) runs in a `-game` session.
+  - `Tools/test.ps1` uses the anchored filter `StartsWith:RUE`, because a bare `RUE` also matches engine tests whose names contain "true".
+  - The script reads the exported `index.json` report instead of trusting the process exit code.
+  - `-Rendered` captures a HUD screenshot. It lowers the automation 10 FPS gate to 1 FPS for that process only, because the dev iGPU renders about 6 FPS.
+- Alternatives: Low Level Tests (Catch2). These are less proven on launcher builds; revisit if pure-C++ test speed matters.
+- Consequences: Numerical code stays engine-light, so a standalone harness can be added later without rewrites.
+
+## ADR-006 — Time standard and clock ownership
+
+- Date: 2026-11-29
+- Status: Accepted for M1; revisit at M5 (multi-level travel) and when real ephemerides arrive
+- Decision: Simulation time is seconds since J2000.0 on the TDB scale, stored as a double-double sum. Small frame increments therefore still accumulate at 1e15 s, where one double ULP is 0.125 s; this relies on UBT's default `/fp:precise`.
+  - Display is a proleptic Gregorian TDB calendar. TT is treated as TDB, a difference under 2 ms.
+  - UTC display is deferred until a leap-second table is added.
+  - Rate limits are ±100 Julian years per second; time limits are ±1e17 s. Reaching a limit pauses the clock and is reported, never silently clamped.
+  - The clock is a `UTickableWorldSubsystem` in Game/PIE worlds.
+- Consequences:
+  - The clock resets when the world changes, such as on map travel.
+  - A rate change applies to the whole next frame delta. Observed: +34% over the first second after a 0.34 s load frame.
+
+## ADR-008 — Units in data and code
+
+- Date: 2026-11-29
+- Status: Accepted for M1
+- Decision: SI units throughout. Serialized keys and identifiers carry unit suffixes (`massKg`, `meanRadiusM`, `SemiMajorAxisM`, `OrbitalPeriodS`). There are no strong unit types for now. Conversions live in `Astronomy/RueUnits.h`, using exact IAU/SI defining constants.
+- Alternatives: A unit metadata object per value, or strong C++ unit types. Both are heavier, and no misuse has shown up yet.
+
+## ADR-009 — Domain axes and the render boundary
+
+- Date: 2026-11-29
+- Status: Proposed; validate visually in M2
+- Decision:
+  - Domain frames are right-handed and in meters.
+  - At the render boundary only, positions map to Unreal as X→X, Y→−Y, Z→Z, ×100 (cm).
+  - Frame conversions go through the lowest common ancestor.
+  - Render-space results farther than `UE_LARGE_WORLD_MAX / 2` are reported as `BeyondRenderRange`; they are never converted.
+- Consequences: Rotation handedness conversion and render-origin rebasing are M2 work.
+
+## ADR-010 — Catalog schema v1 validation rules
+
+- Date: 2026-11-29
+- Status: Accepted for schema v1
+- Decision:
+  - **Versions:** `schemaVersion` (per file) is required and gates parsing; future versions are rejected. `dataVersion` (per object) is an optional data revision.
+  - **Identity and hierarchy:** `parentId` is required on every object, with null for roots. IDs are canonical (`[a-z0-9._-]`, at most 128 characters) and unique. Unknown parents, self-parents and cycles are errors.
+  - **Numbers:** they must be finite JSON numbers. UE's JSON reader accepts `NaN` and `Inf` literals, so the validator rejects them explicitly. Absent or null means unknown, never zero. Impossible values are errors, never clamped. Eccentricity must satisfy 0 ≤ e < 1.
+  - **Unrecognized fields** are warnings.
+  - **Loading** into the catalog is atomic per dataset.
+- Known gap: when a JSON key is duplicated, the last value wins silently. This is a UE JSON DOM limitation and is not detected.
+
+## ADR-011 — Sample fixture limitations
+
+- Date: 2026-11-29
+- Status: Accepted for M1
+- Decision: Load `sample_solar_system.json` unchanged. It is labelled `approximate`, has its planets parented to `sol` rather than a barycentre, and has no provenance records.
+- Consequences: M2 Keplerian propagation needs a sourced, licence-reviewed orbital-elements dataset (open decision).
+
+## ADR-012 — Runtime data location
+
+- Date: 2026-11-29
+- Status: Accepted; packaging not yet verified
+- Decision: Runtime catalogs live in `Content/Data/Catalogs/` as loose JSON, staged with `DirectoriesToAlwaysStageAsUFS=(Path="Data")`. `Docs/Spec/07_DATA/` keeps the spec reference copy, which is byte-identical at M1. Startup catalogs are listed in `[/Script/UniverseExplorer.RueSettings]`.
+
+## ADR-013 — Interim controls
+
+- Date: 2026-11-29
+- Status: Accepted until the M2 UI
+- Decision:
+  - Time and selection controls are console commands (`rue.Time.*`, `rue.Select`, `rue.Debug.Print`, `rue.Catalog.Report`) that go through the same subsystem APIs the UI will use.
+  - Selection is stored as a stable ID, never as an Actor pointer.
+  - The developer HUD (`ARueDebugHUD`) is installed by `ARueGameMode`. `/Engine/Maps/Entry` is a placeholder map until M2.
+
+## ADR-014 — Autonomous completion and plugin changes
+
+- Date: 2026-11-30
+- Status: Accepted (user: "complete this project end to end by yourself")
+- Decision: Claude proceeds through M2–M9 without per-step approval and makes **local** commits per milestone. Pushing or publishing still needs the user.
+  - The `AndroidFileServer` plugin is disabled because this desktop project doesn't target Android, and its editor settings write a random `SecurityToken` into `DefaultEngine.ini`.
+  - Further plugin changes are recorded here as they happen.
+- Consequences: Scope reductions forced by hardware or licensing are recorded as decisions, not silently dropped.
+
+## ADR-015 — Solar-system data sources and validation policy
+
+- Date: 2026-11-30
+- Status: Accepted (resolves the "dataset sources and licences" blocker for M2)
+- Decision:
+  - **Orbits:** JPL "Approximate Positions of the Planets" (Standish), Table 1: Keplerian elements plus rates, valid 1800–2050.
+  - **Rotation, radii, GM:** NAIF `pck00011.tpc` (IAU WGCCRE 2015, including periodic nutation/precession terms) and `gm_de440.tpc`.
+  - **Rings:** the NSSDCA Saturn ring fact sheet.
+  - **Moon orbit:** mean elements fitted by least squares to 1,462 JPL Horizons osculating samples (1990–2030).
+  - **Licence:** all sources are public NASA/JPL/NSSDC factual data. Raw downloads are kept in `Data/Sources/` with URL, UTC retrieval time and SHA-256 (`Tools/Data/fetch_sources.ps1`).
+  - **Pipeline:** `Tools/Data/build_solar_system_catalog.py` (standard-library Python) converts the sources to SI schema v2, records transformations in each provenance block, and writes `Data/Reports/solar_system_import_report.md` and `Data/TestVectors/horizons_state_vectors.json`.
+- Validation:
+  - C++ against the Python reference model must agree within 1e-9 relative. Observed worst: 6 mm.
+  - Accuracy against DE441 is held to 5× JPL's nominal error table, because Neptune reaches 4.5× nominal against DE441; the C++ worst case is 0.90 of that bound. The Moon is held to 25,000 km; observed worst is 13,587 km.
+- Consequences: Earth is placed on the Earth–Moon barycentre orbit (~4,700 km offset). Outside 1800–2050 the inspector warns that accuracy degrades.
+
+## ADR-016 — Camera-relative scaled-space rendering with per-body lighting
+
+- Date: 2026-11-30
+- Status: Accepted (validates ADR-001 and ADR-009)
+- Decision:
+  - **Placement:** the Unreal camera stays at the world origin, and every body is placed camera-relative each frame. Distances up to 100,000 km render at true scale; beyond that they are log-compressed (`R(1 + ln(d/R))`) and object sizes are scaled by the same factor. Screen positions and angular sizes are therefore exact, depth order is preserved, and even 100,000 ly fits well inside Unreal's large-world range.
+  - **Lighting:** a single scene light can't light compressed positions correctly, so all bodies use generated **unlit** materials (`Tools/Unreal/create_materials.py`) that compute Lambert lighting from a per-body `SunDirection` parameter, set from the true domain geometry.
+  - **Disclosure:** the UI states the compression policy.
+- Consequences:
+  - There are no engine shadows. Ring and planet shadows, if added, must be analytic in materials (M4).
+  - Bodies smaller than 0.75 px are drawn as HUD markers instead of meshes.
+
+## ADR-017 — Renderer configuration for space scenes
+
+- Date: 2026-11-30
+- Status: Accepted
+- Decision: disable Lumen GI and reflections, virtual shadow maps, mesh distance fields, auto exposure, motion blur and lens flares, and use FXAA. Manual exposure and restrained bloom come from a code-spawned post-process volume.
+- Evidence: on the audited Intel UHD 630 the rendered scene runs at **41 FPS**, against 6 FPS for the template defaults on an empty map.
+
+## ADR-018 — UI and input implementation
+
+- Date: 2026-11-30
+- Status: Accepted
+- Decision:
+  - The UI is pure Slate (`SRueMainOverlay`), so it needs no widget assets. Buttons are non-focusable so shortcuts keep working, and focus returns to the viewport after a search.
+  - Enhanced Input actions and the mapping context are created at runtime (keyboard, mouse and gamepad), so no input assets are needed and the mappings stay remappable.
+  - The viewport captures the mouse only while the right button is held.
+  - The canvas HUD draws markers and labels, with label decluttering and occlusion by nearer bodies' discs.
+- Plugins (see ADR-014): `PythonScriptPlugin` and `EditorScriptingUtilities` are enabled for editor targets only, for asset generation; `ProceduralMeshComponent` is enabled for the background starfield.
+
+## ADR-019 — Blender asset pipeline conventions
+
+- Date: 2026-11-30
+- Status: Accepted (M3)
+- Decision:
+  - Assets are generated by versioned scripts (`Tools/Blender/scripts/make_*_v001.py`, shared `rue_assets_common.py`), run headless with `--factory-startup` via `Tools/Blender/run_blender.ps1`.
+  - Units are metric: 1 Blender unit = 1 m. Axes are Blender +X forward and +Z up.
+  - Export is **glTF 2.0 binary**, whose fixed metres/Y-up convention avoids FBX axis-preset ambiguity.
+  - Each asset gets its own scene and `.blend` in `Art/Source/`, plus an export in `Art/Exports/`, a Cycles CPU preview in `Art/Previews/` (headless-safe) and a manifest in `Art/Manifests/`. The manifest records the Blender version, script version, units, axes, export settings, SHA-256 and validation results.
+  - Validation (closed meshes manifold, outward normals, UVs in range, material slots, applied transforms, expected dimensions) **fails fast**: invalid assets are never saved or exported.
+- Unreal side:
+  - `Tools/Unreal/import_assets.py` imports with Interchange into `/Game/Generated/Meshes/<A>/<A>/StaticMeshes/<A>` and **disables Nanite**, for exact authored geometry, translucency support on rings and predictable iGPU cost.
+  - It verifies bounds per axis (Blender (x, y, z) m → Unreal (x, −y, z) cm), which covers scale and axis mapping using asymmetric assets.
+  - The automation test `RUE.Assets.GeneratedMeshes` verifies triangle counts, slots, bounds and Nanite-off in a fresh process.
+- Build: the game module disables unity builds (`bUseUnity = false`) so file-local helpers never collide across unity batches.
+- Consequences: spacecraft LOD1 is planned as Unreal auto-LOD (not yet generated). The collision proxy is exported for contact and picking; flight does not use Unreal physics (ORBITAL_MECHANICS.md).
+
+## ADR-020 — Planet presentation: shells, analytic ring shadow, orbit-line sampling
+
+- Date: 2026-11-30
+- Status: Accepted (M4)
+- Context: Bodies are drawn in compressed, camera-relative scaled space with unlit materials and a per-body `SunDirection` (ADR-016, ADR-017). Unreal's `SkyAtmosphere` and volumetric clouds assume one planet at true scale with real scene lights, and are too expensive for the audited iGPU.
+- Decision:
+  - **Atmosphere:** an additive, unlit shell at 1.025 × the body radii (`M_RueAtmosphere`).
+    - Emissive = rim^4 × saturate(N·S + 0.25) × colour × strength. The colour and strength come from the catalog's presentation block (`atmosphereSrgb`, `atmosphereStrength`).
+    - Created only when the block defines both, which covers Venus, Earth, Mars and the four giants.
+    - The shell radius is illustrative. It is not a scale height or a scattering model.
+  - **Clouds:** a translucent shell at 1.008 × radii (`M_RueClouds`), only for the `earthlike` style.
+    - 3-D noise is evaluated on the body-fixed direction, so the clouds rotate with the body. There is no independent cloud motion.
+    - Lambert-lit from `SunDirection`.
+    - Coverage and scale were tuned in the gallery review.
+  - **Ring shadow:** an analytic planet shadow in `M_RueRing`.
+    - A ring point is shadowed when it lies on the antisolar side and within one equatorial radius of the planet–Sun line. It is computed from the camera-relative world position, `PlanetCenter`, `PlanetRadius` and `SunDirection`, all set per frame.
+    - Darkening is 92%, with no penumbra; the Sun spans about 0.06° at Saturn.
+    - Ring shadows on the planet are not implemented.
+  - **Translucency order:** the shells share the body centre, so the order is fixed: clouds (1), then atmosphere (2), then rings (3). The star glow stays at 10.
+  - **Orbit lines:** orbits are drawn with `Rue::Orbit::SampleOrbitPathAroundBody`.
+    - The path passes exactly through the body's current position.
+    - Samples are refined geometrically from 1e-7 of a revolution, on top of 192 uniform samples.
+    - Uniform chords near the focused body, which can be millions of km long, previously crossed the planet's disc after distance compression (seen in the M4 crescent review).
+  - **Generated Unreal assets** (`Content/Generated/**`) are tracked in git (LFS). They are reproducible from the scripts, but a fresh clone must run without regenerating them. The ignore rule is now `/Generated/` (repository root only).
+  - **Performance profile:** the gallery records average FPS and worst frame per framing in `gallery_fps.csv`. Framings can set their own simulation time, so the Saturn shadow is reviewed at the 2017 solstice, with the rings open about 27°. At the scenario date the Sun is only about 2° above the ring plane.
+- Consequences: the presentation is illustrative and is disclosed in the UI. Atmosphere colours are presentation data, not measured spectra.
+
+## ADR-021 — Exploration gameplay: saves, bookmarks, discoveries, assisted spacecraft, landing prototype
+
+- Date: 2026-11-30
+- Status: Accepted (M5)
+- **Save format:** JSON (`"schema": "rue.exploration-state"`, `schemaVersion` 1) in `Saved/SaveGames/<slot>.rue.json`, rather than a binary `USaveGame`.
+  - The file is human-readable, diffable, and validated with the same strictness as catalogs (`Save/RueExplorationState`). The round trip is tested headless.
+  - The `ExplorationSaveGame` name in SYSTEM_ARCHITECTURE.md is a proposal, so this choice does not conflict with it.
+- **Load is all-or-nothing:**
+  - Parse errors fail the whole load, as do non-finite numbers, invalid IDs, out-of-range values, a newer schema version and duplicate names or IDs.
+  - Before anything changes, the time range and the view's anchor body are checked against the loaded catalog.
+  - Unknown keys and unloaded datasets are reported as warnings.
+- **Writes are atomic:** a temporary file is moved into place, and the previous file is kept as `.bak`. Slot names allow only `[A-Za-z0-9_-]{1,32}`, so a slot name cannot traverse paths.
+- **Views:** camera and ship poses are stored relative to an anchor body (focus, nearest body, or the ship's reference body). A view therefore keeps its meaning at any simulation time. Doubles are written with 17 significant digits, so they round-trip exactly.
+- **Bookmarks and discovery log** (`FRueExplorationLog`):
+  - Bookmarks: at most 200; names are trimmed, unique without regard to case, at most 64 characters, with no control characters. Going to a bookmark keeps the current time.
+  - Discoveries: a body counts as visited within 10 radii of its centre. Only the first visit is kept. Recording starts once the opening view is placed, so the placeholder camera position never counts as a visit.
+- **Spacecraft** (`Exploration/RueFlightModel`, pure C++):
+  - Flight is *assisted*, not orbital mechanics:
+    - The requested speed is 0.6 × the distance to the nearest surface (Shift ×10, wheel 0.01–100×), limited to the range 2 m/s to 0.5 c.
+    - The velocity relaxes to the request with a time constant of 0.6 s.
+  - Co-moving frame: the ship is stored relative to a dominant body, the one with the largest GM/d², with 1.1× hysteresis. A rebase keeps absolute position and velocity. As a result, accelerated time does not leave the ship behind. The UI labels this mode "assisted flight".
+  - Surfaces are mean-radius spheres:
+    - Contact at 3 m/s or less is a touchdown.
+    - A faster contact slides along the surface. There is no damage model.
+    - A single step integrates at most 0.25 s, so a frame hitch cannot carry the ship through a surface.
+  - **Landing prototype (RUE-016):**
+    - The autopilot engages below min(200 km, 0.5 R).
+    - It nulls horizontal velocity, descends at height / 4 s (at least 1.5 m/s) and levels the ship.
+    - Manual input cancels it.
+    - A landed ship is held in the body-fixed frame, so it turns with the body.
+- **Ship rendering** (`ARueSpacecraftView`):
+  - Uses the Blender ship mesh.
+  - The key light (6 lux under the manual exposure of ADR-017) comes from the true direction of the star. It switches off inside a body's umbra (cylinder test, no penumbra).
+  - A 0.25 lux fill light stands in for planetshine and is presentation only.
+  - The key light has the higher `ForwardShadingPriority`.
+- **Near-surface patch:**
+  - Shown below min(200 km, 0.1 R): a spherical cap on the *true* radius, 48 quadratic rings × 96 segments, around the camera's sub-point. It is needed because the 16k-triangle sphere's facets sag up to about 260 m (Moon) or about 1 km (Earth) below the true surface.
+  - It uses the body's material, with vertices in the body-centred frame, so the pattern matches the globe.
+  - Float vertex precision is about 0.6 m at Earth's radius, which is acceptable for a prototype.
+  - Orbit overlays are hidden while the patch is shown.
+- **Map view (M):** a top-down orbit view of the primary star from 2.2 × the outermost body distance. A second M restores the previous view exactly. Selection is never changed.
+- **HUD occlusion:** the test is now in 3D (angle between directions < the occluder's angular radius). Ground whose centre is behind the camera therefore hides markers below the horizon.
+- **Inputs** (runtime Enhanced Input):
+  - V ship, J land / lift-off, Z/C roll, B bookmark, M map, F5/F9 quick save/load.
+  - Gamepad: face-left ship, D-pad down land, D-pad up map.
+- **Consequences:**
+  - There is no terrain relief or surface detail texture: up close, surfaces are the illustrative procedural pattern.
+  - Ships do not cast shadows on unlit surfaces.
+  - Gravity is not applied in assisted flight (Phase-2 "dominant body" gravity is used only to choose the frame).
+
+## ADR-022 — Deterministic procedural star systems
+
+- Date: 2026-11-30
+- Status: Accepted (M6, RUE-013)
+- **Data first:**
+  - `Rue::Procedural::GenerateSystem(profile, seed)` writes a schema-v2 catalog JSON document. It is loaded through the normal validating parser.
+  - Generated systems therefore get the same checks, simulation, rendering and UI as real data.
+  - Reproducibility is testable as byte-identical text: golden fixture `Data/TestVectors/procedural_neighbourhood-v1_seed42.json`.
+- **Randomness:**
+  - SplitMix64, checked against an independent Python implementation.
+  - Independent sub-streams are hashed from (seed, purpose, index): star, layout, planet k, moons of k, moon j. A planet's draws never depend on the number of draws for another object.
+  - The integer stream is platform independent. Derived doubles use std log/pow/exp/sqrt/cos, so bit-identical output is guaranteed for the same build and platform only. A different compiler may need the fixture regenerated (`RUE_WRITE_FIXTURES=1`) after review.
+- **Versioning:**
+  - `GeneratorVersion` (1.0.0) is recorded in every dataset (`generator` block) and in each provenance identifier.
+  - Any output change for an existing seed must bump the version and regenerate the fixture. The fixture test enforces this.
+  - The profile has its own ID and version (`rue.profile.neighbourhood` v1, `Content/Data/Profiles/`, strictly parsed).
+- **Assumptions** are documented in the profile itself and copied into every dataset's `notes`. The main ones:
+  - LeDrew (2001) neighbourhood class fractions.
+  - Class mass ranges, with a Kroupa-slope power law within each class.
+  - Piecewise zero-age main-sequence L(M) and R(M).
+  - Planet spacing kept at ≥ 8 mutual Hill radii between apoapsis and periapsis; eccentricities redrawn, 0 after 16 draws.
+  - Snow line at 2.7 au √L.
+  - Chen & Kipping (2017) mean mass–radius relation.
+  - Moons between 3 planet radii and 0.4 Hill radii; synchronous moon rotation.
+  - Ring annuli at 1.2–2.4 planet radii.
+- **Labelling (scientific-labelling review):**
+  - The dataset, every object and every orbit/rotation/ring block are `procedural`; presentation stays `fictional`.
+  - Provenance reads "RUE procedural star-system generator (not an observation)".
+  - IDs are `proc.<profile>.s<seed hex>`; names are `PS-<seed hex>` with letter / Roman-numeral suffixes. They never resemble real catalogue designations.
+  - The UI shows a PROCEDURAL banner, inspector notices, and "(procedural)" on search results.
+  - The tag `temperate-orbit` describes irradiation only. The generator never uses the `earthlike` style and never claims habitability.
+- **One active system:** the universe subsystem holds either the startup catalogs (Sol) or one generated system (`ActivateProceduralSystem` / `ActivateStartupSystem`).
+  - Saves and bookmarks store only IDs. A procedural ID carries its seed, so loading a save or opening a bookmark regenerates the system (`EnsureObjectLoaded`).
+  - Several systems placed in a galaxy is M7.
+
+## ADR-023 — Design boards as design references
+
+- Date: 2026-11-30
+- Status: Accepted
+- **Context:** the owner supplied three concept boards ("detailed design files to complete this project").
+- **Decision:**
+  - The boards are design references for scope, composition and UI. They are not data.
+  - `Docs/Spec/05_VISUAL_DESIGN/DESIGN_BOARDS.md` maps every board element to Done / Planned (milestone) / Stretch / Out.
+  - Where a board shows something the realism pillar or the data policy cannot support (spectacle effects, invented landscapes, values not sourced), the product either labels it `procedural`/`fictional` or leaves it out.
+  - Concrete specifications on the boards are adopted as design parameters: ship 28.5 × 18.2 × 6.7 m, 120 t, max 0.35 c (M9), and an "Avg Temp" data row from sourced data (M8).
+  - The app does not reproduce third-party logos shown on the boards.
+
+## ADR-024 — Repository publication: private full mirror and public source mirror
+
+- Date: 2026-11-30
+- Status: Accepted (owner decision, asked explicitly)
+- **Context:**
+  - The owner first asked for a private repository holding the sources and the Claude session, then asked for it to be public.
+  - The session transcripts contain personal data: an e-mail address and local folder names. They are already in the private repository's history.
+- **Decision (owner's choice):**
+  - `skdreamdev-src/realistic-universe-explorer` stays **private** and keeps receiving everything.
+  - A new **public** repository `skdreamdev-src/realistic-universe-explorer-public` receives sources only, with its own clean history. It is built in `%LOCALAPPDATA%\RueSync\public` (short path) by `Tools/Sync/sync_to_github.ps1` and excludes `Docs/ClaudeSession/`, `.claude/` and the sync configuration.
+  - Local folder paths in text files are replaced with placeholders in the public copy only.
+  - A publication gate refuses to push if any mirrored text contains an e-mail address, local or user paths, the client folder names, credentials, or session files.
+  - Public commits use the account's GitHub noreply address.
+  - Both repositories sync after every prompt (Stop hook) and daily (scheduled task).
+
+## ADR-007 — Blender executable location
+
+- Date: 2026-11-29
+- Status: Accepted; implemented in M3
+- Context: The only Blender found is the portable 5.2.2 LTS inside another project's folder (`<local folder>\tools\blender-5.2.2-windows-x64\`).
+- Decision: Pin Blender **5.2.2 LTS**. Asset scripts resolve the executable from the `RUE_BLENDER_EXE` environment variable, then from the git-ignored `Tools/local.settings.json`. The path is never hard-coded in versioned scripts.
+- Consequences: If the other project moves or deletes its copy, only local configuration changes.
+
+## Pending decisions
+
+- ~~Installed Unreal Engine version~~: UE 5.8.3 (ADR-003)
+- ~~Blender version~~: 5.2.2 LTS (ADR-007)
+- ~~Source-control provider and repository~~: local git with LFS, no remote yet (ADR-004)
+- Initial target PC hardware: **open; decide before M2.** The dev machine (Intel UHD 630 iGPU, driver deny-listed by UE 5.8, used over RDP) can't support visual review or performance targets.
+- Initial astronomical dataset sources and licenses: **open; needed for M2** orbital elements.
+- Exact rendering quality target: **open**; depends on the hardware decision.

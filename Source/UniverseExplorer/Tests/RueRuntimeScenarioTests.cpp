@@ -1,0 +1,217 @@
+// Runtime scenario test: runs only in a game session (ClientContext), e.g.
+//   UnrealEditor-Cmd.exe UniverseExplorer.uproject -game -nullrhi -ExecCmds="Automation RunTests StartsWith:RUE.Runtime"
+// See Tools/test.ps1 -Runtime (headless) and -Runtime -Rendered (screenshot).
+
+#include "Tests/RueTestHelpers.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Core/RueClockSubsystem.h"
+#include "Core/RueGameMode.h"
+#include "Core/RueSelectionSubsystem.h"
+#include "Core/RueUniverseSubsystem.h"
+#include "Developer/RueDebugOverlay.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "Exploration/RuePlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Rendering/RueSystemView.h"
+#include "Simulation/RueSimulationSubsystem.h"
+#include "Tests/AutomationCommon.h"
+#include "UI/RueHUD.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	constexpr double ScenarioRate = 86400.0; // one day per second
+
+	struct FRueScenarioState
+	{
+		double WallStartSeconds = 0.0;
+		double SimStartSeconds = 0.0;
+		double EarthLongitudeStartRad = 0.0;
+		double PausedAtSeconds = 0.0;
+	};
+
+	UWorld* FindGameWorld()
+	{
+		if (!GEngine)
+		{
+			return nullptr;
+		}
+		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		{
+			if (Context.WorldType == EWorldType::Game && Context.World())
+			{
+				return Context.World();
+			}
+		}
+		return nullptr;
+	}
+
+	FRueObjectId Oid(const TCHAR* Text)
+	{
+		FRueObjectId Id;
+		FRueObjectId::TryParse(Text, Id);
+		return Id;
+	}
+
+	double EarthLongitude(UWorld* World)
+	{
+		const FRueBodyState* Earth = World->GetSubsystem<URueSimulationSubsystem>()->FindState(Oid(TEXT("earth")));
+		return Earth ? FMath::Atan2(Earth->PositionM.Y, Earth->PositionM.X) : 0.0;
+	}
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FRueVerifyTimeFlow, FAutomationTestBase*, Test, TSharedRef<FRueScenarioState>, State);
+bool FRueVerifyTimeFlow::Update()
+{
+	UWorld* World = FindGameWorld();
+	URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	if (!Test->TestNotNull(TEXT("clock still available"), Clock))
+	{
+		return true;
+	}
+	const double WallElapsed = FPlatformTime::Seconds() - State->WallStartSeconds;
+	const double SimElapsed = Clock->GetClock().GetSecondsSinceJ2000() - State->SimStartSeconds;
+	const double Expected = ScenarioRate * WallElapsed;
+	const FString Measurement = FString::Printf(TEXT("sim advanced %.0f s over %.3f s wall at %.0fx (expected about %.0f s)"),
+		SimElapsed, WallElapsed, ScenarioRate, Expected);
+	Test->AddInfo(Measurement);
+	UE_LOG(LogTemp, Display, TEXT("RUE runtime scenario: %s"), *Measurement);
+	Test->TestTrue(Measurement, SimElapsed > 0.5 * Expected && SimElapsed < Expected + 0.5 * ScenarioRate);
+
+	// Earth must have moved along its orbit by about 360 deg / 365.26 d per simulated day.
+	const double LongitudeDelta = FMath::UnwindRadians(EarthLongitude(World) - State->EarthLongitudeStartRad);
+	const double ExpectedDelta = SimElapsed / (365.256 * 86400.0) * UE_DOUBLE_TWO_PI;
+	const FString Motion = FString::Printf(TEXT("Earth longitude advanced %.4f rad (expected %.4f rad, prograde)"), LongitudeDelta, ExpectedDelta);
+	Test->AddInfo(Motion);
+	Test->TestTrue(Motion, LongitudeDelta > 0.0 && FMath::Abs(LongitudeDelta - ExpectedDelta) < 0.25 * ExpectedDelta + 1.0e-4);
+
+	Clock->ApplyControl(TEXT("Pause"), [](FRueSimulationClock& C) { C.Pause(); return ERueClockResult::Ok; });
+	State->PausedAtSeconds = Clock->GetClock().GetSecondsSinceJ2000();
+	return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FRueVerifyPausedAndRestore, FAutomationTestBase*, Test, TSharedRef<FRueScenarioState>, State);
+bool FRueVerifyPausedAndRestore::Update()
+{
+	UWorld* World = FindGameWorld();
+	URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	if (!Test->TestNotNull(TEXT("clock still available"), Clock))
+	{
+		return true;
+	}
+	Test->TestTrue(TEXT("time did not move while paused"), Clock->GetClock().GetSecondsSinceJ2000() == State->PausedAtSeconds);
+	Clock->ApplyControl(TEXT("Restore"), [](FRueSimulationClock& C) { C.Resume(); return C.SetRate(1.0); });
+	return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FRueVerifyFocusArrived, FAutomationTestBase*, Test, FRueObjectId, Target);
+bool FRueVerifyFocusArrived::Update()
+{
+	UWorld* World = FindGameWorld();
+	ARuePlayerController* Controller = World ? Cast<ARuePlayerController>(World->GetFirstPlayerController()) : nullptr;
+	ARueExplorerPawn* Pawn = Controller ? Controller->GetExplorerPawn() : nullptr;
+	if (!Pawn)
+	{
+		Test->AddError(TEXT("explorer pawn missing"));
+		return true;
+	}
+	if (Pawn->IsTransitioning())
+	{
+		return false; // keep waiting
+	}
+	Test->TestEqual(TEXT("camera focused on the target"), Pawn->GetFocusId().ToString(), Target.ToString());
+	const double Altitude = Pawn->GetAltitudeAboveFocusM();
+	Test->TestTrue(FString::Printf(TEXT("camera outside the body, altitude %.0f km"), Altitude / 1000.0), Altitude > 0.0);
+	return true;
+}
+
+/** Optional visual evidence: with -RueScreenshot=<path> (rendered runs only), captures the viewport including the UI. */
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FRueRequestScreenshot, FString, Path);
+bool FRueRequestScreenshot::Update()
+{
+	FScreenshotRequest::RequestScreenshot(Path, /*bInShowUI*/ true, /*bAddFilenameSuffix*/ false);
+	UE_LOG(LogTemp, Display, TEXT("RUE runtime scenario: requested screenshot %s"), *Path);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRueRuntimeScenarioTest, "RUE.Runtime.SolarSystemScenario",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FRueRuntimeScenarioTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = FindGameWorld();
+	if (!TestNotNull(TEXT("game world"), World))
+	{
+		return false;
+	}
+
+	// Game framework wiring.
+	const AGameModeBase* GameMode = World->GetAuthGameMode();
+	TestTrue(TEXT("game mode is ARueGameMode"), GameMode && GameMode->IsA<ARueGameMode>());
+	TestTrue(TEXT("HUD class is ARueHUD"), GameMode && GameMode->HUDClass == ARueHUD::StaticClass());
+	ARuePlayerController* Controller = Cast<ARuePlayerController>(World->GetFirstPlayerController());
+	if (!TestNotNull(TEXT("RUE player controller"), Controller) || !TestNotNull(TEXT("explorer pawn"), Controller->GetExplorerPawn()))
+	{
+		return false;
+	}
+
+	// Catalog and representation.
+	const URueUniverseSubsystem* Universe = World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>();
+	TestEqual(TEXT("solar-system catalog objects"), Universe->GetCatalog().NumObjects(), 10);
+	TestEqual(TEXT("no catalog errors"), Universe->GetNumErrors(), 0);
+	const ARueSystemView* View = Controller->GetSystemView();
+	if (TestNotNull(TEXT("system view"), View))
+	{
+		TestEqual(TEXT("one visual per body"), View->GetNumBodyVisuals(), 10);
+		TestEqual(TEXT("placements computed"), View->GetPlacements().Num(), 10);
+	}
+
+	// Search resolves names and IDs; selection rejects unknown objects.
+	const TArray<FRueSearchResult> Results = Rue::Search::Run(Universe->GetCatalog(), TEXT("mar"), 5);
+	TestTrue(TEXT("search 'mar' finds Mars first"), !Results.IsEmpty() && Results[0].Id.ToString() == TEXT("mars"));
+	IConsoleManager::Get().ProcessUserConsoleInput(TEXT("rue.Select Mars"), *GLog, World);
+	TestEqual(TEXT("console selected Mars by name"), Controller->GetSelectedId().ToString(), FString(TEXT("mars")));
+	AddExpectedMessage(TEXT("object 'pluto' is not in the catalog"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	TestFalse(TEXT("object not in catalog is rejected"), Controller->SelectObject(Oid(TEXT("pluto"))));
+	TestEqual(TEXT("selection unchanged after rejection"), Controller->GetSelectedId().ToString(), FString(TEXT("mars")));
+	const FString Overlay = FString::Join(Rue::Debug::BuildOverlayLines(Rue::Debug::CaptureSnapshot(World)), TEXT("\n"));
+	TestTrue(TEXT("developer overlay shows selection"), Overlay.Contains(TEXT("Selected: mars (Mars)")));
+
+	// Focus on Saturn: the camera flies there and stops outside the planet.
+	Controller->SelectObject(Oid(TEXT("saturn")));
+	Controller->FocusSelected();
+	ADD_LATENT_AUTOMATION_COMMAND(FRueVerifyFocusArrived(this, Oid(TEXT("saturn"))));
+
+	// Time control through the console; observe flow and Earth's orbital motion over real frames.
+	URueClockSubsystem* Clock = World->GetSubsystem<URueClockSubsystem>();
+	IConsoleManager::Get().ProcessUserConsoleInput(TEXT("rue.Time.Rate 86400"), *GLog, World);
+	TestTrue(TEXT("console set rate"), Clock->GetClock().GetRate() == ScenarioRate);
+	Clock->ApplyControl(TEXT("Resume"), [](FRueSimulationClock& C) { C.Resume(); return ERueClockResult::Ok; });
+
+	const TSharedRef<FRueScenarioState> State = MakeShared<FRueScenarioState>();
+	State->WallStartSeconds = FPlatformTime::Seconds();
+	State->SimStartSeconds = Clock->GetClock().GetSecondsSinceJ2000();
+	State->EarthLongitudeStartRad = EarthLongitude(World);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FRueVerifyTimeFlow(this, State));
+	FString ScreenshotPath;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RueScreenshot="), ScreenshotPath) && !ScreenshotPath.IsEmpty())
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FRueRequestScreenshot(ScreenshotPath));
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(3.0f));
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
+	ADD_LATENT_AUTOMATION_COMMAND(FRueVerifyPausedAndRestore(this, State));
+	return true;
+}
+
+#endif

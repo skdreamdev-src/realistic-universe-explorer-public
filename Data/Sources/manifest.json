@@ -1,0 +1,110 @@
+﻿{
+    "generatedBy":  "Tools/Data/fetch_sources.ps1",
+    "files":  [
+                  {
+                      "file":  "Data/Sources/jpl_ssd_approx_pos.html",
+                      "url":  "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+                      "retrievedUtc":  "2026-11-30T08:23:12Z",
+                      "sha256":  "9f7b30ca81cc548a879565bb3f70e6899a38ff5877cb1ff16bb04892f9c4d742",
+                      "bytes":  29585
+                  },
+                  {
+                      "file":  "Data/Sources/naif_pck00011.tpc",
+                      "url":  "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+                      "retrievedUtc":  "2026-11-30T08:23:14Z",
+                      "sha256":  "3dff7b1dbeceaa01f25467767d3fa25816051c85d162d1edf04acb310ee28bb1",
+                      "bytes":  131226
+                  },
+                  {
+                      "file":  "Data/Sources/naif_gm_de440.tpc",
+                      "url":  "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/gm_de440.tpc",
+                      "retrievedUtc":  "2026-11-30T08:23:14Z",
+                      "sha256":  "924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140",
+                      "bytes":  12406
+                  },
+                  {
+                      "file":  "Data/Sources/nssdc_moonfact.html",
+                      "url":  "https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html",
+                      "retrievedUtc":  "2026-11-30T08:23:15Z",
+                      "sha256":  "a468979dfb4179e36a3f6579cd2d1d4a475b5c6da29313fd470fa68ca1aa30c1",
+                      "bytes":  8980
+                  },
+                  {
+                      "file":  "Data/Sources/nssdc_satringfact.html",
+                      "url":  "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
+                      "retrievedUtc":  "2026-11-30T08:23:16Z",
+                      "sha256":  "95d44c887d4fa6f235ec0ba0cce2352c6c542243c05cf66e20cdf86ceeddd957",
+                      "bytes":  5566
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_1.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00271\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:16Z",
+                      "sha256":  "58cc54b95ef517d71c3758a337a9ad844f90fa875f03aeb318e125a972698dc6",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_2.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00272\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:17Z",
+                      "sha256":  "1a01df55d43328ba7b19a3efe461dec383e5a86888684a1e6c1c16900e200e6c",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_3.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00273\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:17Z",
+                      "sha256":  "37fc3ea1580e6af882608c80b02aa13610fabd3621d7b75c57aa546dd7691503",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_4.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00274\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:18Z",
+                      "sha256":  "5895aa64e150e3abe2484c12a48932553dbba4fabbda5b7d3e7d7f2a34174a90",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_5.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00275\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:18Z",
+                      "sha256":  "62a1dbcd30594694dd3f6c76a48661a8ff032b739e87e91436acaa490b3c2fc3",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_6.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00276\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:19Z",
+                      "sha256":  "62ca3c9579562fc9ae30d1ae068da243ac6cec6cc6e8dadded90bc7affca1853",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_7.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00277\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:20Z",
+                      "sha256":  "2c29c44893cce877abc8a7530578549f76bac21ed3bd042c7fcd55bf6aaf4725",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_8.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u00278\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@10\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:20Z",
+                      "sha256":  "97d91a0601d3f20052951230396112f52a214d74c676e3598659db745bb1cc33",
+                      "bytes":  5542
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/body_301.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u0027301\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@399\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026TLIST_TYPE=\u0027JD\u0027\u0026TLIST=\u00272433282.5%202451545.0%202461374.5%202469807.5\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:21Z",
+                      "sha256":  "c8c036b6729c6d5df45107047d7cf80e4b870f24376c8a95a5a0a0feb452a2b0",
+                      "bytes":  5659
+                  },
+                  {
+                      "file":  "Data/Sources/horizons/moon_elements_1990_2030.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u0027301\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027ELEMENTS\u0027\u0026CENTER=\u0027500@399\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026START_TIME=\u00271990-01-01\u0027\u0026STOP_TIME=\u00272030-01-01\u0027\u0026STEP_SIZE=\u002710 d\u0027",
+                      "retrievedUtc":  "2026-11-30T08:23:22Z",
+                      "sha256":  "00bf58e024bd7acc89afc65a0a4bfe07f971dc0d65012a6e7eb3f8d8fec256d8",
+                      "bytes":  501118
+                  }
+              ]
+}

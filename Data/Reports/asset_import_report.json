@@ -1,0 +1,298 @@
+{
+  "script": "Tools/Unreal/import_assets.py",
+  "version": "1.0.0",
+  "engine": "5.8.3-58210709+++UE5+Release-5.8",
+  "assets": [
+    {
+      "asset": "SM_Asteroid_A_LOD0",
+      "source": "Art/Exports/SM_Asteroid_A_LOD0.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Asteroid_A_LOD0/SM_Asteroid_A_LOD0/Materials/M_Asteroid_Rock.M_Asteroid_Rock",
+        "/Game/Generated/Meshes/SM_Asteroid_A_LOD0/SM_Asteroid_A_LOD0/StaticMeshes/SM_Asteroid_A_LOD0.SM_Asteroid_A_LOD0"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Asteroid_A_LOD0/SM_Asteroid_A_LOD0/StaticMeshes/SM_Asteroid_A_LOD0.SM_Asteroid_A_LOD0",
+      "boundsCm": {
+        "min": [
+          -65.084,
+          -48.052,
+          -42.557
+        ],
+        "max": [
+          63.484,
+          48.722,
+          43.565
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -65.084,
+          -48.052,
+          -42.557
+        ],
+        "max": [
+          63.484,
+          48.722,
+          43.565
+        ]
+      },
+      "trianglesAtImport": 1718,
+      "passed": true
+    },
+    {
+      "asset": "SM_Asteroid_A_LOD1",
+      "source": "Art/Exports/SM_Asteroid_A_LOD1.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Asteroid_A_LOD1/SM_Asteroid_A_LOD1/Materials/M_Asteroid_Rock.M_Asteroid_Rock",
+        "/Game/Generated/Meshes/SM_Asteroid_A_LOD1/SM_Asteroid_A_LOD1/StaticMeshes/SM_Asteroid_A_LOD1.SM_Asteroid_A_LOD1"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Asteroid_A_LOD1/SM_Asteroid_A_LOD1/StaticMeshes/SM_Asteroid_A_LOD1.SM_Asteroid_A_LOD1",
+      "boundsCm": {
+        "min": [
+          -64.445,
+          -47.796,
+          -41.555
+        ],
+        "max": [
+          62.177,
+          47.344,
+          42.867
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -64.445,
+          -47.796,
+          -41.555
+        ],
+        "max": [
+          62.177,
+          47.344,
+          42.867
+        ]
+      },
+      "trianglesAtImport": 316,
+      "passed": true
+    },
+    {
+      "asset": "SM_Planet_Ring_LOD0",
+      "source": "Art/Exports/SM_Planet_Ring_LOD0.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Planet_Ring_LOD0/SM_Planet_Ring_LOD0/Materials/M_Planet_Ring.M_Planet_Ring",
+        "/Game/Generated/Meshes/SM_Planet_Ring_LOD0/SM_Planet_Ring_LOD0/StaticMeshes/SM_Planet_Ring_LOD0.SM_Planet_Ring_LOD0"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Planet_Ring_LOD0/SM_Planet_Ring_LOD0/StaticMeshes/SM_Planet_Ring_LOD0.SM_Planet_Ring_LOD0",
+      "boundsCm": {
+        "min": [
+          -50.0,
+          -50.0,
+          0.0
+        ],
+        "max": [
+          50.0,
+          50.0,
+          0.0
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -50.0,
+          -50.0,
+          0.0
+        ],
+        "max": [
+          50.0,
+          50.0,
+          0.0
+        ]
+      },
+      "trianglesAtImport": 252,
+      "passed": true
+    },
+    {
+      "asset": "SM_Planet_Sphere_LOD0",
+      "source": "Art/Exports/SM_Planet_Sphere_LOD0.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Planet_Sphere_LOD0/SM_Planet_Sphere_LOD0/Materials/M_Planet_Base.M_Planet_Base",
+        "/Game/Generated/Meshes/SM_Planet_Sphere_LOD0/SM_Planet_Sphere_LOD0/StaticMeshes/SM_Planet_Sphere_LOD0.SM_Planet_Sphere_LOD0"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Planet_Sphere_LOD0/SM_Planet_Sphere_LOD0/StaticMeshes/SM_Planet_Sphere_LOD0.SM_Planet_Sphere_LOD0",
+      "boundsCm": {
+        "min": [
+          -50.0,
+          -50.0,
+          -50.0
+        ],
+        "max": [
+          50.0,
+          50.0,
+          50.0
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -50.0,
+          -50.0,
+          -50.0
+        ],
+        "max": [
+          50.0,
+          50.0,
+          50.0
+        ]
+      },
+      "trianglesAtImport": 256,
+      "passed": true
+    },
+    {
+      "asset": "SM_Planet_Sphere_LOD1",
+      "source": "Art/Exports/SM_Planet_Sphere_LOD1.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Planet_Sphere_LOD1/SM_Planet_Sphere_LOD1/Materials/M_Planet_Base.M_Planet_Base",
+        "/Game/Generated/Meshes/SM_Planet_Sphere_LOD1/SM_Planet_Sphere_LOD1/StaticMeshes/SM_Planet_Sphere_LOD1.SM_Planet_Sphere_LOD1"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Planet_Sphere_LOD1/SM_Planet_Sphere_LOD1/StaticMeshes/SM_Planet_Sphere_LOD1.SM_Planet_Sphere_LOD1",
+      "boundsCm": {
+        "min": [
+          -50.0,
+          -50.0,
+          -50.0
+        ],
+        "max": [
+          50.0,
+          50.0,
+          50.0
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -50.0,
+          -50.0,
+          -50.0
+        ],
+        "max": [
+          50.0,
+          50.0,
+          50.0
+        ]
+      },
+      "trianglesAtImport": 256,
+      "passed": true
+    },
+    {
+      "asset": "SM_Spacecraft_Explorer_Collision",
+      "source": "Art/Exports/SM_Spacecraft_Explorer_Collision.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_Collision/SM_Spacecraft_Explorer_Collision/Materials/M_Spacecraft_Collision.M_Spacecraft_Collision",
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_Collision/SM_Spacecraft_Explorer_Collision/StaticMeshes/SM_Spacecraft_Explorer_Collision.SM_Spacecraft_Explorer_Collision"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Spacecraft_Explorer_Collision/SM_Spacecraft_Explorer_Collision/StaticMeshes/SM_Spacecraft_Explorer_Collision.SM_Spacecraft_Explorer_Collision",
+      "boundsCm": {
+        "min": [
+          -1085.788,
+          -564.0,
+          -354.822
+        ],
+        "max": [
+          1074.212,
+          564.0,
+          234.178
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -1085.788,
+          -564.0,
+          -354.822
+        ],
+        "max": [
+          1074.212,
+          564.0,
+          234.178
+        ]
+      },
+      "trianglesAtImport": 12,
+      "passed": true
+    },
+    {
+      "asset": "SM_Spacecraft_Explorer_LOD0",
+      "source": "Art/Exports/SM_Spacecraft_Explorer_LOD0.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Hull.M_Spacecraft_Hull",
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Radiator.M_Spacecraft_Radiator",
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Engine.M_Spacecraft_Engine",
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Foil.M_Spacecraft_Foil",
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Lights.M_Spacecraft_Lights",
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/StaticMeshes/SM_Spacecraft_Explorer_LOD0.SM_Spacecraft_Explorer_LOD0"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/StaticMeshes/SM_Spacecraft_Explorer_LOD0.SM_Spacecraft_Explorer_LOD0",
+      "boundsCm": {
+        "min": [
+          -1085.788,
+          -564.0,
+          -354.822
+        ],
+        "max": [
+          1074.212,
+          564.0,
+          234.178
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -1085.788,
+          -564.0,
+          -354.822
+        ],
+        "max": [
+          1074.212,
+          564.0,
+          234.178
+        ]
+      },
+      "trianglesAtImport": 3112,
+      "passed": true
+    }
+  ]
+}

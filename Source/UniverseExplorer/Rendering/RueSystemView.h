@@ -1,0 +1,136 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Core/RueObjectId.h"
+#include "RueSystemView.generated.h"
+
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class ULineBatchComponent;
+class UProceduralMeshComponent;
+class UStaticMesh;
+class UMaterialInterface;
+
+/** Per-body result of the representation pass, used by the HUD (labels/markers) and picking. */
+struct FRueBodyPlacement
+{
+	FRueObjectId Id;
+	FString Name;
+	int32 EphemerisIndex = INDEX_NONE;
+	/** Render position (Unreal units, camera at origin). */
+	FVector PositionUU = FVector::ZeroVector;
+	/** True distance from the camera (m) and true angular radius (rad). */
+	double DistanceM = 0.0;
+	double AngularRadiusRad = 0.0;
+	bool bMeshVisible = false;
+	bool bIsStar = false;
+	int32 Depth = 0;
+};
+
+/**
+ * Representation manager for the loaded star system (RUE-007, RUE-014 groundwork).
+ * One actor with one component set per body (not one actor per object), positioned every frame
+ * from the simulation states in camera-relative scaled space. Decides per body whether a full
+ * sphere mesh is worth drawing (by pixel size) or only a HUD marker.
+ */
+UCLASS()
+class UNIVERSEEXPLORER_API ARueSystemView : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ARueSystemView();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	const TArray<FRueBodyPlacement>& GetPlacements() const { return Placements; }
+
+	void SetOrbitsVisible(bool bVisible) { bOrbitsVisible = bVisible; }
+	bool AreOrbitsVisible() const { return bOrbitsVisible; }
+
+	/** Builds component sets when the catalog changes. Called automatically from Tick. */
+	void RebuildIfNeeded();
+
+	/** Number of body component sets (diagnostics/tests). */
+	int32 GetNumBodyVisuals() const { return Visuals.Num(); }
+
+	/** Ephemeris index of the body that currently has a near-surface patch, or INDEX_NONE. */
+	int32 GetSurfacePatchBodyIndex() const { return PatchEphemerisIndex; }
+
+	/** The near-surface patch is shown below this altitude (and below 0.1 radius). */
+	double PatchMaxAltitudeM = 200000.0;
+
+	/** Minimum projected radius in pixels before a sphere mesh is drawn (below: marker only). */
+	float MinMeshPixelRadius = 0.75f;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	struct FBodyVisual
+	{
+		int32 EphemerisIndex = INDEX_NONE;
+		TObjectPtr<UStaticMeshComponent> Mesh;
+		TObjectPtr<UMaterialInstanceDynamic> Material;
+		TObjectPtr<UStaticMeshComponent> Ring;
+		TObjectPtr<UMaterialInstanceDynamic> RingMaterial;
+		TObjectPtr<UStaticMeshComponent> Glow;
+		TObjectPtr<UMaterialInstanceDynamic> GlowMaterial;
+		/** M4 presentation shells (only for bodies with an atmosphere / cloud layer). */
+		TObjectPtr<UStaticMeshComponent> Atmosphere;
+		TObjectPtr<UMaterialInstanceDynamic> AtmosphereMaterial;
+		TObjectPtr<UStaticMeshComponent> Clouds;
+		TObjectPtr<UMaterialInstanceDynamic> CloudMaterial;
+		FVector3d RadiiM = FVector3d(1.0, 1.0, 1.0);
+		double RingOuterRadiusM = 0.0;
+		bool bIsStar = false;
+	};
+
+	void BuildStarfield();
+	/**
+	 * Near-surface patch (M5 landing prototype): below PatchMaxAltitudeM the nearest body gets a
+	 * spherical cap built on its true radius around the camera's sub-point, because the sphere mesh's
+	 * facets sag hundreds of metres below the true surface. Same material as the body.
+	 */
+	void UpdateSurfacePatch(const FVector3d& CameraPositionM);
+	void BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad);
+	void UpdateOrbitLines(const FVector3d& CameraPositionM, int32 SelectedIndex);
+	UStaticMeshComponent* MakeMeshComponent(UStaticMesh* Mesh, UMaterialInterface* Material, const TCHAR* Name);
+	double PixelsPerRadian() const;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> OwnedComponents;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> OwnedMaterials;
+
+	UPROPERTY(VisibleAnywhere, Category = "Universe")
+	TObjectPtr<ULineBatchComponent> OrbitLines;
+
+	UPROPERTY(VisibleAnywhere, Category = "Universe")
+	TObjectPtr<UProceduralMeshComponent> Starfield;
+
+	UPROPERTY(VisibleAnywhere, Category = "Universe")
+	TObjectPtr<UProceduralMeshComponent> SurfacePatch;
+
+	int32 PatchEphemerisIndex = INDEX_NONE;
+	FVector3d PatchCentreBodyFixed = FVector3d::ZeroVector;
+	double PatchAngularRadiusRad = 0.0;
+	double PatchBuiltAltitudeM = 0.0;
+	uint32 PatchCatalogRevision = MAX_uint32;
+
+	/** Blender pipeline spheres (M3): LOD0 for discs larger than SphereLod0MinPixelRadius, LOD1 otherwise. */
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> SphereLod0;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> SphereLod1;
+
+	float SphereLod0MinPixelRadius = 48.0f;
+
+	TArray<FBodyVisual> Visuals;
+	TArray<FRueBodyPlacement> Placements;
+	uint32 BuiltCatalogRevision = MAX_uint32;
+	bool bOrbitsVisible = true;
+};

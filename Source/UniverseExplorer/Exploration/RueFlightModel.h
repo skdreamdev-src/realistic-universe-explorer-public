@@ -1,0 +1,131 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * Spacecraft flight model (M5, RUE-016 landing prototype). Pure C++, deterministic for a given
+ * sequence of steps, no Unreal physics (ORBITAL_MECHANICS.md).
+ *
+ * This is ASSISTED flight, not orbital mechanics: the requested speed scales with the distance to
+ * the nearest surface (so the same controls work from 10 m to 10 au) and the velocity relaxes
+ * towards it with a fixed response time. The ship state is expressed relative to a reference
+ * body's centre (co-moving with that body), so accelerated simulation time does not leave the
+ * ship behind. Surfaces are spheres of the body's mean radius.
+ *
+ * Axes: all vectors are ecliptic-J2000 domain axes (right-handed, metres). Ship axes: X forward,
+ * Y left, Z up (right-handed). Inputs use X forward, Y right, Z up to match the keyboard mapping.
+ */
+enum class ERueShipPhase : uint8
+{
+	Flying,
+	/** Landing autopilot: nulls horizontal velocity and descends at a rate proportional to height. */
+	Landing,
+	/** On the surface, attached to the body-fixed frame (turns with the body). */
+	Landed
+};
+
+enum class ERueFlightEvent : uint8
+{
+	None,
+	Touchdown,
+	SurfaceContact,
+	TookOff
+};
+
+struct FRueShipState
+{
+	/** Relative to the reference body's centre (m, m/s). */
+	FVector3d PositionM = FVector3d(1.0e7, 0.0, 0.0);
+	FVector3d VelocityMPerS = FVector3d::ZeroVector;
+	/** Ship axes -> ecliptic. */
+	FQuat4d Orientation = FQuat4d::Identity;
+	ERueShipPhase Phase = ERueShipPhase::Flying;
+	/** While landed: pose in the reference body's body-fixed frame. */
+	FVector3d LandedBodyFixedM = FVector3d::ZeroVector;
+	FQuat4d LandedBodyFixedOrientation = FQuat4d::Identity;
+	/** Speed at the last touchdown (m/s), for reporting and tests. */
+	double LastTouchdownSpeedMPerS = 0.0;
+};
+
+/** Reference body and surroundings for one step. */
+struct FRueFlightBody
+{
+	double RadiusM = 1.0;
+	/** Body-fixed -> ecliptic at the end of the step (identity when the body has no rotation model). */
+	FQuat4d BodyToEcliptic = FQuat4d::Identity;
+	/** Distance used to scale the assisted speed (nearest surface of any body); <= 0 means "use this body's altitude". */
+	double SpeedReferenceDistanceM = -1.0;
+};
+
+struct FRueShipInput
+{
+	/** Requested translation in X forward, Y right, Z up; components in [-1, 1]. */
+	FVector3d Translation = FVector3d::ZeroVector;
+	/** Requested rotation: X roll right, Y pitch up, Z yaw right; components in [-1, 1]. */
+	FVector3d Rotation = FVector3d::ZeroVector;
+	bool bBoost = false;
+	/** User speed setting (mouse wheel), clamped to [0.01, 100]. */
+	double SpeedMultiplier = 1.0;
+};
+
+struct FRueFlightTuning
+{
+	/** Assisted cruise speed = this x distance to the nearest surface (1/s). */
+	double SpeedPerDistancePerS = 0.6;
+	/** Low enough that a manual descent at the gear height (2 m/s) still counts as a touchdown. */
+	double MinCruiseSpeedMPerS = 2.0;
+	/** Presentation cap (0.5 c); assisted flight is not a physical propulsion model. */
+	double MaxCruiseSpeedMPerS = 1.5e8;
+	double BoostFactor = 10.0;
+	/** Velocity response time constant (s). */
+	double ResponseTimeS = 0.6;
+	double TurnRateRadPerS = 1.2;
+	/** Height of the ship's reference point above the surface when landed (landing gear). */
+	double ClearanceM = 3.0;
+	/** Landing autopilot: descent speed = height above the gear / this (s). */
+	double DescentTimeConstantS = 4.0;
+	double MinDescentSpeedMPerS = 1.5;
+	double MaxDescentSpeedMPerS = 1.0e5;
+	/** Landing autopilot is offered below this height (m); 0.5 x radius caps it for small bodies. */
+	double MaxLandingStartHeightM = 200000.0;
+	/** A surface contact slower than this counts as a touchdown (m/s). */
+	double MaxTouchdownSpeedMPerS = 3.0;
+	double TakeOffSpeedMPerS = 10.0;
+};
+
+namespace Rue::Flight
+{
+	/** Height of the ship's reference point above the reference body's mean surface (m). */
+	UNIVERSEEXPLORER_API double AltitudeM(const FRueShipState& State, const FRueFlightBody& Body);
+
+	/** Assisted cruise speed for a reference distance (m/s), including boost and multiplier. */
+	UNIVERSEEXPLORER_API double CruiseSpeedMPerS(double ReferenceDistanceM, const FRueShipInput& Input, const FRueFlightTuning& Tuning);
+
+	/** Advances the ship by DeltaS seconds of wall time. Non-finite inputs are ignored (treated as zero). */
+	UNIVERSEEXPLORER_API ERueFlightEvent Step(FRueShipState& State, const FRueShipInput& Input, const FRueFlightBody& Body, double DeltaS,
+		const FRueFlightTuning& Tuning = FRueFlightTuning());
+
+	/** Starts the landing autopilot. Fails (with a reason) when already landed or too high. */
+	UNIVERSEEXPLORER_API bool BeginLanding(FRueShipState& State, const FRueFlightBody& Body, FString* OutReason = nullptr,
+		const FRueFlightTuning& Tuning = FRueFlightTuning());
+
+	/** Cancels the autopilot, or lifts off when landed. */
+	UNIVERSEEXPLORER_API void TakeOff(FRueShipState& State, const FRueFlightBody& Body, const FRueFlightTuning& Tuning = FRueFlightTuning());
+
+	/**
+	 * Re-expresses the state relative to another reference body, keeping the absolute position and
+	 * velocity: P' = P + (OldBody - NewBody), V' = V + (OldBodyVel - NewBodyVel). Landed ships are not rebased.
+	 */
+	UNIVERSEEXPLORER_API void Rebase(FRueShipState& State, const FVector3d& OldBodyPositionM, const FVector3d& OldBodyVelocityMPerS,
+		const FVector3d& NewBodyPositionM, const FVector3d& NewBodyVelocityMPerS);
+
+	/**
+	 * Index of the dominant body (largest GM / d^2 at Position), with hysteresis: the current body is
+	 * kept unless another exceeds its acceleration by HysteresisFactor. Bodies with GM <= 0 are skipped.
+	 */
+	UNIVERSEEXPLORER_API int32 SelectDominantBody(const FVector3d& PositionM, TConstArrayView<FVector3d> BodyPositionsM,
+		TConstArrayView<double> GravitationalParametersM3S2, int32 CurrentIndex, double HysteresisFactor = 1.1);
+
+	/** True when Point lies in the umbral cylinder of a sphere (no penumbra): behind it and within its radius of the Sun line. */
+	UNIVERSEEXPLORER_API bool IsInShadow(const FVector3d& PointM, const FVector3d& BodyCentreM, double BodyRadiusM, const FVector3d& DirectionToSun);
+}

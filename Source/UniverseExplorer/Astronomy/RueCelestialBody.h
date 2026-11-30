@@ -1,0 +1,204 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/RueObjectId.h"
+#include "Astronomy/RueCelestialTypes.h"
+
+/**
+ * Provenance record (SCIENTIFIC_DATA_POLICY.md, DATA_DICTIONARY.md).
+ * An empty string means "not provided". It never means "none applies".
+ */
+struct FRueProvenance
+{
+	FString SourceName;
+	FString SourceIdentifier;
+	FString SourceUrl;
+	FString RetrievalDate;
+	FString License;
+	FString OriginalUnit;
+	FString ReferenceFrame;
+	FString ReferenceEpoch;
+	FString TransformationNotes;
+	FString Uncertainty;
+};
+
+/** A block of values that carries its own classification and provenance (schema v2). */
+template <typename T>
+struct TRueSourced
+{
+	T Value;
+	ERueClassification Classification = ERueClassification::Approximate;
+	TOptional<FRueProvenance> Source;
+};
+
+/**
+ * Keplerian elements relative to the parent body, in the mean ecliptic and equinox of J2000
+ * (schema v2 "orbit"). Elements vary linearly with time through the optional rates.
+ * The mean motion is explicit when the source provides it, otherwise it is derived from the
+ * parent's gravitational parameter (two-body).
+ */
+struct FRueOrbitalElements
+{
+	FString Model;
+	FString ReferenceFrame;
+	double EpochSecondsSinceJ2000 = 0.0;
+	double SemiMajorAxisM = 0.0;
+	double Eccentricity = 0.0;
+	double InclinationRad = 0.0;
+	double LongitudeOfAscendingNodeRad = 0.0;
+	double ArgumentOfPeriapsisRad = 0.0;
+	double MeanAnomalyAtEpochRad = 0.0;
+	TOptional<double> MeanMotionRadPerS;
+
+	double SemiMajorAxisRateMPerS = 0.0;
+	double EccentricityRatePerS = 0.0;
+	double InclinationRateRadPerS = 0.0;
+	double LongitudeOfAscendingNodeRateRadPerS = 0.0;
+	double ArgumentOfPeriapsisRateRadPerS = 0.0;
+
+	/** Time span over which the source states the elements are valid. */
+	TOptional<double> ValidFromSecondsSinceJ2000;
+	TOptional<double> ValidToSecondsSinceJ2000;
+};
+
+/**
+ * One IAU periodic (nutation/precession) term with phase theta(t) = Phase + Rate*dt + Quadratic*dt^2:
+ * RA += RaAmplitude * sin(theta), Dec += DecAmplitude * cos(theta), W += PmAmplitude * sin(theta).
+ */
+struct FRueRotationPeriodicTerm
+{
+	double PhaseRad = 0.0;
+	double PhaseRateRadPerS = 0.0;
+	double PhaseQuadraticRadPerS2 = 0.0;
+	double RaAmplitudeRad = 0.0;
+	double DecAmplitudeRad = 0.0;
+	double PmAmplitudeRad = 0.0;
+};
+
+/**
+ * IAU WGCCRE rotation model (schema v2 "rotation"), relative to the ICRF: pole right ascension and
+ * declination and prime-meridian angle W, each linear in time plus optional periodic terms.
+ */
+struct FRueRotationElements
+{
+	TArray<FRueRotationPeriodicTerm> PeriodicTerms;
+	FString Model;
+	FString ReferenceFrame;
+	double EpochSecondsSinceJ2000 = 0.0;
+	double PoleRightAscensionRad = 0.0;
+	double PoleRightAscensionRateRadPerS = 0.0;
+	double PoleDeclinationRad = UE_DOUBLE_HALF_PI;
+	double PoleDeclinationRateRadPerS = 0.0;
+	double PrimeMeridianRad = 0.0;
+	double RotationRateRadPerS = 0.0;
+};
+
+struct FRueRingBand
+{
+	FString Name;
+	double InnerRadiusM = 0.0;
+	double OuterRadiusM = 0.0;
+};
+
+/** Ring system in the body's equatorial plane. */
+struct FRueRingSystem
+{
+	double InnerRadiusM = 0.0;
+	double OuterRadiusM = 0.0;
+	TArray<FRueRingBand> Bands;
+};
+
+struct FRueRadii
+{
+	double EquatorialAM = 0.0;
+	double EquatorialBM = 0.0;
+	double PolarM = 0.0;
+};
+
+/** Illustrative rendering hints. Always classified "fictional"; never scientific data. */
+enum class ERuePresentationStyle : uint8
+{
+	Rocky,
+	EarthLike,
+	Cloudy,
+	GasGiant,
+	IceGiant,
+	Star
+};
+
+struct FRuePresentation
+{
+	ERuePresentationStyle Style = ERuePresentationStyle::Rocky;
+	FColor Color = FColor(128, 128, 128);
+	FColor SecondaryColor = FColor(90, 90, 90);
+	TOptional<FColor> AtmosphereColor;
+	double AtmosphereStrength = 0.0;
+};
+
+/**
+ * Catalog truth for one object: what it is and its sourced properties.
+ * This is domain data. It is not simulation state and not a rendering representation.
+ *
+ * Every physical quantity is SI with a unit suffix. An unset TOptional means "unknown".
+ * Absent data is never replaced by zero (SCIENTIFIC_DATA_POLICY.md).
+ */
+struct FRueCelestialBodyRecord
+{
+	FRueObjectId Id;
+	FString Name;
+	ERueObjectType ObjectType = ERueObjectType::Star;
+
+	/** Unset for a root object (JSON null). */
+	TOptional<FRueObjectId> ParentId;
+
+	ERueClassification Classification = ERueClassification::Approximate;
+
+	/** Provenance of the object's physical properties. */
+	TOptional<FRueProvenance> Source;
+
+	/** Optional revision of this object's data (not the schema version; DECISIONS.md ADR-010). */
+	TOptional<int32> DataVersion;
+
+	TArray<FString> Tags;
+
+	// Physical properties.
+	TOptional<double> MassKg;
+	TOptional<double> MeanRadiusM;
+	TOptional<double> GravitationalParameterM3S2;
+	TOptional<FRueRadii> Radii;
+
+	// Orbit summary relative to ParentId (schema v1 fields, or derived from Orbit in v2).
+	TOptional<double> SemiMajorAxisM;
+	TOptional<double> OrbitalPeriodS;
+	/** Dimensionless; bound ellipses only (0 <= e < 1). */
+	TOptional<double> Eccentricity;
+
+	// Schema v2 blocks.
+	TOptional<TRueSourced<FRueOrbitalElements>> Orbit;
+	TOptional<TRueSourced<FRueRotationElements>> Rotation;
+	TOptional<TRueSourced<FRueRingSystem>> Rings;
+	TOptional<FRuePresentation> Presentation;
+};
+
+/** One validated catalog file. */
+struct FRueCatalogDataset
+{
+	int32 SchemaVersion = 0;
+	FRueObjectId DatasetId;
+	ERueClassification Classification = ERueClassification::Approximate;
+	FString Description;
+
+	/** Free text (see AUDIT_M0.md spec gap 2). */
+	FString Epoch;
+
+	TOptional<FRueProvenance> Source;
+	TArray<FRueCelestialBodyRecord> Objects;
+	TArray<FString> Notes;
+
+	/** Generator script and version for reproducible generated datasets (schema v2 "generator"). */
+	FString GeneratorScript;
+	FString GeneratorVersion;
+
+	/** Where the dataset came from (file path or caller label); used in diagnostics. */
+	FString SourceLabel;
+};

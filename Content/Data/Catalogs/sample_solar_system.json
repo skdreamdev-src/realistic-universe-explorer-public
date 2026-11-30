@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "rue.sample.solar-system",
+  "classification": "approximate",
+  "description": "Small illustrative fixture for early engineering tests. Replace or validate values against licensed authoritative sources before scientific release.",
+  "epoch": "J2000.0 (illustrative reference; verify per object before production use)",
+  "objects": [
+    {
+      "id": "sol",
+      "name": "Sun",
+      "objectType": "star",
+      "parentId": null,
+      "classification": "approximate",
+      "massKg": 1.98847e+30,
+      "meanRadiusM": 696340000.0,
+      "tags": [
+        "solar-system",
+        "g-type-star"
+      ]
+    },
+    {
+      "id": "mercury",
+      "name": "Mercury",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 2439700.0,
+      "semiMajorAxisM": 57909000000.0,
+      "orbitalPeriodS": 7600500.0,
+      "eccentricity": 0.2056,
+      "tags": [
+        "rocky"
+      ]
+    },
+    {
+      "id": "venus",
+      "name": "Venus",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 6051800.0,
+      "semiMajorAxisM": 108210000000.0,
+      "orbitalPeriodS": 19414000.0,
+      "eccentricity": 0.0068,
+      "tags": [
+        "rocky"
+      ]
+    },
+    {
+      "id": "earth",
+      "name": "Earth",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 6371000.0,
+      "semiMajorAxisM": 149600000000.0,
+      "orbitalPeriodS": 31558000.0,
+      "eccentricity": 0.0167,
+      "tags": [
+        "rocky",
+        "habitable-zone"
+      ]
+    },
+    {
+      "id": "mars",
+      "name": "Mars",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 3389500.0,
+      "semiMajorAxisM": 227940000000.0,
+      "orbitalPeriodS": 59355000.0,
+      "eccentricity": 0.0934,
+      "tags": [
+        "rocky"
+      ]
+    },
+    {
+      "id": "jupiter",
+      "name": "Jupiter",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 69911000.0,
+      "semiMajorAxisM": 778570000000.0,
+      "orbitalPeriodS": 374340000.0,
+      "eccentricity": 0.0489,
+      "tags": [
+        "gas-giant"
+      ]
+    },
+    {
+      "id": "saturn",
+      "name": "Saturn",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 58232000.0,
+      "semiMajorAxisM": 1433500000000.0,
+      "orbitalPeriodS": 929590000.0,
+      "eccentricity": 0.0565,
+      "tags": [
+        "gas-giant",
+        "rings"
+      ]
+    },
+    {
+      "id": "uranus",
+      "name": "Uranus",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 25362000.0,
+      "semiMajorAxisM": 2872500000000.0,
+      "orbitalPeriodS": 2651400000.0,
+      "eccentricity": 0.0472,
+      "tags": [
+        "ice-giant"
+      ]
+    },
+    {
+      "id": "neptune",
+      "name": "Neptune",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "meanRadiusM": 24622000.0,
+      "semiMajorAxisM": 4495100000000.0,
+      "orbitalPeriodS": 5200400000.0,
+      "eccentricity": 0.0086,
+      "tags": [
+        "ice-giant"
+      ]
+    }
+  ],
+  "notes": [
+    "Values are rounded illustrative engineering fixtures, not a validated ephemeris.",
+    "The simplified sample lacks complete orbital elements and should not be used as an authoritative simulation dataset.",
+    "The implementation must treat absent fields as unknown, not zero."
+  ]
+}

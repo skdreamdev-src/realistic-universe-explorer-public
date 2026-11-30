@@ -1,0 +1,12 @@
+{
+  "package_name": "Realistic Universe Explorer \u2014 Design & Claude Code Development Package",
+  "package_version": "1.0",
+  "visual_direction": "Hybrid Scientific + Cinematic",
+  "scope": "Extremely ambitious \u2014 complete expandable universe",
+  "primary_engine": "Unreal Engine 5 (exact installed version to be audited)",
+  "primary_language": "C++",
+  "modeling_tool": "Blender (exact installed version to be audited)",
+  "implementation_agent": "Claude Code",
+  "starting_milestone": "M0 \u2014 Audit and project setup",
+  "important_note": "Specification package only; not a compiled Unreal project or finished product."
+}

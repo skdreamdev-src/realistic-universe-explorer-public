@@ -1,0 +1,1267 @@
+{
+  "schemaVersion": 2,
+  "datasetId": "rue.solar-system.jpl",
+  "classification": "approximate",
+  "description": "Sun, eight planets and the Moon from public NASA/JPL/NAIF sources. Orbits are JPL approximate Keplerian mean elements (valid 1800-2050); rotation uses the linear IAU WGCCRE terms. Presentation blocks are illustrative only.",
+  "epoch": "J2000.0 TDB (JD 2451545.0)",
+  "generator": {
+    "script": "Tools/Data/build_solar_system_catalog.py",
+    "version": "1.0.0"
+  },
+  "objects": [
+    {
+      "id": "sol",
+      "name": "Sun",
+      "objectType": "star",
+      "parentId": null,
+      "classification": "derived",
+      "tags": [
+        "star",
+        "g-type",
+        "solar-system"
+      ],
+      "radii": {
+        "equatorialAM": 695700000.0,
+        "equatorialBM": 695700000.0,
+        "polarM": 695700000.0
+      },
+      "meanRadiusM": 695699999.9999995,
+      "gravitationalParameterM3S2": 1.3271244004127942e+20,
+      "massKg": 1.988409871316534e+30,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY10_RADII; BODY10_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 4.993910588731375,
+        "poleRightAscensionRateRadPerS": 0.0,
+        "poleDeclinationRad": 1.1147417932487782,
+        "poleDeclinationRateRadPerS": 0.0,
+        "primeMeridianRad": 1.4691483511587469,
+        "rotationRateRadPerS": 2.8653296576375425e-06,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY10_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "star",
+        "colorSrgb": "#FFF2D6",
+        "secondaryColorSrgb": "#FFB86B",
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "mercury",
+      "name": "Mercury",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "terrestrial"
+      ],
+      "radii": {
+        "equatorialAM": 2440530.0,
+        "equatorialBM": 2440530.0,
+        "polarM": 2438260.0
+      },
+      "meanRadiusM": 2439773.0986136273,
+      "gravitationalParameterM3S2": 22031868551400.004,
+      "massKg": 3.301000636980658e+23,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY199_RADII; BODY199_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 57909226541.52439,
+        "eccentricity": 0.20563593,
+        "inclinationRad": 0.12225994793212572,
+        "longitudeOfAscendingNodeRad": 0.8435309954891992,
+        "argumentOfPeriapsisRad": 0.5083625809358163,
+        "meanAnomalyAtEpochRad": 3.050705107870811,
+        "meanMotionRadPerS": 8.266748751997694e-07,
+        "semiMajorAxisRateMPerS": 1.753974071507339e-05,
+        "eccentricityRatePerS": 6.039749537353918e-15,
+        "inclinationRateRadPerS": -3.2893275385148914e-14,
+        "longitudeOfAscendingNodeRateRadPerS": -6.93211721302201e-13,
+        "argumentOfPeriapsisRateRadPerS": 1.5807475617529205e-12,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'Mercury'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 4.904554967017021,
+        "poleRightAscensionRateRadPerS": -1.8140416085321446e-13,
+        "poleDeclinationRad": 1.0719026867585775,
+        "poleDeclinationRateRadPerS": -2.710001183477899e-14,
+        "primeMeridianRad": 5.752584270622286,
+        "rotationRateRadPerS": 1.2400141739494344e-06,
+        "periodicTerms": [
+          {
+            "phaseRad": 3.0506799486005773,
+            "phaseRateRadPerS": 8.266749982014138e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.0001862714861495712
+          },
+          {
+            "phaseRad": 6.101359897201155,
+            "phaseRateRadPerS": 1.6533499964028277e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": -1.9601618296223117e-05
+          },
+          {
+            "phaseRad": 2.868854538622146,
+            "phaseRateRadPerS": 2.4800249946042418e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": -1.92684349420174e-06
+          },
+          {
+            "phaseRad": 5.919534488968053,
+            "phaseRateRadPerS": 3.3066999928056554e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": -4.4313909708136026e-07
+          },
+          {
+            "phaseRad": 2.6870291303890443,
+            "phaseRateRadPerS": 4.133374991007068e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": -9.965830028887623e-08
+          }
+        ],
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY199_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "rocky",
+        "colorSrgb": "#8F8A84",
+        "secondaryColorSrgb": "#5E5A55",
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "venus",
+      "name": "Venus",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "terrestrial",
+        "retrograde-rotation"
+      ],
+      "radii": {
+        "equatorialAM": 6051800.0,
+        "equatorialBM": 6051800.0,
+        "polarM": 6051800.0
+      },
+      "meanRadiusM": 6051799.999999997,
+      "gravitationalParameterM3S2": 324858592000000.0,
+      "massKg": 4.867305814842006e+24,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY299_RADII; BODY299_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 108209474537.37917,
+        "eccentricity": 0.00677672,
+        "inclinationRad": 0.05924827411109566,
+        "longitudeOfAscendingNodeRad": 1.3383157224083446,
+        "argumentOfPeriapsisRad": 0.9585806336304322,
+        "meanAnomalyAtEpochRad": 0.8792381000505897,
+        "meanMotionRadPerS": 3.236394728211797e-07,
+        "semiMajorAxisRateMPerS": 0.0001848783480778006,
+        "eccentricityRatePerS": -1.3014297665221689e-14,
+        "inclinationRateRadPerS": -4.3631019053994175e-15,
+        "longitudeOfAscendingNodeRateRadPerS": -1.535819502948826e-12,
+        "argumentOfPeriapsisRateRadPerS": 1.550659745960284e-12,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'Venus'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 4.760560067739733,
+        "poleRightAscensionRateRadPerS": 0.0,
+        "poleDeclinationRad": 1.1721631256393916,
+        "poleDeclinationRateRadPerS": 0.0,
+        "primeMeridianRad": 2.7960174616949156,
+        "rotationRateRadPerS": -2.9924494208700665e-07,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY299_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "cloudy",
+        "colorSrgb": "#E8D6A7",
+        "secondaryColorSrgb": "#C9AE73",
+        "atmosphereSrgb": "#F5E6B8",
+        "atmosphereStrength": 0.6,
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "earth",
+      "name": "Earth",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "terrestrial",
+        "habitable-zone"
+      ],
+      "radii": {
+        "equatorialAM": 6378136.6,
+        "equatorialBM": 6378136.6,
+        "polarM": 6356751.9
+      },
+      "meanRadiusM": 6371000.385249618,
+      "gravitationalParameterM3S2": 398600435507022.7,
+      "massKg": 5.972168399787584e+24,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY399_RADII; BODY399_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 149598261150.4425,
+        "eccentricity": 0.01671123,
+        "inclinationRad": 2.6720990848033185e-07,
+        "longitudeOfAscendingNodeRad": 3.141592653589793,
+        "argumentOfPeriapsisRad": -1.344991179540622,
+        "meanAnomalyAtEpochRad": -0.04316391697638581,
+        "meanMotionRadPerS": 1.9909686912550977e-07,
+        "semiMajorAxisRateMPerS": 0.0002664144400505742,
+        "eccentricityRatePerS": -1.3917408167921514e-14,
+        "inclinationRateRadPerS": 7.160309820838703e-14,
+        "longitudeOfAscendingNodeRateRadPerS": 0.0,
+        "argumentOfPeriapsisRateRadPerS": 1.7879019326269556e-12,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'EM Bary'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source. Source inclination is negative; stored in the equivalent form (-i, Omega + 180 deg, omega - 180 deg, -di/dt). Earth is placed on the Earth-Moon barycentre orbit (offset of Earth's centre from the barycentre, ~4700 km, is ignored)."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 0.0,
+        "poleRightAscensionRateRadPerS": -3.545123997161905e-12,
+        "poleDeclinationRad": 1.5707963267948966,
+        "poleDeclinationRateRadPerS": -3.0805523657085508e-12,
+        "primeMeridianRad": 3.3186912127896577,
+        "rotationRateRadPerS": 7.292115373194001e-05,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY399_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "earthlike",
+        "colorSrgb": "#2E5FA8",
+        "secondaryColorSrgb": "#4E7A3A",
+        "atmosphereSrgb": "#6EA8FF",
+        "atmosphereStrength": 0.8,
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "moon",
+      "name": "Moon",
+      "objectType": "moon",
+      "parentId": "earth",
+      "classification": "approximate",
+      "tags": [
+        "moon",
+        "tidally-locked"
+      ],
+      "radii": {
+        "equatorialAM": 1737400.0,
+        "equatorialBM": 1737400.0,
+        "polarM": 1737400.0
+      },
+      "meanRadiusM": 1737399.9999999993,
+      "gravitationalParameterM3S2": 4902800118457.55,
+      "massKg": 7.345789248996225e+22,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY301_RADII; BODY301_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 383398045.51604396,
+        "eccentricity": 0.055524989480627736,
+        "inclinationRad": 0.09000058448208263,
+        "longitudeOfAscendingNodeRad": 2.182411841199738,
+        "argumentOfPeriapsisRad": -0.7278525900059805,
+        "meanAnomalyAtEpochRad": 2.3557784458933,
+        "meanMotionRadPerS": 2.6392018930849308e-06,
+        "longitudeOfAscendingNodeRateRadPerS": -1.0704814475814544e-08,
+        "argumentOfPeriapsisRateRadPerS": 3.320255447004343e-08,
+        "validFromSecondsSinceJ2000": -315576000.0,
+        "validToSecondsSinceJ2000": 946728000.0,
+        "classification": "derived",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) osculating elements of the Moon (301) wrt Earth (399)",
+          "sourceIdentifier": "EPHEM_TYPE=ELEMENTS, 1990-01-01..2030-01-01, 10 d",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:22Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, deg",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Mean elements fitted by linear least squares to unwrapped node, longitude of perigee and mean longitude (1462 samples); a, e, i = sample means. Periodic perturbations (evection, variation, annual equation) are not modelled: expect errors of order 1-2 deg in longitude."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 4.712299968592838,
+        "poleRightAscensionRateRadPerS": 1.714490544649283e-14,
+        "poleDeclinationRad": 1.161328121643011,
+        "poleDeclinationRateRadPerS": 7.189799058206671e-14,
+        "primeMeridianRad": 0.668832858644503,
+        "rotationRateRadPerS": 2.6616994576329732e-06,
+        "periodicTerms": [
+          {
+            "phaseRad": 2.1824469631563095,
+            "phaseRateRadPerS": -1.0704706279468603e-08,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": -0.06769608569710406,
+            "decAmplitudeRad": 0.02691123173650057,
+            "pmAmplitudeRad": 0.06215117466351808
+          },
+          {
+            "phaseRad": 4.364876473020098,
+            "phaseRateRadPerS": -2.1409412558937205e-08,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": -0.0021013764194011725,
+            "decAmplitudeRad": 0.0004171336912266448,
+            "pmAmplitudeRad": 0.00210835773640915
+          },
+          {
+            "phaseRad": 4.537995681525416,
+            "phaseRateRadPerS": 2.6284983562206647e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0012217304763960308,
+            "decAmplitudeRad": -0.00048520153205442357,
+            "pmAmplitudeRad": -0.0011205013797803594
+          },
+          {
+            "phaseRad": 3.0826877913349846,
+            "phaseRateRadPerS": 2.6949005590452814e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": -0.0003001966313430247,
+            "decAmplitudeRad": 0.0001186823891356144,
+            "pmAmplitudeRad": 0.0002757620218151041
+          },
+          {
+            "phaseRad": 6.240058221362807,
+            "phaseRateRadPerS": 1.9909687897735961e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.0004398229715025711
+          },
+          {
+            "phaseRad": 5.438253962996612,
+            "phaseRateRadPerS": 5.334103621545415e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0001256637061435917,
+            "decAmplitudeRad": -5.061454830783555e-05,
+            "pmAmplitudeRad": -0.00011519173063162575
+          },
+          {
+            "phaseRad": 2.355548718369107,
+            "phaseRateRadPerS": 2.639203062500133e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 1.5707963267948964e-05,
+            "pmAmplitudeRad": -8.203047484373349e-05
+          },
+          {
+            "phaseRad": 4.827877416989155,
+            "phaseRateRadPerS": 6.640222302518695e-08,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": -8.028514559173915e-05
+          },
+          {
+            "phaseRad": 0.5973563897875792,
+            "phaseRateRadPerS": 3.5320448258822745e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 4.8869219055841225e-05
+          },
+          {
+            "phaseRad": 0.2641381289968218,
+            "phaseRateRadPerS": -3.21141188384058e-08,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": -9.075712110370513e-05,
+            "decAmplitudeRad": 1.3962634015954637e-05,
+            "pmAmplitudeRad": 9.075712110370513e-05
+          },
+          {
+            "phaseRad": 2.0899096062155698,
+            "phaseRateRadPerS": 7.291597763887422e-10,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 6.981317007977319e-05
+          },
+          {
+            "phaseRad": 4.188109526378113,
+            "phaseRateRadPerS": 3.3201111512593476e-08,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 3.316125578789226e-05
+          },
+          {
+            "phaseRad": 0.4372573375021394,
+            "phaseRateRadPerS": 2.6177936499411962e-06,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 7.504915783575618e-05,
+            "decAmplitudeRad": -1.5707963267948964e-05,
+            "pmAmplitudeRad": -7.67944870877505e-05
+          }
+        ],
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY301_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "rocky",
+        "colorSrgb": "#9A9A96",
+        "secondaryColorSrgb": "#6C6C68",
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "mars",
+      "name": "Mars",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "terrestrial"
+      ],
+      "radii": {
+        "equatorialAM": 3396190.0,
+        "equatorialBM": 3396190.0,
+        "polarM": 3376200.0
+      },
+      "meanRadiusM": 3389513.5502710794,
+      "gravitationalParameterM3S2": 42828373620699.086,
+      "massKg": 6.416908682663215e+23,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY499_RADII; BODY499_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 227943822427.57306,
+        "eccentricity": 0.0933941,
+        "inclinationRad": 0.03228320542488929,
+        "longitudeOfAscendingNodeRad": 0.8649771297497417,
+        "argumentOfPeriapsisRad": -1.2828723009731817,
+        "meanAnomalyAtEpochRad": 0.3384227896851049,
+        "meanMotionRadPerS": 1.0585518076415788e-07,
+        "semiMajorAxisRateMPerS": 0.0008755648946146095,
+        "eccentricityRatePerS": 2.4976550815017618e-14,
+        "inclinationRateRadPerS": -4.497114229229729e-14,
+        "longitudeOfAscendingNodeRateRadPerS": -1.6181109011309966e-12,
+        "argumentOfPeriapsisRateRadPerS": 4.075976229193148e-12,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'Mars'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 5.5373921900749785,
+        "poleRightAscensionRateRadPerS": -6.043605163777626e-13,
+        "poleDeclinationRad": 0.9500266243444937,
+        "poleDeclinationRateRadPerS": -3.222747233928568e-13,
+        "primeMeridianRad": 3.0726497570349416,
+        "rotationRateRadPerS": 7.088218070006562e-05,
+        "periodicTerms": [
+          {
+            "phaseRad": 3.4730520762801462,
+            "phaseRateRadPerS": 1.0585309972875295e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 1.186823891356144e-06,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 3.9495523217086292,
+            "phaseRateRadPerS": 2.1171663645243322e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 4.153883619746505e-06,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 4.357448194643978,
+            "phaseRateRadPerS": 3.1757190436298403e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 9.075712110370513e-07,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 4.645778664015252,
+            "phaseRateRadPerS": 4.2342738024953384e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 1.5707963267948966e-07,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 1.3857704297725961,
+            "phaseRateRadPerS": 2.7888760444537563e-12,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.007313924403529878,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 2.136869016190709,
+            "phaseRateRadPerS": 1.0585563689325075e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 8.90117918517108e-07,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 0.751510868094019,
+            "phaseRateRadPerS": 2.1171677028833044e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 2.460914245312005e-06,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 1.0064158213753553,
+            "phaseRateRadPerS": 3.175720512627461e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 5.410520681182422e-07,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 1.3871248750853138,
+            "phaseRateRadPerS": 4.234274505182054e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 8.726646259971648e-08,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 2.9029314796567682,
+            "phaseRateRadPerS": 2.7888760444537563e-12,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.02777297060138025,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 2.252727410236719,
+            "phaseRateRadPerS": 1.0585614613455069e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 2.530727415391778e-06
+          },
+          {
+            "phaseRad": 0.6344650043848296,
+            "phaseRateRadPerS": 2.1171772173047858e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 2.7401669256310974e-06
+          },
+          {
+            "phaseRad": 0.9890544553471146,
+            "phaseRateRadPerS": 3.1757303469175725e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 6.981317007977319e-07
+          },
+          {
+            "phaseRad": 1.1757236496733376,
+            "phaseRateRadPerS": 4.234252699135409e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 1.7453292519943295e-08
+          },
+          {
+            "phaseRad": 1.8289772979888115,
+            "phaseRateRadPerS": 5.292822495775352e-07,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 1.7453292519943295e-08
+          },
+          {
+            "phaseRad": 1.664898441223219,
+            "phaseRateRadPerS": 2.7888760444537563e-12,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.0,
+            "decAmplitudeRad": 0.0,
+            "pmAmplitudeRad": 0.010202182516192693
+          }
+        ],
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY499_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "rocky",
+        "colorSrgb": "#B8542A",
+        "secondaryColorSrgb": "#7A3218",
+        "atmosphereSrgb": "#E8A27A",
+        "atmosphereStrength": 0.25,
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "jupiter",
+      "name": "Jupiter",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "gas-giant"
+      ],
+      "radii": {
+        "equatorialAM": 71492000.0,
+        "equatorialBM": 71492000.0,
+        "polarM": 66854000.0
+      },
+      "meanRadiusM": 69911308.40807077,
+      "gravitationalParameterM3S2": 1.266865319003704e+17,
+      "massKg": 1.898124625809005e+27,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY599_RADII; BODY599_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 778340816692.7108,
+        "eccentricity": 0.04838624,
+        "inclinationRad": 0.02276602153047185,
+        "longitudeOfAscendingNodeRad": 1.7536005259699599,
+        "argumentOfPeriapsisRad": -1.4965400591228852,
+        "meanAnomalyAtEpochRad": 0.34327067101878284,
+        "meanMotionRadPerS": 1.678283602082276e-08,
+        "semiMajorAxisRateMPerS": -0.0055022640670231585,
+        "eccentricityRatePerS": -4.199622277993257e-14,
+        "inclinationRateRadPerS": -1.0160513416764463e-14,
+        "longitudeOfAscendingNodeRateRadPerS": 1.132067377239481e-12,
+        "argumentOfPeriapsisRateRadPerS": 4.3335794843434815e-14,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'Jupiter'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 4.6784701644349695,
+        "poleRightAscensionRateRadPerS": -3.5943464676373194e-14,
+        "poleDeclinationRad": 1.1256553894213766,
+        "poleDeclinationRateRadPerS": 1.3345373174963615e-14,
+        "primeMeridianRad": 4.973315703557842,
+        "rotationRateRadPerS": 0.00017585323445765458,
+        "periodicTerms": [
+          {
+            "phaseRad": 1.734171606432425,
+            "phaseRateRadPerS": 2.6825718788462542e-08,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 2.0420352248333656e-06,
+            "decAmplitudeRad": 8.726646259971648e-07,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 3.0699533280603655,
+            "phaseRateRadPerS": 6.592274215630425e-09,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 1.6371188383706813e-05,
+            "decAmplitudeRad": 7.051130178057092e-06,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 5.241627996900319,
+            "phaseRateRadPerS": 1.4520490524880895e-09,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 2.4993114888558796e-05,
+            "decAmplitudeRad": 1.0768681484805013e-05,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 1.9898901100379935,
+            "phaseRateRadPerS": 3.357220036735485e-08,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 5.235987755982989e-07,
+            "decAmplitudeRad": -2.2689280275926283e-07,
+            "pmAmplitudeRad": 0.0
+          },
+          {
+            "phaseRad": 0.864134346731335,
+            "phaseRateRadPerS": 3.5561852264822223e-10,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 3.752457891787809e-05,
+            "decAmplitudeRad": 1.616174887346749e-05,
+            "pmAmplitudeRad": 0.0
+          }
+        ],
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY599_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "gas-giant",
+        "colorSrgb": "#D9C7A2",
+        "secondaryColorSrgb": "#A4744E",
+        "atmosphereSrgb": "#F0E2C4",
+        "atmosphereStrength": 0.3,
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "saturn",
+      "name": "Saturn",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "gas-giant",
+        "rings"
+      ],
+      "radii": {
+        "equatorialAM": 60268000.0,
+        "equatorialBM": 60268000.0,
+        "polarM": 54364000.0
+      },
+      "meanRadiusM": 58231993.02231827,
+      "gravitationalParameterM3S2": 3.793120623436167e+16,
+      "massKg": 5.6831737012663016e+26,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY699_RADII; BODY699_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 1426666414179.921,
+        "eccentricity": 0.05386179,
+        "inclinationRad": 0.04338874330931084,
+        "longitudeOfAscendingNodeRad": 1.9837835429754036,
+        "argumentOfPeriapsisRad": -0.36762823281234114,
+        "meanAnomalyAtEpochRad": -0.744289273004183,
+        "meanMotionRadPerS": 6.76345832140965e-09,
+        "semiMajorAxisRateMPerS": -0.05928432361694805,
+        "eccentricityRatePerS": -1.6158072857251503e-13,
+        "inclinationRateRadPerS": 1.0707767737387195e-14,
+        "longitudeOfAscendingNodeRateRadPerS": -1.596566447028494e-12,
+        "argumentOfPeriapsisRateRadPerS": -7.206071232659788e-13,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'Saturn'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 0.7084116900919784,
+        "poleRightAscensionRateRadPerS": -1.9910212776572318e-13,
+        "poleDeclinationRad": 1.457995697238503,
+        "poleDeclinationRateRadPerS": -2.212245864063591e-14,
+        "primeMeridianRad": 0.6789330790257941,
+        "rotationRateRadPerS": 0.0001637849901848791,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY699_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "gas-giant",
+        "colorSrgb": "#E3D3A4",
+        "secondaryColorSrgb": "#C2A56C",
+        "atmosphereSrgb": "#F3E7C6",
+        "atmosphereStrength": 0.3,
+        "classification": "fictional"
+      },
+      "rings": {
+        "innerRadiusM": 74658000.0,
+        "outerRadiusM": 136780000.0,
+        "bands": [
+          {
+            "name": "C",
+            "innerRadiusM": 74658000.0,
+            "outerRadiusM": 91975000.0
+          },
+          {
+            "name": "B",
+            "innerRadiusM": 91975000.0,
+            "outerRadiusM": 117507000.0
+          },
+          {
+            "name": "A",
+            "innerRadiusM": 122340000.0,
+            "outerRadiusM": 136780000.0
+          }
+        ],
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Saturnian Rings Fact Sheet",
+          "sourceIdentifier": "Radius(km) column, C/B/A ring edges",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
+          "retrievalDate": "2026-11-30T08:23:16Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km",
+          "referenceFrame": "Saturn equatorial plane",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "km -> m. Rings lie in Saturn's equatorial plane."
+        }
+      }
+    },
+    {
+      "id": "uranus",
+      "name": "Uranus",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "ice-giant",
+        "retrograde-rotation"
+      ],
+      "radii": {
+        "equatorialAM": 25559000.0,
+        "equatorialBM": 25559000.0,
+        "polarM": 24973000.0
+      },
+      "meanRadiusM": 25362154.53144497,
+      "gravitationalParameterM3S2": 5793951256527211.0,
+      "massKg": 8.680987154498916e+25,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY799_RADII; BODY799_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 2870658170655.7324,
+        "eccentricity": 0.04725744,
+        "inclinationRad": 0.013485074058964219,
+        "longitudeOfAscendingNodeRad": 1.2918390439753027,
+        "argumentOfPeriapsisRad": 1.6918759478238068,
+        "meanAnomalyAtEpochRad": 2.48332127460649,
+        "meanMotionRadPerS": 2.367512201988752e-09,
+        "semiMajorAxisRateMPerS": -0.09299665336541181,
+        "eccentricityRatePerS": -1.393325221182853e-14,
+        "inclinationRateRadPerS": -1.3436019949243619e-14,
+        "longitudeOfAscendingNodeRateRadPerS": 2.34530636911089e-13,
+        "argumentOfPeriapsisRateRadPerS": 2.022252216193977e-12,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'Uranus'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 4.4909241515991285,
+        "poleRightAscensionRateRadPerS": 0.0,
+        "poleDeclinationRad": -0.2648537139901395,
+        "poleDeclinationRateRadPerS": 0.0,
+        "primeMeridianRad": 3.557155548489643,
+        "rotationRateRadPerS": -0.00010123719558981861,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY799_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "ice-giant",
+        "colorSrgb": "#A6DCE6",
+        "secondaryColorSrgb": "#8CC6D2",
+        "atmosphereSrgb": "#C9F0F5",
+        "atmosphereStrength": 0.4,
+        "classification": "fictional"
+      }
+    },
+    {
+      "id": "neptune",
+      "name": "Neptune",
+      "objectType": "planet",
+      "parentId": "sol",
+      "classification": "approximate",
+      "tags": [
+        "planet",
+        "ice-giant"
+      ],
+      "radii": {
+        "equatorialAM": 24764000.0,
+        "equatorialBM": 24764000.0,
+        "polarM": 24341000.0
+      },
+      "meanRadiusM": 24622189.47512359,
+      "gravitationalParameterM3S2": 6835103145462294.0,
+      "massKg": 1.0240928854654863e+26,
+      "source": {
+        "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+        "sourceIdentifier": "BODY899_RADII; BODY899_GM (gm_de440.tpc)",
+        "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+        "retrievalDate": "2026-11-30T08:23:14Z",
+        "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+        "originalUnit": "deg, deg/Cy, deg/day, km",
+        "referenceFrame": "ICRF (J2000 equator)",
+        "referenceEpoch": "J2000.0 TDB",
+        "transformationNotes": "Radii from pck00011 (km->m, mean radius = (a*b*c)^(1/3)); GM km^3/s^2 -> m^3/s^2 (x1e9); mass = GM / G with G = 6.67430e-11 (CODATA 2018), derived."
+      },
+      "orbit": {
+        "model": "keplerian-mean-elements",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 0.0,
+        "semiMajorAxisM": 4498396417009.467,
+        "eccentricity": 0.00859048,
+        "inclinationRad": 0.030893086454925476,
+        "longitudeOfAscendingNodeRad": 2.300068641354461,
+        "argumentOfPeriapsisRad": -1.5152854923664414,
+        "meanAnomalyAtEpochRad": -1.746809150875549,
+        "meanMotionRadPerS": 1.2099982059293986e-09,
+        "semiMajorAxisRateMPerS": 0.012463170895675526,
+        "eccentricityRatePerS": 1.617676882906178e-14,
+        "inclinationRateRadPerS": 1.956289017591434e-15,
+        "longitudeOfAscendingNodeRateRadPerS": -2.8132245754951062e-14,
+        "argumentOfPeriapsisRateRadPerS": -1.755018888878928e-12,
+        "validFromSecondsSinceJ2000": -6311390400.0,
+        "validToSecondsSinceJ2000": 1609416000.0,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
+          "sourceIdentifier": "Table 1, row 'Neptune'",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+          "retrievalDate": "2026-11-30T08:23:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "au, deg, au/Cy, deg/Cy",
+          "referenceFrame": "Mean ecliptic and equinox of J2000",
+          "referenceEpoch": "J2000.0 (JD 2451545.0 TDB)",
+          "transformationNotes": "a[m] = a[au]*149597870700; angles deg->rad; omega = varpi - Omega; M0 = L - varpi; mean motion n = (dL/dt - dvarpi/dt); rates per Julian century -> per second (/3155760000). Valid 1800-2050 AD per source."
+        }
+      },
+      "rotation": {
+        "model": "iau-linear",
+        "referenceFrame": "icrf",
+        "epochSecondsSinceJ2000": 0.0,
+        "poleRightAscensionRad": 5.224817648770225,
+        "poleRightAscensionRateRadPerS": 0.0,
+        "poleDeclinationRad": 0.7585200929167356,
+        "poleDeclinationRateRadPerS": 0.0,
+        "primeMeridianRad": 4.362939157550385,
+        "rotationRateRadPerS": 0.000109313319438294,
+        "periodicTerms": [
+          {
+            "phaseRad": 6.245660728261709,
+            "phaseRateRadPerS": 2.8933963656087713e-10,
+            "phaseQuadraticRadPerS2": 0.0,
+            "raAmplitudeRad": 0.012217304763960306,
+            "decAmplitudeRad": -0.00890117918517108,
+            "pmAmplitudeRad": -0.008377580409572781
+          }
+        ],
+        "classification": "approximate",
+        "source": {
+          "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
+          "sourceIdentifier": "BODY899_POLE_RA/POLE_DEC/PM/RADII",
+          "sourceUrl": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+          "retrievalDate": "2026-11-30T08:23:14Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "deg, deg/Cy, deg/day, km",
+          "referenceFrame": "ICRF (J2000 equator)",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+        }
+      },
+      "presentation": {
+        "style": "ice-giant",
+        "colorSrgb": "#4A6FE0",
+        "secondaryColorSrgb": "#3456B8",
+        "atmosphereSrgb": "#7FA0FF",
+        "atmosphereStrength": 0.4,
+        "classification": "fictional"
+      }
+    }
+  ],
+  "notes": [
+    "Positions are heliocentric (planets) or geocentric (Moon) in the mean ecliptic and equinox of J2000.",
+    "Earth follows the Earth-Moon barycentre orbit; the ~4700 km offset of Earth's centre is ignored.",
+    "Rotation models include the IAU periodic nutation/precession terms; quadratic prime-meridian terms are omitted.",
+    "Masses are derived from GM using G = 6.67430e-11 (CODATA 2018)."
+  ]
+}

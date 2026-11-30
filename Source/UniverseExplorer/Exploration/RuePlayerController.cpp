@@ -1,0 +1,709 @@
+#include "Exploration/RuePlayerController.h"
+
+#include "Core/RueClockSubsystem.h"
+#include "Core/RueSelectionSubsystem.h"
+#include "Core/RueUniverseSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Procedural/RueRandom.h"
+#include "Procedural/RueStarSystemGenerator.h"
+#include "EngineUtils.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Exploration/RueExplorationSubsystem.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "Framework/Application/SlateApplication.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "Rendering/RueSystemView.h"
+#include "Simulation/RueSimulationSubsystem.h"
+#include "UI/SRueMainOverlay.h"
+#include "UniverseExplorer.h"
+
+namespace
+{
+	constexpr double DoubleClickSeconds = 0.35;
+	const FName LookName(TEXT("Look")), LookPadName(TEXT("LookGamepad")), ZoomName(TEXT("Zoom")), MoveName(TEXT("Move")),
+		BoostName(TEXT("Boost")), SelectName(TEXT("Select")), FocusName(TEXT("Focus")), ClearName(TEXT("Clear")),
+		PauseName(TEXT("Pause")), FasterName(TEXT("Faster")), SlowerName(TEXT("Slower")), ReverseName(TEXT("Reverse")),
+		ToggleUiName(TEXT("ToggleUi")), ToggleOrbitsName(TEXT("ToggleOrbits")), ToggleLabelsName(TEXT("ToggleLabels")),
+		ToggleModeName(TEXT("ToggleMode")), ToggleDebugName(TEXT("ToggleDebug")), RollName(TEXT("Roll")), ToggleShipName(TEXT("ToggleShip")),
+		LandName(TEXT("Land")), BookmarkName(TEXT("Bookmark")), MapName(TEXT("Map")), QuickSaveName(TEXT("QuickSave")), QuickLoadName(TEXT("QuickLoad")),
+		NewSystemName(TEXT("NewSystem")), HomeSystemName(TEXT("HomeSystem"));
+}
+
+ARuePlayerController::ARuePlayerController()
+{
+	bShowMouseCursor = true;
+	bEnableClickEvents = false;
+}
+
+UInputAction* ARuePlayerController::MakeAction(const TCHAR* Name, int32 ValueType)
+{
+	UInputAction* Action = NewObject<UInputAction>(this, FName(FString(TEXT("IA_")) + Name));
+	Action->ValueType = static_cast<EInputActionValueType>(ValueType);
+	Actions.Add(FName(Name), Action);
+	return Action;
+}
+
+void ARuePlayerController::CreateInputActions()
+{
+	if (MappingContext)
+	{
+		return;
+	}
+	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_RueExplorer"));
+	const int32 Bool = static_cast<int32>(EInputActionValueType::Boolean);
+	const int32 Axis1D = static_cast<int32>(EInputActionValueType::Axis1D);
+	const int32 Axis2D = static_cast<int32>(EInputActionValueType::Axis2D);
+	const int32 Axis3D = static_cast<int32>(EInputActionValueType::Axis3D);
+
+	auto Map = [this](UInputAction* Action, const FKey& Key, bool bNegate = false, EInputAxisSwizzle Swizzle = EInputAxisSwizzle::YXZ, bool bSwizzle = false)
+	{
+		FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(Action, Key);
+		if (bSwizzle)
+		{
+			UInputModifierSwizzleAxis* SwizzleModifier = NewObject<UInputModifierSwizzleAxis>(this);
+			SwizzleModifier->Order = Swizzle;
+			Mapping.Modifiers.Add(SwizzleModifier);
+		}
+		if (bNegate)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(this));
+		}
+	};
+
+	Map(MakeAction(TEXT("Look"), Axis2D), EKeys::Mouse2D);
+	UInputAction* LookPad = MakeAction(TEXT("LookGamepad"), Axis2D);
+	Map(LookPad, EKeys::Gamepad_Right2D);
+	UInputAction* Zoom = MakeAction(TEXT("Zoom"), Axis1D);
+	Map(Zoom, EKeys::MouseWheelAxis);
+	Map(Zoom, EKeys::Gamepad_RightTriggerAxis);
+	Map(Zoom, EKeys::Gamepad_LeftTriggerAxis, true);
+	UInputAction* Move = MakeAction(TEXT("Move"), Axis3D);
+	Map(Move, EKeys::W);
+	Map(Move, EKeys::S, true);
+	Map(Move, EKeys::D, false, EInputAxisSwizzle::YXZ, true);
+	Map(Move, EKeys::A, true, EInputAxisSwizzle::YXZ, true);
+	Map(Move, EKeys::E, false, EInputAxisSwizzle::ZYX, true);
+	Map(Move, EKeys::Q, true, EInputAxisSwizzle::ZYX, true);
+	Map(Move, EKeys::Gamepad_LeftY);
+	Map(Move, EKeys::Gamepad_LeftX, false, EInputAxisSwizzle::YXZ, true);
+	UInputAction* Boost = MakeAction(TEXT("Boost"), Bool);
+	Map(Boost, EKeys::LeftShift);
+	Map(Boost, EKeys::Gamepad_LeftShoulder);
+	Map(MakeAction(TEXT("Select"), Bool), EKeys::LeftMouseButton);
+	UInputAction* Focus = MakeAction(TEXT("Focus"), Bool);
+	Map(Focus, EKeys::F);
+	Map(Focus, EKeys::Gamepad_FaceButton_Bottom);
+	UInputAction* Clear = MakeAction(TEXT("Clear"), Bool);
+	Map(Clear, EKeys::Escape);
+	Map(Clear, EKeys::Gamepad_FaceButton_Right);
+	UInputAction* Pause = MakeAction(TEXT("Pause"), Bool);
+	Map(Pause, EKeys::SpaceBar);
+	Map(Pause, EKeys::Gamepad_Special_Right);
+	UInputAction* Faster = MakeAction(TEXT("Faster"), Bool);
+	Map(Faster, EKeys::Period);
+	Map(Faster, EKeys::Gamepad_DPad_Right);
+	UInputAction* Slower = MakeAction(TEXT("Slower"), Bool);
+	Map(Slower, EKeys::Comma);
+	Map(Slower, EKeys::Gamepad_DPad_Left);
+	Map(MakeAction(TEXT("Reverse"), Bool), EKeys::R);
+	Map(MakeAction(TEXT("ToggleUi"), Bool), EKeys::H);
+	Map(MakeAction(TEXT("ToggleOrbits"), Bool), EKeys::O);
+	Map(MakeAction(TEXT("ToggleLabels"), Bool), EKeys::L);
+	UInputAction* Mode = MakeAction(TEXT("ToggleMode"), Bool);
+	Map(Mode, EKeys::Tab);
+	Map(Mode, EKeys::Gamepad_FaceButton_Top);
+	Map(MakeAction(TEXT("ToggleDebug"), Bool), EKeys::F3);
+	// M5: spacecraft, landing, bookmarks, map, quick save / load.
+	UInputAction* Roll = MakeAction(TEXT("Roll"), Axis1D);
+	Map(Roll, EKeys::C);
+	Map(Roll, EKeys::Z, true);
+	UInputAction* ShipAction = MakeAction(TEXT("ToggleShip"), Bool);
+	Map(ShipAction, EKeys::V);
+	Map(ShipAction, EKeys::Gamepad_FaceButton_Left);
+	UInputAction* Land = MakeAction(TEXT("Land"), Bool);
+	Map(Land, EKeys::J);
+	Map(Land, EKeys::Gamepad_DPad_Down);
+	Map(MakeAction(TEXT("Bookmark"), Bool), EKeys::B);
+	UInputAction* MapAction = MakeAction(TEXT("Map"), Bool);
+	Map(MapAction, EKeys::M);
+	Map(MapAction, EKeys::Gamepad_DPad_Up);
+	Map(MakeAction(TEXT("QuickSave"), Bool), EKeys::F5);
+	Map(MakeAction(TEXT("QuickLoad"), Bool), EKeys::F9);
+	// M6: procedural systems.
+	Map(MakeAction(TEXT("NewSystem"), Bool), EKeys::G);
+	Map(MakeAction(TEXT("HomeSystem"), Bool), EKeys::Home);
+}
+
+void ARuePlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	CreateInputActions();
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
+	if (!Input)
+	{
+		UE_LOG(LogRue, Error, TEXT("Enhanced Input component missing; check DefaultInput.ini DefaultInputComponentClass"));
+		return;
+	}
+	Input->BindAction(Actions[LookName], ETriggerEvent::Triggered, this, &ARuePlayerController::OnLook);
+	Input->BindAction(Actions[LookPadName], ETriggerEvent::Triggered, this, &ARuePlayerController::OnLookGamepad);
+	Input->BindAction(Actions[ZoomName], ETriggerEvent::Triggered, this, &ARuePlayerController::OnZoom);
+	Input->BindAction(Actions[MoveName], ETriggerEvent::Triggered, this, &ARuePlayerController::OnMove);
+	Input->BindAction(Actions[BoostName], ETriggerEvent::Started, this, &ARuePlayerController::OnBoostStarted);
+	Input->BindAction(Actions[BoostName], ETriggerEvent::Completed, this, &ARuePlayerController::OnBoostCompleted);
+	Input->BindAction(Actions[SelectName], ETriggerEvent::Started, this, &ARuePlayerController::OnSelect);
+	Input->BindAction(Actions[FocusName], ETriggerEvent::Started, this, &ARuePlayerController::OnFocus);
+	Input->BindAction(Actions[ClearName], ETriggerEvent::Started, this, &ARuePlayerController::OnClear);
+	Input->BindAction(Actions[PauseName], ETriggerEvent::Started, this, &ARuePlayerController::OnPause);
+	Input->BindAction(Actions[FasterName], ETriggerEvent::Started, this, &ARuePlayerController::OnFaster);
+	Input->BindAction(Actions[SlowerName], ETriggerEvent::Started, this, &ARuePlayerController::OnSlower);
+	Input->BindAction(Actions[ReverseName], ETriggerEvent::Started, this, &ARuePlayerController::OnReverse);
+	Input->BindAction(Actions[ToggleUiName], ETriggerEvent::Started, this, &ARuePlayerController::OnToggleUi);
+	Input->BindAction(Actions[ToggleOrbitsName], ETriggerEvent::Started, this, &ARuePlayerController::OnToggleOrbits);
+	Input->BindAction(Actions[ToggleLabelsName], ETriggerEvent::Started, this, &ARuePlayerController::OnToggleLabels);
+	Input->BindAction(Actions[ToggleModeName], ETriggerEvent::Started, this, &ARuePlayerController::OnToggleMode);
+	Input->BindAction(Actions[ToggleDebugName], ETriggerEvent::Started, this, &ARuePlayerController::OnToggleDebug);
+	Input->BindAction(Actions[RollName], ETriggerEvent::Triggered, this, &ARuePlayerController::OnRoll);
+	Input->BindAction(Actions[ToggleShipName], ETriggerEvent::Started, this, &ARuePlayerController::OnToggleShip);
+	Input->BindAction(Actions[LandName], ETriggerEvent::Started, this, &ARuePlayerController::OnLand);
+	Input->BindAction(Actions[BookmarkName], ETriggerEvent::Started, this, &ARuePlayerController::OnBookmark);
+	Input->BindAction(Actions[MapName], ETriggerEvent::Started, this, &ARuePlayerController::OnMap);
+	Input->BindAction(Actions[QuickSaveName], ETriggerEvent::Started, this, &ARuePlayerController::OnQuickSave);
+	Input->BindAction(Actions[QuickLoadName], ETriggerEvent::Started, this, &ARuePlayerController::OnQuickLoad);
+	Input->BindAction(Actions[NewSystemName], ETriggerEvent::Started, this, &ARuePlayerController::OnNewSystem);
+	Input->BindAction(Actions[HomeSystemName], ETriggerEvent::Started, this, &ARuePlayerController::OnHomeSystem);
+}
+
+void ARuePlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	{
+		InputSubsystem->AddMappingContext(MappingContext, 0);
+	}
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+
+	if (GEngine && GEngine->GameViewport)
+	{
+		Overlay = SNew(SRueMainOverlay).Controller(this);
+		GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
+	}
+}
+
+void ARuePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (Overlay.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+	}
+	Overlay.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ARuePlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (bInitialViewSet)
+	{
+		return;
+	}
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	if (!Explorer || !Simulation || Simulation->GetEphemeris().Num() == 0)
+	{
+		return;
+	}
+	SetOpeningView();
+	bInitialViewSet = true;
+}
+
+void ARuePlayerController::SetOpeningView()
+{
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	if (!Explorer || !Simulation || Simulation->GetEphemeris().Num() == 0)
+	{
+		return;
+	}
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	FRueObjectId Earth;
+	FRueObjectId::TryParse(TEXT("earth"), Earth);
+	if (const FRueBodyState* EarthState = Simulation->FindState(Earth))
+	{
+		// Solar system: Earth, lit side towards the camera, Moon's orbit in view.
+		const FVector3d ToSun = -EarthState->PositionM;
+		Explorer->SnapToFocus(Earth, 6.0e7, FMath::Atan2(ToSun.Y, ToSun.X) + 0.75, 0.32);
+		SelectObject(Earth);
+		return;
+	}
+	// Any other system: the primary star from above, framing every orbit.
+	const int32 Star = FMath::Max(0, Ephemeris.GetPrimaryStarIndex());
+	double ExtentM = 0.0;
+	for (const FRueBodyState& State : States)
+	{
+		ExtentM = FMath::Max(ExtentM, (State.PositionM - States[Star].PositionM).Size());
+	}
+	const double StarRadiusM = Ephemeris.GetRecord(Star).MeanRadiusM.Get(7.0e8);
+	Explorer->SnapToFocus(Ephemeris.GetRecord(Star).Id, FMath::Max(ExtentM * 2.5, StarRadiusM * 20.0), 0.6, 0.55);
+	SelectObject(Ephemeris.GetRecord(Star).Id);
+}
+
+ARueExplorerPawn* ARuePlayerController::GetExplorerPawn() const
+{
+	return Cast<ARueExplorerPawn>(GetPawn());
+}
+
+ARueSystemView* ARuePlayerController::GetSystemView() const
+{
+	if (!CachedSystemView.IsValid() && GetWorld())
+	{
+		for (TActorIterator<ARueSystemView> It(GetWorld()); It; ++It)
+		{
+			CachedSystemView = *It;
+			break;
+		}
+	}
+	return CachedSystemView.Get();
+}
+
+bool ARuePlayerController::SelectObject(const FRueObjectId& Id)
+{
+	URueSelectionSubsystem* Selection = GetWorld()->GetSubsystem<URueSelectionSubsystem>();
+	FString Error;
+	if (!Selection || !Selection->Select(Id, &Error))
+	{
+		UE_LOG(LogRue, Warning, TEXT("Select failed: %s"), *Error);
+		return false;
+	}
+	return true;
+}
+
+void ARuePlayerController::ClearSelection()
+{
+	if (URueSelectionSubsystem* Selection = GetWorld()->GetSubsystem<URueSelectionSubsystem>())
+	{
+		Selection->ClearSelection();
+	}
+}
+
+FRueObjectId ARuePlayerController::GetSelectedId() const
+{
+	const URueSelectionSubsystem* Selection = GetWorld() ? GetWorld()->GetSubsystem<URueSelectionSubsystem>() : nullptr;
+	return Selection ? Selection->GetSelected() : FRueObjectId();
+}
+
+void ARuePlayerController::FocusOn(const FRueObjectId& Id)
+{
+	bMapView = false; // flying to a body leaves the map without restoring the old view
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->FocusOn(Id);
+	}
+}
+
+void ARuePlayerController::FocusSelected()
+{
+	const FRueObjectId Selected = GetSelectedId();
+	if (Selected.IsValid())
+	{
+		FocusOn(Selected);
+	}
+}
+
+void ARuePlayerController::ApplyTimeControl(ERueTimeControl Control)
+{
+	URueClockSubsystem* Clock = GetWorld()->GetSubsystem<URueClockSubsystem>();
+	if (!Clock)
+	{
+		return;
+	}
+	switch (Control)
+	{
+	case ERueTimeControl::TogglePause: Clock->ApplyControl(TEXT("TogglePause"), [](FRueSimulationClock& C) { C.TogglePause(); return ERueClockResult::Ok; }); break;
+	case ERueTimeControl::Slower: Clock->ApplyControl(TEXT("Slower"), [](FRueSimulationClock& C) { return C.Slower(); }); break;
+	case ERueTimeControl::Faster: Clock->ApplyControl(TEXT("Faster"), [](FRueSimulationClock& C) { return C.Faster(); }); break;
+	case ERueTimeControl::Reverse: Clock->ApplyControl(TEXT("Reverse"), [](FRueSimulationClock& C) { return C.ReverseDirection(); }); break;
+	case ERueTimeControl::Reset: Clock->ApplyControl(TEXT("Reset"), [](FRueSimulationClock& C) { C.ResetToScenarioStart(); return ERueClockResult::Ok; }); break;
+	case ERueTimeControl::StepBackDay: Clock->ApplyControl(TEXT("Step"), [](FRueSimulationClock& C) { return C.Step(-86400.0); }); break;
+	case ERueTimeControl::StepForwardDay: Clock->ApplyControl(TEXT("Step"), [](FRueSimulationClock& C) { return C.Step(86400.0); }); break;
+	case ERueTimeControl::RealTime: Clock->ApplyControl(TEXT("RealTime"), [](FRueSimulationClock& C) { return C.SetRate(1.0); }); break;
+	}
+}
+
+void ARuePlayerController::ToggleOrbits()
+{
+	if (ARueSystemView* View = GetSystemView())
+	{
+		View->SetOrbitsVisible(!View->AreOrbitsVisible());
+	}
+}
+
+bool ARuePlayerController::AreOrbitsVisible() const
+{
+	const ARueSystemView* View = GetSystemView();
+	return View && View->AreOrbitsVisible();
+}
+
+void ARuePlayerController::ToggleUi()
+{
+	bUiVisible = !bUiVisible;
+	if (Overlay.IsValid())
+	{
+		Overlay->SetVisibility(bUiVisible ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
+	}
+}
+
+void ARuePlayerController::ToggleCameraMode()
+{
+	bMapView = false;
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		// Orbit <-> free; from the ship, orbit its reference body.
+		Explorer->SetCameraMode(Explorer->GetCameraMode() == ERueCameraMode::Free ? ERueCameraMode::Orbit
+			: (Explorer->GetCameraMode() == ERueCameraMode::Ship ? ERueCameraMode::Orbit : ERueCameraMode::Free));
+	}
+}
+
+FRueObjectId ARuePlayerController::PickAt(const FVector2D& ScreenPosition) const
+{
+	const ARueSystemView* View = GetSystemView();
+	if (!View)
+	{
+		return FRueObjectId();
+	}
+	double BestDistance = TNumericLimits<double>::Max();
+	FRueObjectId Best;
+	for (const FRueBodyPlacement& Placement : View->GetPlacements())
+	{
+		FVector2D Screen;
+		if (!ProjectWorldLocationToScreen(Placement.PositionUU, Screen))
+		{
+			continue;
+		}
+		FVector2D EdgeScreen;
+		double RadiusPixels = 0.0;
+		const FVector Edge = Placement.PositionUU + PlayerCameraManager->GetCameraRotation().Quaternion().GetRightVector()
+			* (Placement.PositionUU.Size() * FMath::Tan(Placement.AngularRadiusRad));
+		if (ProjectWorldLocationToScreen(Edge, EdgeScreen))
+		{
+			RadiusPixels = (EdgeScreen - Screen).Size();
+		}
+		const double Distance = (Screen - ScreenPosition).Size();
+		if (Distance <= FMath::Max(14.0, RadiusPixels) && Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = Placement.Id;
+		}
+	}
+	return Best;
+}
+
+void ARuePlayerController::OnLook(const FInputActionValue& Value)
+{
+	if (IsInputKeyDown(EKeys::RightMouseButton))
+	{
+		if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+		{
+			Explorer->AddLookInput(Value.Get<FVector2D>());
+		}
+	}
+}
+
+void ARuePlayerController::OnLookGamepad(const FInputActionValue& Value)
+{
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->AddLookInput(Value.Get<FVector2D>() * 6.0);
+	}
+}
+
+void ARuePlayerController::OnZoom(const FInputActionValue& Value)
+{
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->AddZoomInput(Value.Get<float>());
+	}
+}
+
+void ARuePlayerController::OnMove(const FInputActionValue& Value)
+{
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->AddMoveInput(Value.Get<FVector>());
+	}
+}
+
+void ARuePlayerController::OnBoostStarted(const FInputActionValue&)
+{
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->SetBoost(true);
+	}
+}
+
+void ARuePlayerController::OnBoostCompleted(const FInputActionValue&)
+{
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->SetBoost(false);
+	}
+}
+
+void ARuePlayerController::OnSelect(const FInputActionValue&)
+{
+	float MouseX = 0.0f, MouseY = 0.0f;
+	if (!GetMousePosition(MouseX, MouseY))
+	{
+		return;
+	}
+	const FRueObjectId Picked = PickAt(FVector2D(MouseX, MouseY));
+	if (!Picked.IsValid())
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (Picked == LastClickedId && Now - LastClickTimeS < DoubleClickSeconds)
+	{
+		FocusOn(Picked);
+	}
+	SelectObject(Picked);
+	LastClickedId = Picked;
+	LastClickTimeS = Now;
+}
+
+void ARuePlayerController::OnFocus(const FInputActionValue&) { FocusSelected(); }
+void ARuePlayerController::OnClear(const FInputActionValue&) { ClearSelection(); }
+void ARuePlayerController::OnPause(const FInputActionValue&) { ApplyTimeControl(ERueTimeControl::TogglePause); }
+void ARuePlayerController::OnFaster(const FInputActionValue&) { ApplyTimeControl(ERueTimeControl::Faster); }
+void ARuePlayerController::OnSlower(const FInputActionValue&) { ApplyTimeControl(ERueTimeControl::Slower); }
+void ARuePlayerController::OnReverse(const FInputActionValue&) { ApplyTimeControl(ERueTimeControl::Reverse); }
+void ARuePlayerController::OnToggleUi(const FInputActionValue&) { ToggleUi(); }
+void ARuePlayerController::OnToggleOrbits(const FInputActionValue&) { ToggleOrbits(); }
+void ARuePlayerController::OnToggleLabels(const FInputActionValue&) { ToggleLabels(); }
+void ARuePlayerController::OnToggleMode(const FInputActionValue&) { ToggleCameraMode(); }
+void ARuePlayerController::OnToggleDebug(const FInputActionValue&) { ToggleDeveloperOverlay(); }
+void ARuePlayerController::OnToggleShip(const FInputActionValue&) { ToggleShip(); }
+void ARuePlayerController::OnLand(const FInputActionValue&) { ToggleLanding(); }
+void ARuePlayerController::OnBookmark(const FInputActionValue&) { AddBookmark(); }
+void ARuePlayerController::OnMap(const FInputActionValue&) { ToggleMapView(); }
+void ARuePlayerController::OnQuickSave(const FInputActionValue&) { SaveToSlot(URueExplorationSubsystem::QuickSaveSlot); }
+void ARuePlayerController::OnQuickLoad(const FInputActionValue&) { LoadFromSlot(URueExplorationSubsystem::QuickSaveSlot); }
+void ARuePlayerController::OnNewSystem(const FInputActionValue&) { GenerateSystem(); }
+void ARuePlayerController::OnHomeSystem(const FInputActionValue&) { ReturnToSol(); }
+
+void ARuePlayerController::OnRoll(const FInputActionValue& Value)
+{
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->AddRollInput(Value.Get<float>());
+	}
+}
+
+// --- M5 exploration ---------------------------------------------------------------------------
+
+URueExplorationSubsystem* ARuePlayerController::GetExploration() const
+{
+	return GetWorld() ? GetWorld()->GetSubsystem<URueExplorationSubsystem>() : nullptr;
+}
+
+void ARuePlayerController::ToggleShip()
+{
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	URueExplorationSubsystem* Exploration = GetExploration();
+	if (!Explorer || !Exploration)
+	{
+		return;
+	}
+	bMapView = false;
+	if (Explorer->IsShipActive())
+	{
+		Explorer->ExitShip();
+		Exploration->PostMessage(TEXT("Left the ship: free camera (Tab: orbit camera)."));
+		return;
+	}
+	FString Message;
+	const bool bEntered = Explorer->EnterShip(&Message);
+	Exploration->PostMessage(Message, !bEntered);
+}
+
+void ARuePlayerController::ToggleLanding()
+{
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	URueExplorationSubsystem* Exploration = GetExploration();
+	if (Explorer && Exploration)
+	{
+		const ERueShipPhase Before = Explorer->GetShipState().Phase;
+		const FString Message = Explorer->ToggleLanding();
+		Exploration->PostMessage(Message, Explorer->IsShipActive() && Before == ERueShipPhase::Flying && Explorer->GetShipState().Phase == ERueShipPhase::Flying);
+	}
+}
+
+void ARuePlayerController::ToggleMapView()
+{
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	URueExplorationSubsystem* Exploration = GetExploration();
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	if (!Explorer || !Exploration || !Simulation || Simulation->GetStates().IsEmpty())
+	{
+		return;
+	}
+	if (bMapView)
+	{
+		bMapView = false;
+		FString Error;
+		if (Explorer->ApplyView(PreMapView, &Error))
+		{
+			Exploration->PostMessage(TEXT("Back to the 3D view."));
+		}
+		else
+		{
+			Exploration->PostMessage(Error, true);
+		}
+		return;
+	}
+	PreMapView = Explorer->CaptureView();
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	const int32 Star = FMath::Max(0, Ephemeris.GetPrimaryStarIndex());
+	double ExtentM = 0.0;
+	for (const FRueBodyState& State : States)
+	{
+		ExtentM = FMath::Max(ExtentM, (State.PositionM - States[Star].PositionM).Size());
+	}
+	// Look straight down on the ecliptic from 2.2 x the outermost body's distance.
+	Explorer->SnapToFocus(Ephemeris.GetRecord(Star).Id, FMath::Max(ExtentM * 2.2, 1.0e9), Explorer->GetOrbitAzimuthRad(), 1.5);
+	bMapView = true;
+	Exploration->PostMessage(TEXT("System map (selection kept). M returns to the 3D view; F or double-click flies to a body."));
+}
+
+int32 ARuePlayerController::AddBookmark(const FString& Name)
+{
+	URueExplorationSubsystem* Exploration = GetExploration();
+	if (!Exploration)
+	{
+		return INDEX_NONE;
+	}
+	FString Label = Name;
+	if (Label.IsEmpty())
+	{
+		// Default: named after what is in view (focus or ship reference body).
+		const ARueExplorerPawn* Explorer = GetExplorerPawn();
+		URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+		if (Explorer && Simulation)
+		{
+			const int32 Index = Simulation->GetEphemeris().FindIndex(Explorer->IsShipActive() ? Explorer->GetShipReferenceId() : Explorer->GetFocusId());
+			if (Index != INDEX_NONE)
+			{
+				Label = FString::Printf(TEXT("%s%s"), *Simulation->GetEphemeris().GetRecord(Index).Name,
+					Explorer->IsShipActive() ? TEXT(" (ship)") : TEXT(""));
+			}
+		}
+	}
+	return Exploration->AddBookmark(Label);
+}
+
+void ARuePlayerController::GoToBookmark(int32 Index)
+{
+	if (URueExplorationSubsystem* Exploration = GetExploration())
+	{
+		bMapView = false;
+		Exploration->GoToBookmark(Index);
+	}
+}
+
+void ARuePlayerController::RemoveBookmark(int32 Index)
+{
+	if (URueExplorationSubsystem* Exploration = GetExploration())
+	{
+		Exploration->RemoveBookmark(Index);
+	}
+}
+
+bool ARuePlayerController::SaveToSlot(const FString& Slot)
+{
+	URueExplorationSubsystem* Exploration = GetExploration();
+	return Exploration && Exploration->SaveToSlot(Slot);
+}
+
+bool ARuePlayerController::LoadFromSlot(const FString& Slot)
+{
+	URueExplorationSubsystem* Exploration = GetExploration();
+	if (!Exploration || !Exploration->LoadFromSlot(Slot))
+	{
+		return false;
+	}
+	bMapView = false;
+	return true;
+}
+
+// --- M6 procedural systems --------------------------------------------------------------------
+
+bool ARuePlayerController::GenerateSystem(TOptional<uint64> Seed)
+{
+	URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	URueExplorationSubsystem* Exploration = GetExploration();
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	if (!Universe || !Exploration || !Explorer)
+	{
+		return false;
+	}
+	// A fresh seed from the wall clock when none is given; the seed is shown and saved, so the system can be revisited.
+	const uint64 ChosenSeed = Seed.IsSet() ? *Seed : FRueRandom::Mix(FPlatformTime::Cycles64() ^ static_cast<uint64>(FDateTime::UtcNow().GetTicks()));
+	FString Error;
+	if (Explorer->IsShipActive())
+	{
+		Explorer->ExitShip();
+	}
+	if (!Universe->ActivateProceduralSystem(ChosenSeed, &Error))
+	{
+		Exploration->PostMessage(Error, true);
+		return false;
+	}
+	bMapView = false;
+	ClearSelection();
+	SetOpeningView();
+	const FRueObjectId Selected = GetSelectedId();
+	const FRueCelestialBodyRecord* Star = Universe->GetCatalog().FindById(Selected);
+	Exploration->PostMessage(FString::Printf(TEXT("Procedural system %s (seed %llu): %d objects. Generated from documented assumptions - not an observed system."),
+		*Rue::Procedural::SystemName(ChosenSeed), ChosenSeed, Universe->GetCatalog().NumObjects()));
+	return Star != nullptr;
+}
+
+bool ARuePlayerController::ReturnToSol()
+{
+	URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	URueExplorationSubsystem* Exploration = GetExploration();
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	if (!Universe || !Exploration || !Explorer)
+	{
+		return false;
+	}
+	if (Explorer->IsShipActive())
+	{
+		Explorer->ExitShip();
+	}
+	if (!Universe->ActivateStartupSystem())
+	{
+		Exploration->PostMessage(TEXT("The solar-system catalog could not be loaded (see the log)."), true);
+		return false;
+	}
+	bMapView = false;
+	ClearSelection();
+	SetOpeningView();
+	Exploration->PostMessage(TEXT("Back in the solar system."));
+	return true;
+}

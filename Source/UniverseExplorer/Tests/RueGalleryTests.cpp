@@ -1,0 +1,257 @@
+// Visual-review gallery (M2/M4 visual review gate). Runs in a rendered game session only when
+// -RueGalleryDir=<folder> is given (Tools/test.ps1 -Gallery); otherwise it is a no-op.
+// Each stop snaps the camera deterministically, waits for the frame to settle, saves a screenshot and
+// samples the frame rate of that framing (M4) into gallery_fps.csv next to the screenshots.
+
+#include "Tests/RueTestHelpers.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Core/RueClockSubsystem.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "Exploration/RuePlayerController.h"
+#include "HAL/FileManager.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Save/RueExplorationState.h"
+#include "Core/RueUniverseSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Simulation/RueSimulationSubsystem.h"
+#include "Tests/AutomationCommon.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	UWorld* GalleryWorld()
+	{
+		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		{
+			if (Context.WorldType == EWorldType::Game && Context.World())
+			{
+				return Context.World();
+			}
+		}
+		return nullptr;
+	}
+
+	struct FGalleryStop
+	{
+		const TCHAR* BodyId;
+		double DistanceM;
+		/** Azimuth offset from the direction towards the Sun (rad): 0 = fully lit, pi = night side. */
+		double SunRelativeAzimuthRad;
+		double ElevationRad;
+		const TCHAR* FileName;
+		/** Simulation time of the shot (TDB s since J2000); NaN = scenario start. */
+		double AtSecondsSinceJ2000 = std::numeric_limits<double>::quiet_NaN();
+		/** Ship shots (M5): altitude above the mean surface (m); negative = orbit-camera shot. */
+		double ShipAltitudeM = -1.0;
+		bool bShipLanded = false;
+		/** Nose-down pitch of the ship (rad). */
+		double ShipPitchRad = 0.0;
+		/** Procedural system seed (M6); negative = the solar system. BodyId may then be '@star' or '@ringed'. */
+		int64 ProceduralSeed = -1;
+	};
+
+	/** 2017-05-24 00:00 TDB, Saturn's northern summer solstice: rings open about 26.7 degrees to the Sun. */
+	constexpr double SaturnSolstice2017S = 548856000.0;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FRueGallerySnap, FGalleryStop, Stop, double, ScenarioStartS);
+bool FRueGallerySnap::Update()
+{
+	UWorld* World = GalleryWorld();
+	ARuePlayerController* Controller = World ? Cast<ARuePlayerController>(World->GetFirstPlayerController()) : nullptr;
+	ARueExplorerPawn* Pawn = Controller ? Controller->GetExplorerPawn() : nullptr;
+	URueSimulationSubsystem* Simulation = World ? World->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	if (!Pawn || !Simulation || !Clock)
+	{
+		return true;
+	}
+	const double ShotTimeS = FMath::IsNaN(Stop.AtSecondsSinceJ2000) ? ScenarioStartS : Stop.AtSecondsSinceJ2000;
+	Clock->ApplyControl(TEXT("GalleryTime"), [ShotTimeS](FRueSimulationClock& C) { return C.SetSecondsSinceJ2000(ShotTimeS); });
+	// System for this shot: the solar system, or a procedural one by seed (M6).
+	URueUniverseSubsystem* Universe = World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>();
+	const TOptional<uint64>& ActiveSeed = Universe->GetActiveProceduralSeed();
+	if (Stop.ProceduralSeed >= 0 && (!ActiveSeed.IsSet() || *ActiveSeed != static_cast<uint64>(Stop.ProceduralSeed)))
+	{
+		Controller->GenerateSystem(static_cast<uint64>(Stop.ProceduralSeed));
+	}
+	else if (Stop.ProceduralSeed < 0 && ActiveSeed.IsSet())
+	{
+		Controller->ReturnToSol();
+	}
+	FRueObjectId Id;
+	if (FString(Stop.BodyId).StartsWith(TEXT("@")))
+	{
+		const bool bRinged = FString(Stop.BodyId) == TEXT("@ringed");
+		for (const FRueCelestialBodyRecord* Record : Universe->GetCatalog().GetAllObjects())
+		{
+			if ((bRinged && Record->Rings.IsSet()) || (!bRinged && Record->ObjectType == ERueObjectType::Star))
+			{
+				Id = Record->Id;
+				break;
+			}
+		}
+	}
+	else
+	{
+		FRueObjectId::TryParse(Stop.BodyId, Id);
+	}
+	const FRueBodyState* State = Simulation->FindState(Id);
+	const FVector3d ToSun = State && State->PositionM.SizeSquared() > 0.0 ? -State->PositionM : FVector3d(1.0, 0.0, 0.0);
+	if (Stop.ShipAltitudeM >= 0.0 && State)
+	{
+		// Ship above the point at the given azimuth from the sub-solar direction; nose pointing east-ish.
+		const double Azimuth = FMath::Atan2(ToSun.Y, ToSun.X) + Stop.SunRelativeAzimuthRad;
+		const FVector3d Up(FMath::Cos(Stop.ElevationRad) * FMath::Cos(Azimuth), FMath::Cos(Stop.ElevationRad) * FMath::Sin(Azimuth), FMath::Sin(Stop.ElevationRad));
+		const FVector3d Forward = Up.Cross(FVector3d(0.0, 0.0, 1.0)).GetSafeNormal();
+		const FQuat4d Orientation = FRotationMatrix::MakeFromXZ(FVector(Forward), FVector(Up)).ToQuat() * FQuat4d(FVector3d(0.0, 1.0, 0.0), Stop.ShipPitchRad);
+		const int32 Index = Simulation->GetEphemeris().FindIndex(Id);
+		const double Radius = Simulation->GetEphemeris().GetRecord(Index).MeanRadiusM.Get(1.0e6);
+		FRueSavedView View;
+		View.Mode = ERueSavedViewMode::Ship;
+		View.AnchorId = Id;
+		View.OffsetFromAnchorM = Up * (Radius + (Stop.bShipLanded ? 3.0 : Stop.ShipAltitudeM));
+		View.ShipOrientation = Orientation;
+		if (Stop.bShipLanded)
+		{
+			const FQuat4d ToBodyFixed = State->BodyToEcliptic.Inverse();
+			View.ShipPhase = ERueSavedShipPhase::Landed;
+			View.ShipLandedBodyFixedM = ToBodyFixed.RotateVector(View.OffsetFromAnchorM);
+			View.ShipLandedBodyFixedOrientation = ToBodyFixed * Orientation;
+		}
+		Pawn->ApplyView(View);
+	}
+	else
+	{
+		double Distance = Stop.DistanceM;
+		if (Distance <= 0.0 && FString(Stop.BodyId) == TEXT("@star"))
+		{
+			// System overview: 2.5 x the outermost body's distance from the star.
+			for (const FRueBodyState& Body : Simulation->GetStates())
+			{
+				Distance = FMath::Max(Distance, 2.5 * Body.PositionM.Size());
+			}
+		}
+		Pawn->SnapToFocus(Id, Distance, FMath::Atan2(ToSun.Y, ToSun.X) + Stop.SunRelativeAzimuthRad, Stop.ElevationRad);
+	}
+	Controller->SelectObject(Id);
+	return true;
+}
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FRueGalleryShot, FString, Path);
+bool FRueGalleryShot::Update()
+{
+	FScreenshotRequest::RequestScreenshot(Path, /*bInShowUI*/ true, /*bAddFilenameSuffix*/ false);
+	UE_LOG(LogTemp, Display, TEXT("RUE gallery: %s"), *Path);
+	return true;
+}
+
+/** Measures frames over a wall-clock window (starting next frame) and appends "label,avg_fps,worst_ms,frames" to a CSV. */
+class FRueGalleryFpsSample : public IAutomationLatentCommand
+{
+public:
+	FRueGalleryFpsSample(FString InCsvPath, FString InLabel, double InWindowSeconds)
+		: CsvPath(MoveTemp(InCsvPath)), Label(MoveTemp(InLabel)), WindowSeconds(InWindowSeconds)
+	{
+	}
+
+	virtual bool Update() override
+	{
+		const double NowS = FPlatformTime::Seconds();
+		if (StartS < 0.0)
+		{
+			StartS = NowS;
+			return false;
+		}
+		++Frames;
+		WorstFrameS = FMath::Max(WorstFrameS, FApp::GetDeltaTime());
+		const double ElapsedS = NowS - StartS;
+		if (ElapsedS < WindowSeconds)
+		{
+			return false;
+		}
+		const double AverageFps = Frames / ElapsedS;
+		UE_LOG(LogTemp, Display, TEXT("RUE gallery fps: %s avg %.1f fps, worst frame %.1f ms over %d frames"), *Label, AverageFps, WorstFrameS * 1000.0, Frames);
+		FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s,%.1f,%.1f,%d\n"), *Label, AverageFps, WorstFrameS * 1000.0, Frames),
+			*CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+		return true;
+	}
+
+private:
+	FString CsvPath;
+	FString Label;
+	double WindowSeconds = 2.0;
+	double StartS = -1.0;
+	double WorstFrameS = 0.0;
+	int32 Frames = 0;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRueGalleryTest, "RUE.Runtime.Gallery", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FRueGalleryTest::RunTest(const FString& Parameters)
+{
+	FString Folder;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("RueGalleryDir="), Folder) || Folder.IsEmpty())
+	{
+		AddInfo(TEXT("No -RueGalleryDir given; gallery skipped."));
+		return true;
+	}
+	UWorld* World = GalleryWorld();
+	if (!TestNotNull(TEXT("game world"), World))
+	{
+		return false;
+	}
+	// Freeze time so every shot is reproducible at the scenario date.
+	URueClockSubsystem* Clock = World->GetSubsystem<URueClockSubsystem>();
+	Clock->ApplyControl(TEXT("GalleryPause"), [](FRueSimulationClock& C) { C.Pause(); return ERueClockResult::Ok; });
+	const double ScenarioStartS = Clock->GetClock().GetSecondsSinceJ2000();
+
+	const FGalleryStop Stops[] = {
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("01_earth.png") },
+		{ TEXT("moon"), 7.0e6, 0.9, 0.2, TEXT("02_moon.png") },
+		{ TEXT("sol"), 6.0e9, 2.5, 0.15, TEXT("03_sun.png") },
+		{ TEXT("jupiter"), 3.0e8, 0.5, 0.15, TEXT("04_jupiter.png") },
+		{ TEXT("saturn"), 4.0e8, 0.7, 0.45, TEXT("05_saturn.png") },
+		{ TEXT("mars"), 1.6e7, 0.5, 0.2, TEXT("06_mars.png") },
+		{ TEXT("sol"), 6.0e11, 0.0, 1.2, TEXT("07_inner_system.png") },
+		{ TEXT("sol"), 9.0e12, 0.0, 0.9, TEXT("08_outer_system.png") },
+		// M4 presentation: atmosphere limb and cloud layer on a crescent; planet shadow across the rings.
+		{ TEXT("earth"), 2.0e7, 2.5, 0.1, TEXT("09_earth_crescent.png") },
+		{ TEXT("saturn"), 5.0e8, 0.9, 0.35, TEXT("10_saturn_ring_shadow_2017.png"), SaturnSolstice2017S },
+		// Close approach: silhouettes, LOD0 mesh and shells at large pixel radii.
+		{ TEXT("earth"), 9.0e6, 0.8, 0.15, TEXT("11_earth_close.png") },
+		{ TEXT("moon"), 3.0e6, 1.2, 0.1, TEXT("12_moon_close.png") },
+		// M5 spacecraft (chase camera, lit by the true Sun direction): low Earth orbit, landed on the Moon.
+		{ TEXT("earth"), 0.0, 1.0, 0.3, TEXT("13_ship_earth_orbit.png"), std::numeric_limits<double>::quiet_NaN(), 400000.0, false, 0.35 },
+		{ TEXT("moon"), 0.0, 1.15, 0.1, TEXT("14_ship_moon_landed.png"), std::numeric_limits<double>::quiet_NaN(), 0.0, true, 0.0 },
+		// M6 procedural system (seed 1011 has a ringed giant): overview and the ringed planet. Always labelled procedural.
+		{ TEXT("@star"), 0.0, 0.6, 0.55, TEXT("15_procedural_system.png"), std::numeric_limits<double>::quiet_NaN(), -1.0, false, 0.0, 1011 },
+		{ TEXT("@ringed"), 0.0, 0.8, 0.35, TEXT("16_procedural_ringed_planet.png"), std::numeric_limits<double>::quiet_NaN(), -1.0, false, 0.0, 1011 },
+		// Back to the solar system (the next runtime tests expect it).
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("17_back_to_sol.png") },
+	};
+	const FString CsvPath = FPaths::Combine(Folder, TEXT("gallery_fps.csv"));
+	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	for (const FGalleryStop& Stop : Stops)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FRueGallerySnap(Stop, ScenarioStartS));
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(1.0f));
+		// Freshly generated materials compile on first use; never capture placeholder shading.
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForShadersToFinishCompilingInGame());
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
+		ADD_LATENT_AUTOMATION_COMMAND(FRueGalleryShot(FPaths::Combine(Folder, Stop.FileName)));
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
+		ADD_LATENT_AUTOMATION_COMMAND(FRueGalleryFpsSample(CsvPath, FPaths::GetBaseFilename(Stop.FileName), 2.0));
+	}
+	return true;
+}
+
+#endif

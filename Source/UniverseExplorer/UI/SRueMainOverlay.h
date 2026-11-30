@@ -1,0 +1,73 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Core/RueObjectId.h"
+#include "Widgets/SCompoundWidget.h"
+
+class ARuePlayerController;
+class SEditableTextBox;
+class SVerticalBox;
+class SWidgetSwitcher;
+
+/**
+ * Main exploration UI (UX_SPECIFICATION.md "Primary layout"), pure Slate so it needs no assets:
+ * top bar (search, selection, simulation date), left panel with tabs (objects, bookmarks,
+ * discovery log), right inspector, a message line, bottom time / exploration controls with the
+ * scale disclaimer, and a hint line.
+ * Buttons are not focusable so keyboard shortcuts keep reaching the game.
+ */
+class UNIVERSEEXPLORER_API SRueMainOverlay : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SRueMainOverlay) {}
+		SLATE_ARGUMENT(TWeakObjectPtr<ARuePlayerController>, Controller)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
+
+	/** UI text scale (accessibility). */
+	void SetTextScale(float Scale);
+
+private:
+	TSharedRef<SWidget> MakeButton(const FText& Label, TFunction<void()> OnClick, const FText& ToolTip = FText::GetEmpty());
+	TSharedRef<SWidget> MakePanel(TSharedRef<SWidget> Content);
+	FSlateFontInfo Font(int32 Size, bool bBold = false) const;
+
+	void RebuildObjectList();
+	void RebuildInspector();
+	void RebuildSearchResults(const FString& Query);
+	void OnSearchCommitted(const FText& Text, ETextCommit::Type CommitType);
+	void SelectAndFocus(const FRueObjectId& Id);
+	void RebuildLogLists();
+	TSharedRef<SWidget> MakeTab(const FText& Label, int32 Index);
+	FText GetMessageText() const;
+	FSlateColor GetMessageColor() const;
+	EVisibility GetMessageVisibility() const;
+
+	FText GetDateText() const;
+	FText GetRateText() const;
+	FText GetSelectionText() const;
+	FText GetScaleText() const;
+	FText GetSystemText() const;
+
+	TWeakObjectPtr<ARuePlayerController> Controller;
+	TSharedPtr<SEditableTextBox> SearchBox;
+	TSharedPtr<SVerticalBox> SearchResults;
+	TSharedPtr<SVerticalBox> ObjectList;
+	TSharedPtr<SVerticalBox> Inspector;
+	TSharedPtr<SVerticalBox> BookmarkList;
+	TSharedPtr<SVerticalBox> DiscoveryList;
+	TSharedPtr<SWidgetSwitcher> LeftPanel;
+	int32 LeftTab = 0;
+	uint32 ShownLogRevision = MAX_uint32;
+
+	FSlateColorBrush PanelBrush = FSlateColorBrush(FLinearColor(0.008f, 0.016f, 0.04f, 0.80f));
+	FSlateColorBrush ButtonBrush = FSlateColorBrush(FLinearColor(0.04f, 0.09f, 0.19f, 0.95f));
+
+	FRueObjectId InspectorShownId;
+	double InspectorRefreshAt = 0.0;
+	uint32 ObjectListRevision = MAX_uint32;
+	float TextScale = 1.0f;
+};

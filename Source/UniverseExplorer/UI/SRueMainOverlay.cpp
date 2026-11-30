@@ -1,0 +1,616 @@
+#include "UI/SRueMainOverlay.h"
+
+#include "Core/RueClockSubsystem.h"
+#include "Core/RueUniverseSubsystem.h"
+#include "Developer/RueDebugOverlay.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "Exploration/RueExplorationSubsystem.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "Exploration/RuePlayerController.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Simulation/RueSimulationSubsystem.h"
+#include "Styling/CoreStyle.h"
+#include "UI/RueFormat.h"
+#include "UI/RueInspectorModel.h"
+#include "Procedural/RueStarSystemGenerator.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
+
+#define LOCTEXT_NAMESPACE "RueMainOverlay"
+
+namespace
+{
+	const FLinearColor TextColor = FLinearColor(FColor(0xE8, 0xF0, 0xFA));
+	const FLinearColor SecondaryText = FLinearColor(FColor(0x9E, 0xAD, 0xC2));
+	const FLinearColor NebulaCyan = FLinearColor(FColor(0x4C, 0xC9, 0xF0));
+	const FLinearColor AlertAmber = FLinearColor(FColor(0xF2, 0xB8, 0x4B));
+
+	UWorld* WorldOf(const TWeakObjectPtr<ARuePlayerController>& Controller)
+	{
+		return Controller.IsValid() ? Controller->GetWorld() : nullptr;
+	}
+
+	URueSimulationSubsystem* SimulationOf(const TWeakObjectPtr<ARuePlayerController>& Controller)
+	{
+		UWorld* World = WorldOf(Controller);
+		return World ? World->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	}
+
+	const URueUniverseSubsystem* UniverseOf(const TWeakObjectPtr<ARuePlayerController>& Controller)
+	{
+		UWorld* World = WorldOf(Controller);
+		const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+		return GameInstance ? GameInstance->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	}
+
+	URueExplorationSubsystem* ExplorationOf(const TWeakObjectPtr<ARuePlayerController>& Controller)
+	{
+		UWorld* World = WorldOf(Controller);
+		return World ? World->GetSubsystem<URueExplorationSubsystem>() : nullptr;
+	}
+
+	/** Seconds a message stays on screen. */
+	constexpr double MessageSeconds = 5.0;
+}
+
+FSlateFontInfo SRueMainOverlay::Font(int32 Size, bool bBold) const
+{
+	return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", FMath::RoundToInt(Size * TextScale));
+}
+
+TSharedRef<SWidget> SRueMainOverlay::MakePanel(TSharedRef<SWidget> Content)
+{
+	return SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(10.0f, 8.0f))[Content];
+}
+
+TSharedRef<SWidget> SRueMainOverlay::MakeButton(const FText& Label, TFunction<void()> OnClick, const FText& ToolTip)
+{
+	return SNew(SButton)
+		.IsFocusable(false)
+		.ButtonColorAndOpacity(FLinearColor(0.06f, 0.14f, 0.28f, 0.95f))
+		.ToolTipText(ToolTip)
+		.ContentPadding(FMargin(8.0f, 3.0f))
+		.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
+		[
+			SNew(STextBlock).Text(Label).Font(Font(10)).ColorAndOpacity(TextColor)
+		];
+}
+
+void SRueMainOverlay::Construct(const FArguments& InArgs)
+{
+	Controller = InArgs._Controller;
+	TWeakObjectPtr<ARuePlayerController> Weak = Controller;
+	auto Time = [Weak](ERueTimeControl Control) { return [Weak, Control]() { if (Weak.IsValid()) { Weak->ApplyTimeControl(Control); } }; };
+
+	ChildSlot
+	[
+		SNew(SOverlay)
+		// Top bar: search, selection, simulation date.
+		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Top).Padding(10.0f)
+		[
+			MakePanel(
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SBox).WidthOverride(260.0f)
+					[
+						SAssignNew(SearchBox, SEditableTextBox)
+						.Font(Font(11))
+						.HintText(LOCTEXT("SearchHint", "Search name or ID (Enter: focus)"))
+						.OnTextChanged_Lambda([this](const FText& Text) { RebuildSearchResults(Text.ToString()); })
+						.OnTextCommitted(this, &SRueMainOverlay::OnSearchCommitted)
+					]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(16.0f, 0.0f)
+				[
+					SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Text(this, &SRueMainOverlay::GetSelectionText)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(12, true)).ColorAndOpacity(TextColor).Text(this, &SRueMainOverlay::GetDateText)]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText)
+						.Text(LOCTEXT("SimTimeNote", "Simulation time (TDB), not your local clock"))]
+				])
+		]
+		// Search results dropdown.
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(FMargin(20.0f, 64.0f, 0.0f, 0.0f))
+		[
+			SNew(SBox).WidthOverride(300.0f)[SAssignNew(SearchResults, SVerticalBox)]
+		]
+		// Message line (save/load results, discoveries, ship events).
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(FMargin(0.0f, 64.0f, 0.0f, 0.0f))
+		[
+			SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(12.0f, 6.0f)).Visibility(this, &SRueMainOverlay::GetMessageVisibility)
+			[
+				SNew(STextBlock).Font(Font(11, true)).Text(this, &SRueMainOverlay::GetMessageText).ColorAndOpacity(this, &SRueMainOverlay::GetMessageColor)
+			]
+		]
+		// Left: objects / bookmarks / discovery log.
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(FMargin(10.0f, 92.0f, 0.0f, 0.0f))
+		[
+			SNew(SBox).WidthOverride(250.0f).MaxDesiredHeight(560.0f)
+			[
+				MakePanel(
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth()[MakeTab(LOCTEXT("Objects", "OBJECTS"), 0)]
+						+ SHorizontalBox::Slot().AutoWidth()[MakeTab(LOCTEXT("Bookmarks", "BOOKMARKS"), 1)]
+						+ SHorizontalBox::Slot().AutoWidth()[MakeTab(LOCTEXT("Log", "LOG"), 2)]
+					]
+					+ SVerticalBox::Slot().FillHeight(1.0f)
+					[
+						SAssignNew(LeftPanel, SWidgetSwitcher)
+						+ SWidgetSwitcher::Slot()
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+								[MakeButton(LOCTEXT("NewSystem", "New system"), [Weak]() { if (Weak.IsValid()) { Weak->GenerateSystem(); } }, LOCTEXT("NewSystemTip", "G: visit a procedurally generated star system (not observed)"))]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[MakeButton(LOCTEXT("HomeSystem", "Sol"), [Weak]() { if (Weak.IsValid()) { Weak->ReturnToSol(); } }, LOCTEXT("HomeSystemTip", "Home: back to the solar system"))]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+							[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(AlertAmber).AutoWrapText(true).Text(this, &SRueMainOverlay::GetSystemText)]
+							+ SVerticalBox::Slot().FillHeight(1.0f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(ObjectList, SVerticalBox)]]
+						]
+						+ SWidgetSwitcher::Slot()
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+							[MakeButton(LOCTEXT("AddBookmark", "+ Bookmark this view"), [Weak]() { if (Weak.IsValid()) { Weak->AddBookmark(); } }, LOCTEXT("AddBookmarkTip", "B"))]
+							+ SVerticalBox::Slot().FillHeight(1.0f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(BookmarkList, SVerticalBox)]]
+						]
+						+ SWidgetSwitcher::Slot()[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(DiscoveryList, SVerticalBox)]]
+					])
+			]
+		]
+		// Right: inspector.
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.0f, 92.0f, 10.0f, 0.0f))
+		[
+			SNew(SBox).WidthOverride(380.0f).MaxDesiredHeight(620.0f)
+			[
+				MakePanel(SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(Inspector, SVerticalBox)])
+			]
+		]
+		// Bottom: time controls, scale disclosure, hints.
+		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Bottom).Padding(10.0f)
+		[
+			MakePanel(
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Reset", "Reset"), Time(ERueTimeControl::Reset), LOCTEXT("ResetTip", "Back to the scenario start date"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("StepBack", "-1 d"), Time(ERueTimeControl::StepBackDay))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Slower", "<< Slower"), Time(ERueTimeControl::Slower), LOCTEXT("SlowerTip", "Comma"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Pause", "Pause / Play"), Time(ERueTimeControl::TogglePause), LOCTEXT("PauseTip", "Space"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Faster", "Faster >>"), Time(ERueTimeControl::Faster), LOCTEXT("FasterTip", "Period"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("StepFwd", "+1 d"), Time(ERueTimeControl::StepForwardDay))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Reverse", "Reverse"), Time(ERueTimeControl::Reverse), LOCTEXT("ReverseTip", "R"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("RealTime", "Real time"), Time(ERueTimeControl::RealTime))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0).VAlign(VAlign_Center)
+					[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Text(this, &SRueMainOverlay::GetRateText)]
+					+ SHorizontalBox::Slot().FillWidth(1.0f)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Orbits", "Orbits"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleOrbits(); } }, LOCTEXT("OrbitsTip", "O"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Labels", "Labels"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleLabels(); } }, LOCTEXT("LabelsTip", "L"))]
+				]
+				// Exploration (M5): camera modes, map, ship, landing, bookmarks, save / load.
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Mode", "Orbit / Free"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleCameraMode(); } }, LOCTEXT("ModeTip", "Tab"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Map", "System map"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleMapView(); } }, LOCTEXT("MapTip", "M"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Ship", "Ship"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleShip(); } }, LOCTEXT("ShipTip", "V"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Land", "Land / Lift-off"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleLanding(); } }, LOCTEXT("LandTip", "J"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("BookmarkBtn", "Bookmark"), [Weak]() { if (Weak.IsValid()) { Weak->AddBookmark(); } }, LOCTEXT("BookmarkBtnTip", "B"))]
+					+ SHorizontalBox::Slot().FillWidth(1.0f)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Save", "Quick save"), [Weak]() { if (Weak.IsValid()) { Weak->SaveToSlot(URueExplorationSubsystem::QuickSaveSlot); } }, LOCTEXT("SaveTip", "F5"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Load", "Quick load"), [Weak]() { if (Weak.IsValid()) { Weak->LoadFromSlot(URueExplorationSubsystem::QuickSaveSlot); } }, LOCTEXT("LoadTip", "F9"))]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(AlertAmber).AutoWrapText(true).Text(this, &SRueMainOverlay::GetScaleText)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+				[
+					SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
+					.Text(LOCTEXT("Hints", "RMB drag: orbit / look / steer  ·  Wheel: zoom or speed  ·  Click: select, double-click: focus  ·  F: focus  ·  Tab: free camera  ·  V: ship (WASD/QE, Z/C roll, Shift)  ·  J: land  ·  M: map  ·  B: bookmark  ·  F5 / F9: save / load  ·  Space: pause  ·  , / . : slower / faster  ·  R: reverse  ·  H: hide UI  ·  F3: developer overlay"))
+				])
+		]
+	];
+	RebuildObjectList();
+	RebuildInspector();
+	RebuildLogLists();
+}
+
+TSharedRef<SWidget> SRueMainOverlay::MakeTab(const FText& Label, int32 Index)
+{
+	return SNew(SButton)
+		.IsFocusable(false)
+		.ButtonColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f))
+		.ContentPadding(FMargin(4.0f, 1.0f))
+		.OnClicked_Lambda([this, Index]()
+		{
+			LeftTab = Index;
+			if (LeftPanel.IsValid())
+			{
+				LeftPanel->SetActiveWidgetIndex(Index);
+			}
+			return FReply::Handled();
+		})
+		[
+			// The active tab is marked by a chevron as well as by colour (colour is never the only indicator).
+			SNew(STextBlock).Font(Font(10, true))
+			.Text_Lambda([this, Index, Label]() { return LeftTab == Index ? FText::Format(LOCTEXT("ActiveTab", "› {0}"), Label) : Label; })
+			.ColorAndOpacity_Lambda([this, Index]() { return FSlateColor(LeftTab == Index ? NebulaCyan : SecondaryText); })
+		];
+}
+
+void SRueMainOverlay::RebuildLogLists()
+{
+	URueExplorationSubsystem* Exploration = ExplorationOf(Controller);
+	URueSimulationSubsystem* Simulation = SimulationOf(Controller);
+	if (!Exploration || !Simulation || !BookmarkList.IsValid() || !DiscoveryList.IsValid())
+	{
+		return;
+	}
+	ShownLogRevision = Exploration->GetLogRevision();
+	const FRueExplorationLog& Log = Exploration->GetLog();
+	TWeakObjectPtr<ARuePlayerController> Weak = Controller;
+
+	BookmarkList->ClearChildren();
+	if (Log.Bookmarks.IsEmpty())
+	{
+		BookmarkList->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
+			.Text(LOCTEXT("NoBookmarks", "No bookmarks yet. B saves the current view; it is kept in saves."))];
+	}
+	for (int32 Index = 0; Index < Log.Bookmarks.Num(); ++Index)
+	{
+		BookmarkList->AddSlot().AutoHeight().Padding(0, 1)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f)
+			[
+				SNew(SButton).IsFocusable(false).ButtonColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f)).ContentPadding(FMargin(4.0f, 2.0f))
+				.ToolTipText(FText::FromString(FString::Printf(TEXT("%s view, made at %s"), Rue::Save::ViewModeName(Log.Bookmarks[Index].View.Mode),
+					*FRueSimulationClock::FormatTdbCalendar(Log.Bookmarks[Index].CreatedAtSecondsSinceJ2000))))
+				.OnClicked_Lambda([Weak, Index]() { if (Weak.IsValid()) { Weak->GoToBookmark(Index); } return FReply::Handled(); })
+				[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(TextColor).Text(FText::FromString(Log.Bookmarks[Index].Name))]
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[MakeButton(LOCTEXT("RemoveBookmark", "x"), [Weak, Index]() { if (Weak.IsValid()) { Weak->RemoveBookmark(Index); } }, LOCTEXT("RemoveBookmarkTip", "Remove this bookmark"))]
+		];
+	}
+
+	DiscoveryList->ClearChildren();
+	DiscoveryList->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
+		.Text(FText::FromString(FString::Printf(TEXT("%d visited (within %.0f radii). Simulation date of the first visit:"),
+			Log.Discoveries.Num(), Exploration->DiscoveryRadiusFactor)))];
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	for (const FRueDiscovery& Discovery : Log.Discoveries)
+	{
+		const int32 Index = Ephemeris.FindIndex(Discovery.Id);
+		const FString Name = Index != INDEX_NONE ? Ephemeris.GetRecord(Index).Name : Discovery.Id.ToString() + TEXT(" (not loaded)");
+		const FRueObjectId Id = Discovery.Id;
+		DiscoveryList->AddSlot().AutoHeight().Padding(0, 1)
+		[
+			SNew(SButton).IsFocusable(false).ButtonColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f)).ContentPadding(FMargin(4.0f, 2.0f))
+			.IsEnabled(Index != INDEX_NONE)
+			.OnClicked_Lambda([this, Id]() { SelectAndFocus(Id); return FReply::Handled(); })
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(TextColor).Text(FText::FromString(Name))]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(8)).ColorAndOpacity(SecondaryText)
+					.Text(FText::FromString(FRueSimulationClock::FormatTdbCalendar(Discovery.FirstVisitSecondsSinceJ2000).Left(10)))]
+			]
+		];
+	}
+}
+
+FText SRueMainOverlay::GetMessageText() const
+{
+	const URueExplorationSubsystem* Exploration = ExplorationOf(Controller);
+	if (!Exploration)
+	{
+		return FText::GetEmpty();
+	}
+	// Warnings carry a text prefix too, so colour is not the only signal.
+	return FText::FromString((Exploration->IsMessageWarning() ? TEXT("Warning: ") : TEXT("")) + Exploration->GetMessage());
+}
+
+FSlateColor SRueMainOverlay::GetMessageColor() const
+{
+	const URueExplorationSubsystem* Exploration = ExplorationOf(Controller);
+	return FSlateColor(Exploration && Exploration->IsMessageWarning() ? AlertAmber : NebulaCyan);
+}
+
+EVisibility SRueMainOverlay::GetMessageVisibility() const
+{
+	const URueExplorationSubsystem* Exploration = ExplorationOf(Controller);
+	const bool bRecent = Exploration && !Exploration->GetMessage().IsEmpty() && FPlatformTime::Seconds() - Exploration->GetMessageTimeS() < MessageSeconds;
+	return bRecent ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+}
+
+void SRueMainOverlay::SetTextScale(float Scale)
+{
+	TextScale = FMath::Clamp(Scale, 0.75f, 2.0f);
+}
+
+void SRueMainOverlay::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
+{
+	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+	if (URueSimulationSubsystem* Simulation = SimulationOf(Controller))
+	{
+		if (Simulation->GetCatalogRevision() != ObjectListRevision)
+		{
+			RebuildObjectList();
+			ShownLogRevision = MAX_uint32; // names in the log come from the catalog
+		}
+	}
+	if (const URueExplorationSubsystem* Exploration = ExplorationOf(Controller))
+	{
+		if (Exploration->GetLogRevision() != ShownLogRevision)
+		{
+			RebuildLogLists();
+		}
+	}
+	const FRueObjectId Selected = Controller.IsValid() ? Controller->GetSelectedId() : FRueObjectId();
+	if (Selected != InspectorShownId || InCurrentTime >= InspectorRefreshAt)
+	{
+		RebuildInspector();
+		InspectorRefreshAt = InCurrentTime + 0.25; // live values (distance, speed) change with time
+	}
+}
+
+void SRueMainOverlay::SelectAndFocus(const FRueObjectId& Id)
+{
+	if (Controller.IsValid() && Controller->SelectObject(Id))
+	{
+		Controller->FocusOn(Id);
+	}
+}
+
+void SRueMainOverlay::RebuildObjectList()
+{
+	URueSimulationSubsystem* Simulation = SimulationOf(Controller);
+	if (!ObjectList.IsValid() || !Simulation)
+	{
+		return;
+	}
+	ObjectList->ClearChildren();
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	ObjectListRevision = Simulation->GetCatalogRevision();
+
+	// Depth-first order so moons follow their planet.
+	TArray<int32> Order;
+	TFunction<void(int32)> Visit = [&](int32 Parent)
+	{
+		for (int32 Index = 0; Index < Ephemeris.Num(); ++Index)
+		{
+			if (Ephemeris.GetParentIndex(Index) == Parent)
+			{
+				Order.Add(Index);
+				Visit(Index);
+			}
+		}
+	};
+	Visit(INDEX_NONE);
+
+	for (const int32 Index : Order)
+	{
+		const FRueCelestialBodyRecord& Record = Ephemeris.GetRecord(Index);
+		const FRueObjectId Id = Record.Id;
+		TWeakObjectPtr<ARuePlayerController> Weak = Controller;
+		ObjectList->AddSlot().AutoHeight().Padding(FMargin(12.0f * Ephemeris.GetDepth(Index), 1.0f, 0.0f, 1.0f))
+		[
+			SNew(SButton)
+			.IsFocusable(false)
+			.ButtonColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f))
+			.ContentPadding(FMargin(4.0f, 2.0f))
+			.OnClicked_Lambda([this, Id]() { SelectAndFocus(Id); return FReply::Handled(); })
+			[
+				SNew(STextBlock).Font(Font(11))
+				.Text(FText::FromString(Record.Name))
+				.ColorAndOpacity_Lambda([Weak, Id]() { return FSlateColor(Weak.IsValid() && Weak->GetSelectedId() == Id ? AlertAmber : TextColor); })
+			]
+		];
+	}
+}
+
+void SRueMainOverlay::RebuildInspector()
+{
+	URueSimulationSubsystem* Simulation = SimulationOf(Controller);
+	const URueUniverseSubsystem* Universe = UniverseOf(Controller);
+	if (!Inspector.IsValid() || !Simulation || !Universe)
+	{
+		return;
+	}
+	InspectorShownId = Controller.IsValid() ? Controller->GetSelectedId() : FRueObjectId();
+	Inspector->ClearChildren();
+
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const int32 Index = Ephemeris.FindIndex(InspectorShownId);
+	const FRueInspectorModel Model = Rue::Inspector::Build(Ephemeris, Simulation->GetStates(), Index,
+		Universe->GetCatalog().FindDatasetContaining(InspectorShownId), Simulation->GetStatesTime());
+
+	Inspector->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(16, true)).ColorAndOpacity(TextColor).Text(FText::FromString(Model.Title))];
+	Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(NebulaCyan).Text(FText::FromString(Model.Subtitle))];
+	if (Index == INDEX_NONE)
+	{
+		Inspector->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
+			.Text(LOCTEXT("NoSelection", "Click a body, pick one from the list, or search by name or stable ID."))];
+		return;
+	}
+
+	TWeakObjectPtr<ARuePlayerController> Weak = Controller;
+	const FRueObjectId Id = InspectorShownId;
+	Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 8)
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Focus", "Focus"), [Weak, Id]() { if (Weak.IsValid()) { Weak->FocusOn(Id); } }, LOCTEXT("FocusTip", "F"))]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Deselect", "Deselect"), [Weak]() { if (Weak.IsValid()) { Weak->ClearSelection(); } }, LOCTEXT("DeselectTip", "Esc"))]
+		+ SHorizontalBox::Slot().AutoWidth()[MakeButton(LOCTEXT("BookmarkSelected", "Bookmark view"), [Weak, Name = Model.Title]() { if (Weak.IsValid()) { Weak->AddBookmark(Name); } },
+			LOCTEXT("BookmarkSelectedTip", "Bookmarks the current camera view under this object's name"))]
+	];
+
+	for (const FString& Notice : Model.Notices)
+	{
+		Inspector->AddSlot().AutoHeight().Padding(0, 1)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(AlertAmber).AutoWrapText(true).Text(FText::FromString(TEXT("Note: ") + Notice))];
+	}
+	for (const FRueInspectorSection& Section : Model.Sections)
+	{
+		Inspector->AddSlot().AutoHeight().Padding(0, 8, 0, 2)[SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(NebulaCyan).Text(FText::FromString(Section.Title.ToUpper()))];
+		for (const FRueInspectorRow& Row : Section.Rows)
+		{
+			Inspector->AddSlot().AutoHeight().Padding(0, 1)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(0.42f)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true).Text(FText::FromString(Row.Label))]
+				+ SHorizontalBox::Slot().FillWidth(0.58f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(TextColor).AutoWrapText(true).Text(FText::FromString(Row.Value))]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(8)).ColorAndOpacity(NebulaCyan).Text(FText::FromString(Row.Classification))
+						.Visibility(Row.Classification.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)]
+				]
+			];
+		}
+	}
+}
+
+void SRueMainOverlay::RebuildSearchResults(const FString& Query)
+{
+	const URueUniverseSubsystem* Universe = UniverseOf(Controller);
+	if (!SearchResults.IsValid() || !Universe)
+	{
+		return;
+	}
+	SearchResults->ClearChildren();
+	for (const FRueSearchResult& Result : Rue::Search::Run(Universe->GetCatalog(), Query, 8))
+	{
+		const FRueObjectId Id = Result.Id;
+		const FString Detail = FString::Printf(TEXT("%s%s · %s%s"), *Rue::Format::ObjectType(Result.ObjectType),
+			Result.Classification == ERueClassification::Procedural ? TEXT(" (procedural)") : TEXT(""), *Result.Id.ToString(),
+			Result.ParentName.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" · in %s"), *Result.ParentName));
+		SearchResults->AddSlot().AutoHeight()
+		[
+			SNew(SButton)
+			.IsFocusable(false)
+			.ButtonColorAndOpacity(FLinearColor(0.03f, 0.07f, 0.16f, 0.96f))
+			.OnClicked_Lambda([this, Id]()
+			{
+				SelectAndFocus(Id);
+				SearchBox->SetText(FText::GetEmpty());
+				SearchResults->ClearChildren();
+				FSlateApplication::Get().SetAllUserFocusToGameViewport();
+				return FReply::Handled();
+			})
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Text(FText::FromString(Result.Name))]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).Text(FText::FromString(Detail))]
+			]
+		];
+	}
+}
+
+void SRueMainOverlay::OnSearchCommitted(const FText& Text, ETextCommit::Type CommitType)
+{
+	if (CommitType == ETextCommit::OnEnter)
+	{
+		if (const URueUniverseSubsystem* Universe = UniverseOf(Controller))
+		{
+			const TArray<FRueSearchResult> Results = Rue::Search::Run(Universe->GetCatalog(), Text.ToString(), 1);
+			if (!Results.IsEmpty())
+			{
+				SelectAndFocus(Results[0].Id);
+			}
+		}
+	}
+	if (CommitType == ETextCommit::OnEnter || CommitType == ETextCommit::OnCleared)
+	{
+		SearchBox->SetText(FText::GetEmpty());
+		SearchResults->ClearChildren();
+		FSlateApplication::Get().SetAllUserFocusToGameViewport();
+	}
+}
+
+FText SRueMainOverlay::GetDateText() const
+{
+	UWorld* World = WorldOf(Controller);
+	const URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	return Clock ? FText::FromString(FRueSimulationClock::FormatTdbCalendar(Clock->GetClock().GetSecondsSinceJ2000())) : FText::GetEmpty();
+}
+
+FText SRueMainOverlay::GetRateText() const
+{
+	UWorld* World = WorldOf(Controller);
+	const URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	if (!Clock)
+	{
+		return FText::GetEmpty();
+	}
+	return FText::FromString(FString::Printf(TEXT("Rate %s  %s"), *Rue::Debug::FormatRate(Clock->GetClock().GetRate()),
+		Clock->GetClock().IsPaused() ? TEXT("[PAUSED]") : TEXT("")));
+}
+
+FText SRueMainOverlay::GetSelectionText() const
+{
+	const ARueExplorerPawn* Pawn = Controller.IsValid() ? Controller->GetExplorerPawn() : nullptr;
+	URueSimulationSubsystem* Simulation = SimulationOf(Controller);
+	if (!Pawn || !Simulation)
+	{
+		return FText::GetEmpty();
+	}
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	if (Pawn->IsShipActive())
+	{
+		const FRueShipState& Ship = Pawn->GetShipState();
+		const int32 Reference = Ephemeris.FindIndex(Pawn->GetShipReferenceId());
+		const TCHAR* Phase = Ship.Phase == ERueShipPhase::Landed ? TEXT("LANDED") : (Ship.Phase == ERueShipPhase::Landing ? TEXT("LANDING AUTOPILOT") : TEXT("flying"));
+		return FText::FromString(FString::Printf(TEXT("Ship (assisted flight) · near %s · altitude %s · speed %s · %s"),
+			Reference != INDEX_NONE ? *Ephemeris.GetRecord(Reference).Name : TEXT("?"),
+			*Rue::Format::Distance(Pawn->GetShipAltitudeM()), *Rue::Format::Speed(Ship.VelocityMPerS.Size()), Phase));
+	}
+	const int32 FocusIndex = Ephemeris.FindIndex(Pawn->GetFocusId());
+	const FString Mode = Controller->IsMapView() ? TEXT("System map") : (Pawn->GetCameraMode() == ERueCameraMode::Orbit ? TEXT("Orbit camera") : TEXT("Free flight"));
+	if (FocusIndex == INDEX_NONE)
+	{
+		return FText::FromString(Mode);
+	}
+	return FText::FromString(FString::Printf(TEXT("%s · focus %s · altitude %s"), *Mode,
+		*Ephemeris.GetRecord(FocusIndex).Name, *Rue::Format::Distance(Pawn->GetAltitudeAboveFocusM())));
+}
+
+FText SRueMainOverlay::GetScaleText() const
+{
+	return LOCTEXT("ScaleDisclosure",
+		"Scale: sizes and screen positions are true; beyond 100,000 km distances are log-compressed for rendering (angular sizes preserved). "
+		"Orbit lines and markers are overlays. Surface colours are illustrative. Background stars are procedural, not a star catalog.");
+}
+
+FText SRueMainOverlay::GetSystemText() const
+{
+	UWorld* World = WorldOf(Controller);
+	URueUniverseSubsystem* Universe = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	if (!Universe || !Universe->GetActiveProceduralSeed().IsSet())
+	{
+		return FText::GetEmpty();
+	}
+	const uint64 Seed = *Universe->GetActiveProceduralSeed();
+	return FText::FromString(FString::Printf(TEXT("PROCEDURAL system %s, seed %llu: generated from documented assumptions, not observed."),
+		*Rue::Procedural::SystemName(Seed), Seed));
+}
+
+#undef LOCTEXT_NAMESPACE
