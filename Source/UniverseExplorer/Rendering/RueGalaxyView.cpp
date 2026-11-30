@@ -230,8 +230,9 @@ bool ARueGalaxyView::CreateLayers()
 		const FVector3d AnchorPc = Frame.SkyToGalactocentricPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad, Astrometry.DistanceM / Rue::Units::MetersPerParsec);
 		for (const bool bReduced : { false, true })
 		{
+			const float Exposure = IsGalaxyType(*Record) ? GalaxyLightExposure : (Record->ObjectType == ERueObjectType::Nebula ? NebulaExposure : StarExposure);
 			FLayer& Layer = AddLayer(ELayerKind::DeepSky, (bReduced ? TEXT("DeepSkyLod1_") : TEXT("DeepSky_")) + Record->Id.ToString(),
-				IsGalaxyType(*Record) ? GalaxyLightExposure : StarExposure, 1.3f, IsGalaxyType(*Record) ? 1.3f : 4.0f);
+				Exposure, 1.3f, IsGalaxyType(*Record) ? 1.3f : 4.0f);
 			Layer.AnchorPc = AnchorPc;
 			Layer.ObjectId = Record->Id;
 			Layer.VisualRadiusPc = Record->Morphology->Value.VisualRadiusM / Rue::Units::MetersPerParsec;

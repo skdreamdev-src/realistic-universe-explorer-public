@@ -75,6 +75,8 @@ public:
 	/** Display gains (presentation only, disclosed in the UI): stars and nebulae vs galaxy-scale integrated light. */
 	float StarExposure = 25.0f;
 	float GalaxyLightExposure = 3000.0f;
+	/** Emission, planetary and supernova-remnant nebulae (their brightness is illustrative anyway). */
+	float NebulaExposure = 400.0f;
 	/** The Milky Way's own integrated light fades in between this distance and twice it (pc), so it never fogs the view from inside. */
 	float MilkyWayFadeNearPc = 1000.0f;
 	/** Deep-sky objects smaller than this on screen (radius, px) draw their reduced particle layer. */

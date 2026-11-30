@@ -261,23 +261,22 @@ namespace
 
 	void OpenClusterModel(FRueRandom& Random, FBuilder& Builder, const FRueGenerationProfile& Stars, double R, int32 Count)
 	{
-		// A young cluster: stars from the profile's class mixture, masses capped at 6 Msun (illustrative age).
-		constexpr double MaxMassSolar = 6.0;
-		TArray<double> Weights;
-		for (const FRueSpectralClassSpec& Spec : Stars.SpectralClasses)
-		{
-			Weights.Add(Spec.MassMinSolar < MaxMassSolar ? Spec.Fraction : 0.0);
-		}
+		// A young cluster keeps its initial mass function: Kroupa (2001) slopes 1.3 below 0.5 Msun and 2.3
+		// above, from 0.1 to 6 Msun (the cap stands for the cluster's age; illustrative). Unlike the field,
+		// a few percent of the members are luminous B stars.
+		constexpr double MinMassSolar = 0.1, BreakMassSolar = 0.5, MaxMassSolar = 6.0;
+		const double LowWeight = (FMath::Pow(MinMassSolar, -0.3) - FMath::Pow(BreakMassSolar, -0.3)) / 0.3;
+		const double HighWeight = BreakMassSolar * (FMath::Pow(BreakMassSolar, -1.3) - FMath::Pow(MaxMassSolar, -1.3)) / 1.3; // continuous at the break
 		double StarLight = 0.0;
 		const int32 StarCount = Count - 60;
-		for (int32 Index = 0; Index < StarCount && !Weights.IsEmpty(); ++Index)
+		for (int32 Index = 0; Index < StarCount; ++Index)
 		{
-			const int32 ClassIndex = Random.Weighted(Weights);
-			const FRueSpectralClassSpec& Spec = Stars.SpectralClasses[ClassIndex];
-			const double Mass = Random.PowerLaw(Spec.MassMinSolar, FMath::Min(Spec.MassMaxSolar, MaxMassSolar), Spec.ImfSlope);
+			const bool bHigh = Random.Uniform() * (LowWeight + HighWeight) >= LowWeight;
+			const double Mass = bHigh ? Random.PowerLaw(BreakMassSolar, MaxMassSolar, 2.3) : Random.PowerLaw(MinMassSolar, BreakMassSolar, 1.3);
 			const double Luminosity = Rue::Procedural::MainSequenceLuminositySolar(Mass);
+			const FRueSpectralClassSpec* Spec = Stars.SpectralClasses.FindByPredicate([Mass](const FRueSpectralClassSpec& S) { return Mass >= S.MassMinSolar && Mass < S.MassMaxSolar; });
 			StarLight += Luminosity;
-			Builder.Add(UnitVector(Random) * PlummerRadius(Random, 0.5 * R, 2.0 * R), Luminosity, 0.0, FLinearColor::FromSRGBColor(Spec.Color));
+			Builder.Add(UnitVector(Random) * PlummerRadius(Random, 0.5 * R, 2.0 * R), Luminosity, 0.0, FLinearColor::FromSRGBColor(Spec ? Spec->Color : FColor::White));
 		}
 		for (int32 Index = 0; Index < 60; ++Index)
 		{
