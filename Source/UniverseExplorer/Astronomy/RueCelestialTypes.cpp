@@ -1,7 +1,24 @@
 #include "Astronomy/RueCelestialTypes.h"
 
+#include "Astronomy/RueCelestialBody.h"
+
 namespace
 {
+	struct FMorphologyName { ERueMorphologyModel Model; const TCHAR* Name; };
+
+	constexpr FMorphologyName MorphologyNames[] = {
+		{ ERueMorphologyModel::BarredSpiral, TEXT("barred-spiral") },
+		{ ERueMorphologyModel::Spiral, TEXT("spiral") },
+		{ ERueMorphologyModel::Lenticular, TEXT("lenticular") },
+		{ ERueMorphologyModel::Elliptical, TEXT("elliptical") },
+		{ ERueMorphologyModel::Irregular, TEXT("irregular") },
+		{ ERueMorphologyModel::EmissionNebula, TEXT("emission-nebula") },
+		{ ERueMorphologyModel::PlanetaryNebula, TEXT("planetary-nebula") },
+		{ ERueMorphologyModel::SupernovaRemnant, TEXT("supernova-remnant") },
+		{ ERueMorphologyModel::OpenCluster, TEXT("open-cluster") },
+		{ ERueMorphologyModel::GlobularCluster, TEXT("globular-cluster") },
+	};
+
 	struct FObjectTypeName { ERueObjectType Type; const TCHAR* Name; };
 	struct FClassificationName { ERueClassification Classification; const TCHAR* Name; };
 
@@ -13,6 +30,7 @@ namespace
 		{ ERueObjectType::Moon, TEXT("moon") },
 		{ ERueObjectType::Asteroid, TEXT("asteroid") },
 		{ ERueObjectType::Spacecraft, TEXT("spacecraft") },
+		{ ERueObjectType::Cluster, TEXT("cluster") },
 	};
 
 	constexpr FClassificationName ClassificationNames[] = {
@@ -60,6 +78,31 @@ const TCHAR* Rue::ToSerializedName(ERueObjectType Type)
 		}
 	}
 	return TEXT("unknown");
+}
+
+const TCHAR* Rue::ToSerializedName(ERueMorphologyModel Model)
+{
+	for (const FMorphologyName& Entry : MorphologyNames)
+	{
+		if (Entry.Model == Model)
+		{
+			return Entry.Name;
+		}
+	}
+	return TEXT("unknown");
+}
+
+bool Rue::TryParseMorphologyModel(const FString& Text, ERueMorphologyModel& OutModel)
+{
+	for (const FMorphologyName& Entry : MorphologyNames)
+	{
+		if (Text.Equals(Entry.Name, ESearchCase::CaseSensitive))
+		{
+			OutModel = Entry.Model;
+			return true;
+		}
+	}
+	return false;
 }
 
 const TCHAR* Rue::ToSerializedName(ERueClassification Classification)

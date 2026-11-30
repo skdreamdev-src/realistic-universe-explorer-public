@@ -1,0 +1,549 @@
+#include "Rendering/RueGalaxyView.h"
+
+#include "Astronomy/RueUnits.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Core/RueSelectionSubsystem.h"
+#include "Core/RueUniverseSubsystem.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Procedural/RueDeepSkyModels.h"
+#include "Rendering/RueScaledSpace.h"
+#include "Rendering/RueSystemView.h"
+#include "UniverseExplorer.h"
+
+namespace
+{
+	const TCHAR* SpriteMeshPath = TEXT("/Game/Generated/Meshes/SM_RueSprite.SM_RueSprite");
+	const TCHAR* PointMaterialPath = TEXT("/Game/Generated/Materials/M_RueGalaxyPoints.M_RueGalaxyPoints");
+	constexpr int32 FloatsPerInstance = 8;
+	constexpr int32 MaxConcurrentBuilds = 3;
+	/** Galaxy-star markers appear only once the camera is this far from the active system's origin (m): about 1,000 au. */
+	constexpr double StarMarkerMinDistanceFromSystemM = 1.5e14;
+
+	void PackInstance(TArray<float>& Out, const FVector3d& OffsetUnrealPc, double LuminositySolar, double RadiusPc, const FLinearColor& Color)
+	{
+		Out.Add(static_cast<float>(OffsetUnrealPc.X));
+		Out.Add(static_cast<float>(OffsetUnrealPc.Y));
+		Out.Add(static_cast<float>(OffsetUnrealPc.Z));
+		Out.Add(static_cast<float>(FMath::LogX(10.0, FMath::Max(LuminositySolar, 1.0e-30))));
+		Out.Add(static_cast<float>(RadiusPc));
+		Out.Add(Color.R);
+		Out.Add(Color.G);
+		Out.Add(Color.B);
+	}
+
+	/** Galactocentric vector (pc) -> the active system's ecliptic axes -> Unreal axes (Y mirrored). */
+	FVector3d GalactocentricToUnreal(const Rue::Galactic::FRueRotation3& EclipticToGalactocentric, const FVector3d& Vector)
+	{
+		const FVector3d System = EclipticToGalactocentric.ApplyInverse(Vector);
+		return FVector3d(System.X, -System.Y, System.Z);
+	}
+
+	bool IsGalaxyType(const FRueCelestialBodyRecord& Record)
+	{
+		return Record.ObjectType == ERueObjectType::Galaxy;
+	}
+}
+
+ARueGalaxyView::ARueGalaxyView()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetActorEnableCollision(false);
+}
+
+URueUniverseSubsystem* ARueGalaxyView::GetUniverse() const
+{
+	const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	return GameInstance ? GameInstance->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+}
+
+void ARueGalaxyView::BeginPlay()
+{
+	Super::BeginPlay();
+	SetActorLocation(FVector::ZeroVector);
+}
+
+void ARueGalaxyView::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	for (UE::Tasks::TTask<TSharedPtr<FBandBuild>>& Task : PendingBuilds)
+	{
+		Task.Wait(); // the tasks read the universe subsystem's model
+	}
+	PendingBuilds.Reset();
+	PendingBands.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+FVector3d ARueGalaxyView::ToUnrealPc(const FVector3d& GalactocentricVectorPc) const
+{
+	const URueUniverseSubsystem* Universe = GetUniverse();
+	return Universe ? GalactocentricToUnreal(Universe->GetGalacticFrame().GetEclipticToGalactocentric(), GalactocentricVectorPc) : GalactocentricVectorPc;
+}
+
+double ARueGalaxyView::PixelsPerRadian() const
+{
+	double ViewportWidth = 1280.0;
+	if (GEngine && GEngine->GameViewport)
+	{
+		FVector2D Size;
+		GEngine->GameViewport->GetViewportSize(Size);
+		ViewportWidth = Size.X > 1.0 ? Size.X : ViewportWidth;
+	}
+	double FovDeg = 60.0;
+	if (const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		if (Controller->PlayerCameraManager)
+		{
+			FovDeg = Controller->PlayerCameraManager->GetFOVAngle();
+		}
+	}
+	return (ViewportWidth * 0.5) / FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5));
+}
+
+ARueGalaxyView::FLayer& ARueGalaxyView::AddLayer(ELayerKind Kind, const FString& Name, float Exposure, float MinPixels, float MaxPixels)
+{
+	UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(this, MakeUniqueObjectName(this, UInstancedStaticMeshComponent::StaticClass(), FName(*Name)));
+	Component->SetStaticMesh(SpriteMesh);
+	Component->SetMobility(EComponentMobility::Movable);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetCastShadow(false);
+	Component->bReceivesDecals = false;
+	Component->SetCanEverAffectNavigation(false);
+	Component->SetTranslucentSortPriority(-10); // behind every star-system shell
+	Component->SetupAttachment(RootComponent);
+	Component->RegisterComponent();
+	Component->SetNumCustomDataFloats(FloatsPerInstance);
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(PointMaterial, this);
+	Material->SetScalarParameterValue(TEXT("Exposure"), Exposure);
+	Material->SetScalarParameterValue(TEXT("MinPixels"), MinPixels);
+	Material->SetScalarParameterValue(TEXT("MaxPixels"), MaxPixels);
+	Component->SetMaterial(0, Material);
+	OwnedComponents.Add(Component);
+	OwnedMaterials.Add(Material);
+
+	FLayer& Layer = Layers.AddDefaulted_GetRef();
+	Layer.Kind = Kind;
+	Layer.Component = Component;
+	Layer.Material = Material;
+	return Layer;
+}
+
+void ARueGalaxyView::FillLayer(FLayer& Layer, const TArray<float>& CustomData)
+{
+	UInstancedStaticMeshComponent* Component = Layer.Component;
+	const int32 Count = CustomData.Num() / FloatsPerInstance;
+	Component->ClearInstances();
+	Layer.Instances = Count;
+	if (Count == 0)
+	{
+		Component->SetVisibility(false);
+		return;
+	}
+	Component->PreAllocateInstancesMemory(Count);
+	TArray<FTransform> Transforms;
+	Transforms.Init(FTransform::Identity, Count);
+	Component->AddInstances(Transforms, false, false, false);
+	Component->SetCustomData(0, Count - 1, MakeArrayView(CustomData.GetData(), Count * FloatsPerInstance), true);
+	Component->SetVisibility(true);
+}
+
+bool ARueGalaxyView::CreateLayers()
+{
+	URueUniverseSubsystem* Universe = GetUniverse();
+	const FRueGalaxyModel* Model = Universe ? Universe->GetGalaxyModel() : nullptr;
+	if (!Model || !Universe->GetGalacticFrame().IsValid())
+	{
+		UE_LOG(LogRue, Warning, TEXT("Galaxy view: no galaxy model (see the universe log); galaxy-scale rendering is off."));
+		return false;
+	}
+	SpriteMesh = LoadObject<UStaticMesh>(nullptr, SpriteMeshPath);
+	PointMaterial = LoadObject<UMaterialInterface>(nullptr, PointMaterialPath);
+	if (!SpriteMesh || !PointMaterial)
+	{
+		UE_LOG(LogRue, Error, TEXT("Galaxy view: missing SM_RueSprite or M_RueGalaxyPoints (run Tools/Unreal/run_python.ps1 Tools/Unreal/create_materials.py)"));
+		return false;
+	}
+	const double StartS = FPlatformTime::Seconds();
+	const FRueGalacticFrame& Frame = Universe->GetGalacticFrame();
+	const Rue::Galactic::FRueRotation3& EclipticToGc = Frame.GetEclipticToGalactocentric();
+	TArray<FRueGalaxyParticle> Particles;
+	TArray<float> Data;
+
+	// 1) Integrated light of the Milky Way, anchored at the Galactic centre.
+	Model->GenerateIntegratedLight(Particles);
+	Data.Reset(Particles.Num() * FloatsPerInstance);
+	for (const FRueGalaxyParticle& Particle : Particles)
+	{
+		PackInstance(Data, GalactocentricToUnreal(EclipticToGc, Particle.PositionPc), Particle.LuminositySolar, Particle.RadiusPc, Particle.Color);
+	}
+	FLayer& Light = AddLayer(ELayerKind::IntegratedLight, TEXT("MilkyWayLight"), GalaxyLightExposure, 1.3f, 1.3f);
+	Light.Material->SetScalarParameterValue(TEXT("FadeNearPc"), MilkyWayFadeNearPc);
+	FRueObjectId::TryParse(Rue::Galaxy::HomeGalaxyId, Light.ObjectId);
+	FillLayer(Light, Data);
+	Stats.ParticleInstances += Light.Instances;
+
+	// 2) Real deep-sky objects: illustrative particles inside their sourced envelope, at their sourced position.
+	for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
+	{
+		if (!Record->Astrometry.IsSet() || !Record->Morphology.IsSet() || Record->Id.ToString() == Rue::Galaxy::HomeGalaxyId)
+		{
+			continue;
+		}
+		const uint64 Seed = Rue::DeepSky::SeedFor(Record->Id, Model->GetProfile().Seed);
+		Rue::DeepSky::GenerateParticles(*Record, Model->GetStarProfile(), Seed, Particles);
+		const Rue::Galactic::FRueRotation3 Axes = Rue::DeepSky::ObjectAxesInIcrs(*Record, Seed);
+		const Rue::Galactic::FRueRotation3& IcrsToGc = Frame.GetIcrsToGalactocentric();
+		Data.Reset(Particles.Num() * FloatsPerInstance);
+		for (const FRueGalaxyParticle& Particle : Particles)
+		{
+			const FVector3d OffsetGc = IcrsToGc.Apply(Axes.ApplyInverse(Particle.PositionPc));
+			PackInstance(Data, GalactocentricToUnreal(EclipticToGc, OffsetGc), Particle.LuminositySolar, Particle.RadiusPc, Particle.Color);
+		}
+		FLayer& Layer = AddLayer(ELayerKind::DeepSky, TEXT("DeepSky_") + Record->Id.ToString(),
+			IsGalaxyType(*Record) ? GalaxyLightExposure : StarExposure, 1.3f, IsGalaxyType(*Record) ? 1.3f : 4.0f);
+		const FRueAstrometry& Astrometry = Record->Astrometry->Value;
+		Layer.AnchorPc = Frame.SkyToGalactocentricPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad, Astrometry.DistanceM / Rue::Units::MetersPerParsec);
+		Layer.ObjectId = Record->Id;
+		FillLayer(Layer, Data);
+		Stats.ParticleInstances += Layer.Instances;
+	}
+
+	// 3) The Sun as a galaxy point, shown while another star system is loaded.
+	{
+		Data.Reset();
+		PackInstance(Data, FVector3d::ZeroVector, 1.0, 0.0, FLinearColor::FromSRGBColor(FColor(255, 242, 214)));
+		FLayer& Sun = AddLayer(ELayerKind::DeepSky, TEXT("Sun"), StarExposure, 1.3f, 4.0f);
+		Sun.AnchorPc = Frame.GetSunPositionPc();
+		Sun.ObjectId = Universe->GetHomeStarId();
+		FillLayer(Sun, Data);
+		SunLayer = Layers.Num() - 1;
+	}
+
+	// 4) One (initially empty) layer per luminosity band; filled by background builds around the camera.
+	const int32 NumBands = Model->GetBands().Num();
+	BandLayers.SetNum(NumBands);
+	BuiltCameraCells.Init(FIntVector::ZeroValue, NumBands);
+	BandBuilt.Init(false, NumBands);
+	BandStars.SetNum(NumBands);
+	for (int32 Band = 0; Band < NumBands; ++Band)
+	{
+		BandLayers[Band] = Layers.Num();
+		FLayer& Layer = AddLayer(ELayerKind::StarBand, FString::Printf(TEXT("StarBand_%d"), Model->GetBands()[Band].Exponent), StarExposure, 1.3f, 4.0f);
+		Layer.Band = Band;
+	}
+
+	// The 3D galaxy replaces the star-system view's fixed background sky.
+	for (TActorIterator<ARueSystemView> It(GetWorld()); It; ++It)
+	{
+		It->SetBackgroundStarsVisible(false);
+	}
+	UE_LOG(LogRue, Log, TEXT("Galaxy view built: %d layers, %d particle instances in %.2f s"), Layers.Num(), Stats.ParticleInstances, FPlatformTime::Seconds() - StartS);
+	return true;
+}
+
+void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
+{
+	URueUniverseSubsystem* Universe = GetUniverse();
+	const FRueGalaxyModel* Model = Universe ? Universe->GetGalaxyModel() : nullptr;
+	if (!Model)
+	{
+		return;
+	}
+	// Apply finished builds.
+	for (int32 Index = PendingBuilds.Num() - 1; Index >= 0; --Index)
+	{
+		if (PendingBuilds[Index].IsCompleted())
+		{
+			const TSharedPtr<FBandBuild> Build = PendingBuilds[Index].GetResult();
+			if (Build.IsValid())
+			{
+				ApplyBandBuild(*Build);
+			}
+			PendingBuilds.RemoveAtSwap(Index);
+			PendingBands.RemoveAtSwap(Index);
+		}
+	}
+	// A newly visited galaxy star must disappear from its band (the star-system view draws it).
+	const FString ActiveStar = Universe->GetActiveGalaxyStar().IsSet() ? Universe->GetActiveGalaxyStar()->Id.ToString() : FString();
+	if (ActiveStar != BuiltForActiveStar)
+	{
+		BuiltForActiveStar = ActiveStar;
+		for (bool& bBuilt : BandBuilt)
+		{
+			bBuilt = false;
+		}
+	}
+	const TOptional<FRueGalaxyStar> Excluded = Universe->GetActiveGalaxyStar();
+	const Rue::Galactic::FRueRotation3 EclipticToGc = Universe->GetGalacticFrame().GetEclipticToGalactocentric();
+	for (int32 Band = 0; Band < Model->GetBands().Num() && PendingBuilds.Num() < MaxConcurrentBuilds; ++Band)
+	{
+		const double Edge = Model->GetBands()[Band].CellEdgePc;
+		const FIntVector CameraCell(FMath::FloorToInt(CameraPc.X / Edge), FMath::FloorToInt(CameraPc.Y / Edge), FMath::FloorToInt(CameraPc.Z / Edge));
+		if ((BandBuilt[Band] && CameraCell == BuiltCameraCells[Band]) || PendingBands.Contains(Band))
+		{
+			continue;
+		}
+		PendingBands.Add(Band);
+		PendingBuilds.Add(UE::Tasks::Launch(UE_SOURCE_LOCATION, [Model, Band, CameraPc, CameraCell, Excluded, EclipticToGc]()
+		{
+			TSharedPtr<FBandBuild> Build = MakeShared<FBandBuild>();
+			Build->Band = Band;
+			Build->AnchorPc = CameraPc;
+			Build->CameraCell = CameraCell;
+			TArray<FIntVector> Cells;
+			Model->CellsAround(Band, CameraPc, Cells);
+			TArray<FRueGalaxyStar> Stars;
+			for (const FIntVector& Cell : Cells)
+			{
+				const FRueGalaxyCellKey Key{ Band, Cell };
+				Model->GenerateCell(Key, Stars, false);
+				for (const FRueGalaxyStar& Star : Stars)
+				{
+					if (Excluded.IsSet() && Excluded->Cell == Key && Excluded->Index == Star.Index)
+					{
+						continue;
+					}
+					PackInstance(Build->CustomData, GalactocentricToUnreal(EclipticToGc, Star.PositionPc - CameraPc), Star.Star.LuminositySolar, 0.0,
+						FLinearColor::FromSRGBColor(Star.Color));
+					FStarRef& Ref = Build->Stars.AddDefaulted_GetRef();
+					Ref.Cell = Key;
+					Ref.Index = Star.Index;
+					Ref.PositionPc = Star.PositionPc;
+					Ref.LuminositySolar = static_cast<float>(Star.Star.LuminositySolar);
+				}
+			}
+			return Build;
+		}));
+	}
+}
+
+void ARueGalaxyView::ApplyBandBuild(const FBandBuild& Build)
+{
+	if (!BandLayers.IsValidIndex(Build.Band))
+	{
+		return;
+	}
+	FLayer& Layer = Layers[BandLayers[Build.Band]];
+	Layer.AnchorPc = Build.AnchorPc;
+	FillLayer(Layer, Build.CustomData);
+	BandStars[Build.Band] = Build.Stars;
+	BuiltCameraCells[Build.Band] = Build.CameraCell;
+	BandBuilt[Build.Band] = true;
+	++Stats.BandRebuilds;
+}
+
+bool ARueGalaxyView::IsSettled() const
+{
+	if (!bReady || !PendingBuilds.IsEmpty())
+	{
+		return false;
+	}
+	for (const bool bBuilt : BandBuilt)
+	{
+		if (!bBuilt)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void ARueGalaxyView::UpdateMarkers(const FVector3d& CameraPc, const FVector3d& CameraSystemM)
+{
+	URueUniverseSubsystem* Universe = GetUniverse();
+	const FRueGalaxyModel* Model = Universe ? Universe->GetGalaxyModel() : nullptr;
+	Markers.Reset();
+	if (!Model)
+	{
+		return;
+	}
+	auto AddMarker = [&](const FRueObjectId& Id, const FString& Name, ERueObjectType Type, bool bDeepSky, const FVector3d& PositionSystemM, double RadiusM)
+	{
+		const Rue::ScaledSpace::FPlacement Placement = Rue::ScaledSpace::Place(PositionSystemM - CameraSystemM);
+		FRueGalaxyMarker& Marker = Markers.AddDefaulted_GetRef();
+		Marker.Id = Id;
+		Marker.Name = Name;
+		Marker.ObjectType = Type;
+		Marker.bDeepSky = bDeepSky;
+		Marker.PositionUU = FVector(Placement.PositionUU);
+		Marker.DistanceM = Placement.DistanceM;
+		Marker.AngularRadiusRad = Placement.DistanceM > RadiusM ? FMath::Asin(RadiusM / Placement.DistanceM) : UE_DOUBLE_HALF_PI;
+	};
+
+	// Deep-sky objects: always.
+	for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
+	{
+		FVector3d PositionM;
+		double RadiusM = 0.0;
+		if (Universe->LocateGalaxyObject(Record->Id, PositionM, RadiusM))
+		{
+			AddMarker(Record->Id, Record->Name, Record->ObjectType, true, PositionM, RadiusM);
+		}
+	}
+
+	// The Sun, while another system is loaded (the way home).
+	{
+		FVector3d SunM;
+		double RadiusM = 0.0;
+		if (Universe->GetActiveProceduralSeed().IsSet() && Universe->LocateGalaxyObject(Universe->GetHomeStarId(), SunM, RadiusM))
+		{
+			AddMarker(Universe->GetHomeStarId(), Universe->GetHomeStarName() + TEXT(" (home)"), ERueObjectType::Star, false, SunM, RadiusM);
+		}
+	}
+
+	// Galaxy stars: the selected one always; nearby and bright ones once the camera has left its star system.
+	FRueObjectId Selected;
+	if (const URueSelectionSubsystem* Selection = GetWorld()->GetSubsystem<URueSelectionSubsystem>())
+	{
+		Selected = Selection->HasSelection() ? Selection->GetSelected() : FRueObjectId();
+	}
+	FRueGalaxyStar SelectedStar;
+	const bool bSelectedStar = Selected.IsValid() && Universe->IsGalaxyStarOrSystemId(Selected) && Universe->FindGalaxyStar(Selected, SelectedStar);
+	if (bSelectedStar)
+	{
+		AddMarker(SelectedStar.Id, SelectedStar.Name, ERueObjectType::Star, false, Universe->GalactocentricPcToSystemM(SelectedStar.PositionPc), SelectedStar.Star.RadiusSolar * 6.957e8);
+	}
+
+	// Nearest generated star (flight speed, automatic system entry).
+	const FStarRef* Nearest = nullptr;
+	double NearestSq = TNumericLimits<double>::Max();
+	for (const TArray<FStarRef>& Stars : BandStars)
+	{
+		for (const FStarRef& Ref : Stars)
+		{
+			const double DistanceSq = (Ref.PositionPc - CameraPc).SizeSquared();
+			if (DistanceSq < NearestSq)
+			{
+				NearestSq = DistanceSq;
+				Nearest = &Ref;
+			}
+		}
+	}
+	NearestStarDistancePc = Nearest ? FMath::Sqrt(NearestSq) : -1.0;
+	NearestStarId = Nearest ? Model->MakeStarId(Nearest->Cell, Nearest->Index) : FRueObjectId();
+
+	if (CameraSystemM.Size() < StarMarkerMinDistanceFromSystemM)
+	{
+		return;
+	}
+	// Top MaxStarMarkers by score (a short sorted list; the population is ~1e5 stars).
+	struct FCandidate { const FStarRef* Ref; double Score; };
+	TArray<FCandidate> Candidates;
+	for (const TArray<FStarRef>& Stars : BandStars)
+	{
+		for (const FStarRef& Ref : Stars)
+		{
+			const double DistanceSq = FMath::Max((Ref.PositionPc - CameraPc).SizeSquared(), 1.0e-12);
+			// Nearby stars rank first, then by apparent brightness.
+			const double Score = Ref.LuminositySolar / DistanceSq + (DistanceSq <= MarkerProximityPc * MarkerProximityPc ? 1.0e6 / DistanceSq : 0.0);
+			if (Candidates.Num() == MaxStarMarkers && Score <= Candidates.Last().Score)
+			{
+				continue;
+			}
+			int32 Insert = Candidates.Num();
+			while (Insert > 0 && Candidates[Insert - 1].Score < Score)
+			{
+				--Insert;
+			}
+			Candidates.Insert({ &Ref, Score }, Insert);
+			if (Candidates.Num() > MaxStarMarkers)
+			{
+				Candidates.Pop(EAllowShrinking::No);
+			}
+		}
+	}
+	const int32 Keep = Candidates.Num();
+	for (int32 Index = 0; Index < Keep; ++Index)
+	{
+		FRueGalaxyStar Star;
+		const FRueObjectId Id = Model->MakeStarId(Candidates[Index].Ref->Cell, Candidates[Index].Ref->Index);
+		if (Id != Selected && Universe->FindGalaxyStar(Id, Star))
+		{
+			AddMarker(Star.Id, Star.Name, ERueObjectType::Star, false, Universe->GalactocentricPcToSystemM(Star.PositionPc), Star.Star.RadiusSolar * 6.957e8);
+		}
+	}
+}
+
+void ARueGalaxyView::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	SetActorLocation(FVector::ZeroVector);
+	if (!bReady)
+	{
+		if (bCreateAttempted)
+		{
+			return;
+		}
+		bCreateAttempted = true;
+		bReady = CreateLayers();
+		if (!bReady)
+		{
+			return;
+		}
+	}
+	URueUniverseSubsystem* Universe = GetUniverse();
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	const ARueExplorerPawn* Pawn = Controller ? Cast<ARueExplorerPawn>(Controller->GetPawn()) : nullptr;
+	if (!Universe || !Pawn)
+	{
+		return;
+	}
+	const FVector3d CameraSystemM = Pawn->GetCameraPositionM();
+	const FVector3d CameraPc = Universe->SystemToGalactocentricPc(CameraSystemM);
+	UpdateBands(CameraPc);
+
+	// Per-component anchors relative to the camera (double precision here, small floats on the GPU).
+	const float PixelAngle = static_cast<float>(1.0 / PixelsPerRadian());
+	if (Layers.IsValidIndex(SunLayer))
+	{
+		// While the solar system is loaded the star-system view draws the Sun.
+		Layers[SunLayer].Component->SetVisibility(Universe->GetActiveProceduralSeed().IsSet());
+	}
+	Stats.Layers = Layers.Num();
+	Stats.StarInstances = 0;
+	Stats.PendingBuilds = PendingBuilds.Num();
+	for (FLayer& Layer : Layers)
+	{
+		if (Layer.Instances == 0)
+		{
+			continue;
+		}
+		const FVector3d Anchor = ToUnrealPc(Layer.AnchorPc - CameraPc);
+		Layer.Material->SetVectorParameterValue(TEXT("Anchor"), FLinearColor(static_cast<float>(Anchor.X), static_cast<float>(Anchor.Y), static_cast<float>(Anchor.Z), 0.0f));
+		Layer.Material->SetScalarParameterValue(TEXT("PixelAngle"), PixelAngle);
+		Stats.StarInstances += Layer.Kind == ELayerKind::StarBand ? Layer.Instances : 0;
+	}
+
+	const double Now = FPlatformTime::Seconds();
+	if (Now >= NextMarkerUpdateS)
+	{
+		NextMarkerUpdateS = Now + 0.25;
+		UpdateMarkers(CameraPc, CameraSystemM);
+	}
+	else
+	{
+		// Keep marker positions current between refreshes.
+		for (FRueGalaxyMarker& Marker : Markers)
+		{
+			FVector3d PositionM;
+			double RadiusM = 0.0;
+			if (Universe->LocateGalaxyObject(Marker.Id, PositionM, RadiusM))
+			{
+				const Rue::ScaledSpace::FPlacement Placement = Rue::ScaledSpace::Place(PositionM - CameraSystemM);
+				Marker.PositionUU = FVector(Placement.PositionUU);
+				Marker.DistanceM = Placement.DistanceM;
+				Marker.AngularRadiusRad = Placement.DistanceM > RadiusM ? FMath::Asin(RadiusM / Placement.DistanceM) : UE_DOUBLE_HALF_PI;
+			}
+		}
+	}
+}

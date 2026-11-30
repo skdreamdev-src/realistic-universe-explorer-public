@@ -25,6 +25,19 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8), display mode and quality level (M9).
 
+## M7 evidence (2026-11-30)
+
+Gate: performance benchmark and scale-transition review (IMPLEMENTATION_ROADMAP.md). Design: ADR-025.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Source retrieval | `Tools\Data\fetch_deep_sky_sources.ps1` | 8 files, manifest with SHA-256. SIMBAD via the IDIA mirror (the CDS host's query endpoints answered 404); BHG2016 values verified against the review's full text and kept as quoted excerpts only |
+| Data build | `python -I Tools\Data\build_deep_sky_catalog.py` | `deep_sky.json`: 15 objects. Galaxy profile `milkyway-v1`. Report: `Data/Reports/deep_sky_import_report.md` |
+| Material generation | `Tools\Unreal\run_python.ps1 Tools\Unreal\create_materials.py` (v1.2.1) | `M_RueGalaxyPoints` and `SM_RueSprite` added; 0 Python errors |
+| Editor / Game build | `Tools\build.ps1` / `-Target UniverseExplorer` | Both succeeded |
+| Unit tests | `Tools\test.ps1` | **131 / 131 passed**. New `RUE.Galaxy` (20 cases): frames (Hipparcos rotation, pole and centre, published l/b of M31, LMC and Sgr A* within 0.01°, Sgr A* at the origin, round trips from 1 km to 3e23 m), catalog validation and rejection, profile parsing, local density reproduced to 1e-9, scale lengths, bulge share, arm-factor mean, band coverage, cell determinism and ID round trips, 1 pc exclusion around the Sun, statistics (118,115 generated vs 118,306 expected around the Sun), galaxy-star systems (0 parser errors, deterministic), integrated light, deep-sky imagery and M31 orientation (PA 35°, cos i = axis ratio) and L_V 2.0e10 Lsun. The M6 golden fixture still matches (the standalone generator path is unchanged) |
+| Scale transitions | `Tools\test.ps1 -Runtime` | **5 / 5 passed**. New `RUE.Runtime.GalaxyScenario`: galaxy map at 45 kpc and back (view and selection restored); flight from Earth to Andromeda (2.4e22 m) with a distance that never increased and stayed finite every frame, selection kept; save at M31 → Sol → load restores the deep-sky anchor; visiting the galaxy star nearest the Sun moved the camera by less than 1,000 km (test bound; the conversion rounding of an 8 kpc offset is ~3e4 m) across the system switch; flying back to the Sun re-entered the solar system on its own |
+
 ## M6 evidence (2026-11-30)
 
 Gate: reproducibility and scientific-labelling review (IMPLEMENTATION_ROADMAP.md). Design: ADR-022.

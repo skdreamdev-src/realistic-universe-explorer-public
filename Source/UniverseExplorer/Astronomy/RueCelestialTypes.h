@@ -13,7 +13,9 @@ enum class ERueObjectType : uint8
 	Planet,
 	Moon,
 	Asteroid,
-	Spacecraft
+	Spacecraft,
+	/** Star cluster (open or globular). Added in M7 (DECISIONS.md ADR-025). */
+	Cluster
 };
 
 /** Scientific provenance class of an object or value (PROJECT_VISION.md "Scientific labeling"). */

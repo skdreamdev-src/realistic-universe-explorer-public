@@ -1,9 +1,16 @@
 #include "Core/RueUniverseSubsystem.h"
 
 #include "Core/RueSettings.h"
+#include "Astronomy/RueUnits.h"
 #include "Misc/Paths.h"
 #include "Procedural/RueStarSystemGenerator.h"
 #include "UniverseExplorer.h"
+
+namespace
+{
+	constexpr int32 MaxCachedGalaxyStars = 512;
+	constexpr double SolarRadiusM = 6.957e8;
+}
 
 void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -16,7 +23,213 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			StartupDatasetIds.AddUnique(Dataset->DatasetId);
 		}
+		if (!HomeStarId.IsValid() && Record->ObjectType == ERueObjectType::Star && !Record->ParentId.IsSet())
+		{
+			HomeStarId = Record->Id;
+			HomeStarName = Record->Name;
+			HomeStarRadiusM = Record->MeanRadiusM.Get(HomeStarRadiusM);
+		}
 	}
+	InitializeGalaxy();
+}
+
+void URueUniverseSubsystem::InitializeGalaxy()
+{
+	// Galaxy catalog (deep-sky objects). Failures are logged; the star system still works without it.
+	for (const FString& RelativePath : GetDefault<URueSettings>()->GalaxyCatalogFiles)
+	{
+		FRueCatalogParseResult Result = Rue::Catalog::LoadDatasetFile(ResolveContentPath(RelativePath));
+		bool bAdded = false;
+		if (Result.Dataset.IsSet())
+		{
+			bAdded = GalaxyCatalog.AddDataset(MoveTemp(Result.Dataset.GetValue()), Result.Diagnostics);
+		}
+		for (const FRueCatalogDiagnostic& Diagnostic : Result.Diagnostics)
+		{
+			UE_LOG(LogRue, Warning, TEXT("Galaxy catalog: %s"), *Diagnostic.ToString());
+		}
+		Diagnostics.Append(Result.Diagnostics);
+		UE_LOG(LogRue, Log, TEXT("%s galaxy catalog %s"), bAdded ? TEXT("Loaded") : TEXT("Rejected"), *RelativePath);
+	}
+
+	// Galactic frame from the home galaxy's centre (Sgr A*) and the galaxy profile's R0 and z_sun.
+	FRueGalaxyProfile GalaxyProfile;
+	TArray<FString> Errors;
+	if (!Rue::Galaxy::LoadProfileFile(ResolveContentPath(Rue::Galaxy::DefaultProfilePath), GalaxyProfile, Errors))
+	{
+		for (const FString& Error : Errors)
+		{
+			UE_LOG(LogRue, Error, TEXT("Galaxy profile: %s"), *Error);
+		}
+		return;
+	}
+	FRueObjectId HomeId;
+	FRueObjectId::TryParse(Rue::Galaxy::HomeGalaxyId, HomeId);
+	const FRueCelestialBodyRecord* Home = GalaxyCatalog.FindById(HomeId);
+	FString Error;
+	if (!Home || !Home->Astrometry.IsSet()
+		|| !GalacticFrame.Initialize(Home->Astrometry->Value.RightAscensionRad, Home->Astrometry->Value.DeclinationRad,
+			GalaxyProfile.CentreDistancePc, GalaxyProfile.SunHeightPc, &Error))
+	{
+		UE_LOG(LogRue, Error, TEXT("Galactic frame unavailable: %s"), Home ? *Error : TEXT("home galaxy record missing"));
+		return;
+	}
+	const FRueGenerationProfile* StarProfile = GetGenerationProfile();
+	if (!StarProfile || !GalaxyModel.Initialize(GalaxyProfile, *StarProfile, GalacticFrame.GetSunPositionPc(), &Error))
+	{
+		UE_LOG(LogRue, Error, TEXT("Galaxy model unavailable: %s"), *Error);
+		return;
+	}
+	SetActiveSystemAtSun(TEXT("Solar System"));
+	UE_LOG(LogRue, Log, TEXT("Galaxy ready: %d deep-sky objects; model %s (%s %s): %.3g systems, %d luminosity bands; Sun at (%.1f, %.1f, %.1f) pc"),
+		GalaxyCatalog.NumObjects(), *GalaxyProfile.Key(), Rue::Galaxy::GeneratorName, Rue::Galaxy::GeneratorVersion, GalaxyModel.GetTotalSystems(),
+		GalaxyModel.GetBands().Num(), GalacticFrame.GetSunPositionPc().X, GalacticFrame.GetSunPositionPc().Y, GalacticFrame.GetSunPositionPc().Z);
+}
+
+void URueUniverseSubsystem::SetActiveSystemAtSun(const FString& Name)
+{
+	ActiveSystemOriginPc = GalacticFrame.IsValid() ? GalacticFrame.GetSunPositionPc() : FVector3d::ZeroVector;
+	ActiveGalaxyStar.Reset();
+	ActiveSystemName = Name;
+}
+
+FVector3d URueUniverseSubsystem::SystemToGalactocentricPc(const FVector3d& PositionSystemM) const
+{
+	return GalacticFrame.IsValid() ? GalacticFrame.SystemToGalactocentricPc(ActiveSystemOriginPc, PositionSystemM)
+		: ActiveSystemOriginPc + PositionSystemM / Rue::Units::MetersPerParsec;
+}
+
+FVector3d URueUniverseSubsystem::GalactocentricPcToSystemM(const FVector3d& PositionPc) const
+{
+	return GalacticFrame.IsValid() ? GalacticFrame.GalactocentricPcToSystemM(ActiveSystemOriginPc, PositionPc)
+		: (PositionPc - ActiveSystemOriginPc) * Rue::Units::MetersPerParsec;
+}
+
+bool URueUniverseSubsystem::IsGalaxyStarOrSystemId(const FRueObjectId& Id) const
+{
+	return GalaxyModel.IsValid() && Id.ToString().StartsWith(GalaxyModel.GetIdPrefix() + TEXT("."), ESearchCase::CaseSensitive);
+}
+
+bool URueUniverseSubsystem::FindGalaxyStar(const FRueObjectId& Id, FRueGalaxyStar& OutStar) const
+{
+	if (!GalaxyModel.IsValid())
+	{
+		return false;
+	}
+	if (const FRueGalaxyStar* Cached = GalaxyStarCache.Find(Id))
+	{
+		OutStar = *Cached;
+		return true;
+	}
+	if (!GalaxyModel.FindStar(Id, OutStar))
+	{
+		return false;
+	}
+	if (GalaxyStarCache.Num() >= MaxCachedGalaxyStars)
+	{
+		GalaxyStarCache.Reset();
+	}
+	GalaxyStarCache.Add(Id, OutStar);
+	return true;
+}
+
+const FRueCelestialBodyRecord* URueUniverseSubsystem::FindRecordAnywhere(const FRueObjectId& Id) const
+{
+	const FRueCelestialBodyRecord* Record = Catalog.FindById(Id);
+	return Record ? Record : GalaxyCatalog.FindById(Id);
+}
+
+bool URueUniverseSubsystem::IsKnownObject(const FRueObjectId& Id) const
+{
+	if (!Id.IsValid())
+	{
+		return false;
+	}
+	if (Id == HomeStarId || FindRecordAnywhere(Id))
+	{
+		return true;
+	}
+	FRueGalaxyStar Star;
+	return FindGalaxyStar(Id, Star);
+}
+
+bool URueUniverseSubsystem::LocateGalaxyObject(const FRueObjectId& Id, FVector3d& OutPositionSystemM, double& OutRadiusM) const
+{
+	if (!GalacticFrame.IsValid())
+	{
+		return false;
+	}
+	if (Id == HomeStarId && ActiveSeed.IsSet())
+	{
+		// The Sun while another system is loaded (when Sol is active the simulation places it).
+		OutPositionSystemM = GalactocentricPcToSystemM(GalacticFrame.GetSunPositionPc());
+		OutRadiusM = HomeStarRadiusM;
+		return true;
+	}
+	if (const FRueCelestialBodyRecord* Record = GalaxyCatalog.FindById(Id))
+	{
+		if (!Record->Astrometry.IsSet())
+		{
+			return false;
+		}
+		const FRueAstrometry& Astrometry = Record->Astrometry->Value;
+		const FVector3d PositionPc = GalacticFrame.SkyToGalactocentricPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad,
+			Astrometry.DistanceM / Rue::Units::MetersPerParsec);
+		OutPositionSystemM = GalactocentricPcToSystemM(PositionPc);
+		OutRadiusM = Record->Morphology.IsSet() ? Record->Morphology->Value.VisualRadiusM : Rue::Units::MetersPerParsec;
+		return true;
+	}
+	FRueGalaxyStar Star;
+	if (FindGalaxyStar(Id, Star))
+	{
+		OutPositionSystemM = GalactocentricPcToSystemM(Star.PositionPc);
+		OutRadiusM = Star.Star.RadiusSolar * SolarRadiusM;
+		return true;
+	}
+	return false;
+}
+
+bool URueUniverseSubsystem::ActivateGalaxyStarSystem(const FRueObjectId& StarId, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError)
+		{
+			*OutError = Message;
+		}
+		return false;
+	};
+	FRueGalaxyStar Star;
+	if (!FindGalaxyStar(StarId, Star))
+	{
+		return Fail(FString::Printf(TEXT("'%s' is not a star of the procedural galaxy."), *StarId.ToString()));
+	}
+	const Rue::Procedural::FRueGeneratedSystem System = GalaxyModel.GenerateSystemFor(Star);
+	FRueCatalogParseResult Result = Rue::Catalog::ParseDatasetJson(System.Json, FString::Printf(TEXT("generated %s"), *System.DatasetId.ToString()));
+	if (!Result.Dataset.IsSet())
+	{
+		for (const FRueCatalogDiagnostic& Diagnostic : Result.Diagnostics)
+		{
+			UE_LOG(LogRue, Error, TEXT("%s"), *Diagnostic.ToString());
+		}
+		return Fail(FString::Printf(TEXT("Generated system %s failed validation (see the log)."), *System.Name));
+	}
+	Catalog.Reset();
+	Diagnostics = Result.Diagnostics;
+	TArray<FRueCatalogDiagnostic> AddDiagnostics;
+	if (!Catalog.AddDataset(MoveTemp(Result.Dataset.GetValue()), AddDiagnostics))
+	{
+		Diagnostics.Append(AddDiagnostics);
+		ActivateStartupSystem(); // never leave an empty universe
+		return Fail(TEXT("The generated system could not be added to the catalog."));
+	}
+	ActiveSeed = Star.SystemSeed;
+	ActiveGalaxyStar = Star;
+	ActiveSystemOriginPc = Star.PositionPc;
+	ActiveSystemName = Star.Name;
+	UE_LOG(LogRue, Display, TEXT("Activated galaxy star system %s (%s) at (%.3f, %.3f, %.3f) pc: %d objects"), *Star.Name, *StarId.ToString(),
+		Star.PositionPc.X, Star.PositionPc.Y, Star.PositionPc.Z, Catalog.NumObjects());
+	return true;
 }
 
 void URueUniverseSubsystem::LoadStartupCatalogs()
@@ -93,6 +306,8 @@ bool URueUniverseSubsystem::ActivateProceduralSystem(uint64 Seed, FString* OutEr
 		return false;
 	}
 	ActiveSeed = Seed;
+	// A standalone (M6) system is not placed in the galaxy: it is shown at the Sun's galactic position.
+	SetActiveSystemAtSun(System.Name);
 	UE_LOG(LogRue, Display, TEXT("Activated procedural system %s (seed %llu): %d objects"), *System.Name, Seed, Catalog.NumObjects());
 	return true;
 }
@@ -103,6 +318,7 @@ bool URueUniverseSubsystem::ActivateStartupSystem()
 	Diagnostics.Reset();
 	ActiveSeed.Reset();
 	LoadStartupCatalogs();
+	SetActiveSystemAtSun(TEXT("Solar System"));
 	return Catalog.NumObjects() > 0;
 }
 
@@ -115,6 +331,10 @@ bool URueUniverseSubsystem::EnsureDatasetLoaded(const FRueObjectId& DatasetId, F
 	if (StartupDatasetIds.Contains(DatasetId))
 	{
 		return ActivateStartupSystem() && Catalog.FindDataset(DatasetId);
+	}
+	if (IsGalaxyStarOrSystemId(DatasetId))
+	{
+		return ActivateGalaxyStarSystem(DatasetId, OutError); // a galaxy-star system's dataset ID is the star's ID
 	}
 	FString ProfileKey;
 	uint64 Seed = 0;
@@ -140,14 +360,33 @@ bool URueUniverseSubsystem::EnsureDatasetLoaded(const FRueObjectId& DatasetId, F
 
 bool URueUniverseSubsystem::EnsureObjectLoaded(const FRueObjectId& ObjectId, FString* OutError)
 {
-	if (Catalog.FindById(ObjectId))
+	if (Catalog.FindById(ObjectId) || GalaxyCatalog.FindById(ObjectId))
 	{
-		return true;
+		return true; // deep-sky objects are available from every system
 	}
-	// Procedural IDs start with their dataset ID: proc.<profile>.s<seed>[.<object>...]
 	TArray<FString> Parts;
 	ObjectId.ToString().ParseIntoArray(Parts, TEXT("."), false);
 	FRueObjectId DatasetId;
+	// Galaxy stars: proc.<galaxy key>.b<band>.c<cell>.k<index>[.<object>...]; the star itself needs no system switch.
+	if (IsGalaxyStarOrSystemId(ObjectId))
+	{
+		FRueGalaxyStar Star;
+		if (Parts.Num() == 5 && FindGalaxyStar(ObjectId, Star))
+		{
+			return true;
+		}
+		if (Parts.Num() > 5 && FRueObjectId::TryParse(FString::Join(TArrayView<FString>(Parts.GetData(), 5), TEXT(".")), DatasetId)
+			&& EnsureDatasetLoaded(DatasetId, OutError) && Catalog.FindById(ObjectId))
+		{
+			return true;
+		}
+		if (OutError && OutError->IsEmpty())
+		{
+			*OutError = FString::Printf(TEXT("'%s' is not an object of the procedural galaxy."), *ObjectId.ToString());
+		}
+		return false;
+	}
+	// Procedural IDs start with their dataset ID: proc.<profile>.s<seed>[.<object>...]
 	if (Parts.Num() >= 3 && Parts[0] == TEXT("proc") && FRueObjectId::TryParse(FString::Printf(TEXT("%s.%s.%s"), *Parts[0], *Parts[1], *Parts[2]), DatasetId))
 	{
 		if (!EnsureDatasetLoaded(DatasetId, OutError))
@@ -229,13 +468,14 @@ bool URueUniverseSubsystem::ResolveObject(const FString& IdOrName, FRueObjectId&
 {
 	const FString Text = IdOrName.TrimStartAndEnd();
 	FRueObjectId Candidate;
-	if (FRueObjectId::TryParse(Text, Candidate) && Catalog.FindById(Candidate))
+	if (FRueObjectId::TryParse(Text, Candidate) && IsKnownObject(Candidate))
 	{
 		OutId = Candidate;
 		return true;
 	}
 
-	const TArray<const FRueCelestialBodyRecord*> Matches = Catalog.FindByName(Text);
+	TArray<const FRueCelestialBodyRecord*> Matches = Catalog.FindByName(Text);
+	Matches.Append(GalaxyCatalog.FindByName(Text));
 	if (Matches.Num() == 1)
 	{
 		OutId = Matches[0]->Id;
@@ -262,54 +502,68 @@ bool URueUniverseSubsystem::ResolveObject(const FString& IdOrName, FRueObjectId&
 
 TArray<FRueSearchResult> Rue::Search::Run(const FRueCatalog& Catalog, const FString& Query, int32 MaxResults)
 {
+	const FRueCatalog* Catalogs[] = { &Catalog };
+	return Run(MakeArrayView(Catalogs), Query, MaxResults);
+}
+
+TArray<FRueSearchResult> Rue::Search::Run(TConstArrayView<const FRueCatalog*> Catalogs, const FString& Query, int32 MaxResults)
+{
 	TArray<FRueSearchResult> Results;
 	const FString Needle = Query.TrimStartAndEnd().ToLower();
 	if (Needle.IsEmpty())
 	{
 		return Results;
 	}
-	for (const FRueCelestialBodyRecord* Record : Catalog.GetAllObjects())
+	for (const FRueCatalog* CatalogPtr : Catalogs)
 	{
-		const FString Name = Record->Name.ToLower();
-		const FString& Id = Record->Id.ToString();
-		int32 Score = 0;
-		if (Id == Needle)
+		if (!CatalogPtr)
 		{
-			Score = 100;
+			continue;
 		}
-		else if (Name == Needle)
+		const FRueCatalog& Catalog = *CatalogPtr;
+		for (const FRueCelestialBodyRecord* Record : Catalog.GetAllObjects())
 		{
-			Score = 90;
-		}
-		else if (Name.StartsWith(Needle))
-		{
-			Score = 70;
-		}
-		else if (Id.StartsWith(Needle))
-		{
-			Score = 60;
-		}
-		else if (Name.Contains(TEXT(" ") + Needle))
-		{
-			Score = 50;
-		}
-		else
-		{
-			for (const FString& Tag : Record->Tags)
+			const FString Name = Record->Name.ToLower();
+			const FString& Id = Record->Id.ToString();
+			int32 Score = 0;
+			if (Id == Needle)
 			{
-				Score = Tag.Equals(Needle, ESearchCase::IgnoreCase) ? 30 : Score;
+				Score = 100;
 			}
-		}
-		if (Score > 0)
-		{
-			FRueSearchResult& Result = Results.AddDefaulted_GetRef();
-			Result.Id = Record->Id;
-			Result.Name = Record->Name;
-			const FRueCelestialBodyRecord* Parent = Record->ParentId.IsSet() ? Catalog.FindById(*Record->ParentId) : nullptr;
-			Result.ParentName = Parent ? Parent->Name : FString();
-			Result.ObjectType = Record->ObjectType;
-			Result.Classification = Record->Classification;
-			Result.Score = Score;
+			else if (Name == Needle)
+			{
+				Score = 90;
+			}
+			else if (Name.StartsWith(Needle))
+			{
+				Score = 70;
+			}
+			else if (Id.StartsWith(Needle))
+			{
+				Score = 60;
+			}
+			else if (Name.Contains(TEXT(" ") + Needle))
+			{
+				Score = 50;
+			}
+			else
+			{
+				for (const FString& Tag : Record->Tags)
+				{
+					Score = Tag.Equals(Needle, ESearchCase::IgnoreCase) ? 30 : Score;
+				}
+			}
+			if (Score > 0)
+			{
+				FRueSearchResult& Result = Results.AddDefaulted_GetRef();
+				Result.Id = Record->Id;
+				Result.Name = Record->Name;
+				const FRueCelestialBodyRecord* Parent = Record->ParentId.IsSet() ? Catalog.FindById(*Record->ParentId) : nullptr;
+				Result.ParentName = Parent ? Parent->Name : FString();
+				Result.ObjectType = Record->ObjectType;
+				Result.Classification = Record->Classification;
+				Result.Score = Score;
+			}
 		}
 	}
 	Results.Sort([](const FRueSearchResult& A, const FRueSearchResult& B)

@@ -58,6 +58,9 @@ public:
 	/** Ephemeris index of the body that currently has a near-surface patch, or INDEX_NONE. */
 	int32 GetSurfacePatchBodyIndex() const { return PatchEphemerisIndex; }
 
+	/** The fixed procedural background sky (pre-M7); hidden once the 3D galaxy view is drawn. */
+	void SetBackgroundStarsVisible(bool bVisible);
+
 	/** The near-surface patch is shown below this altitude (and below 0.1 radius). */
 	double PatchMaxAltitudeM = 200000.0;
 

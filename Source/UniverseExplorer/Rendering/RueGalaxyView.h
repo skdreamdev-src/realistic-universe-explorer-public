@@ -1,0 +1,158 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Astronomy/RueCelestialTypes.h"
+#include "Core/RueObjectId.h"
+#include "Procedural/RueGalaxyModel.h"
+#include "Tasks/Task.h"
+#include "RueGalaxyView.generated.h"
+
+class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMesh;
+class URueUniverseSubsystem;
+
+/** A galaxy-scale object worth a HUD marker: a deep-sky object or a nearby / bright galaxy star. */
+struct FRueGalaxyMarker
+{
+	FRueObjectId Id;
+	FString Name;
+	ERueObjectType ObjectType = ERueObjectType::Star;
+	bool bDeepSky = false;
+	/** Render position (Unreal units, camera at the origin), true camera distance (m) and angular radius (rad). */
+	FVector PositionUU = FVector::ZeroVector;
+	double DistanceM = 0.0;
+	double AngularRadiusRad = 0.0;
+};
+
+/** What the galaxy view drew last frame (developer overlay, tests, benchmark). */
+struct FRueGalaxyViewStats
+{
+	int32 Layers = 0;
+	int32 StarInstances = 0;
+	int32 ParticleInstances = 0;
+	int32 BandRebuilds = 0;
+	int32 PendingBuilds = 0;
+};
+
+/**
+ * Galaxy-scale representation (M7, RUE-014/RUE-017, ADR-025). One actor, a few instanced
+ * components; nothing per star:
+ * - integrated light of the procedural Milky Way (one instanced layer),
+ * - one particle layer per real deep-sky object (illustrative imagery at sourced positions),
+ * - one layer per luminosity band of the procedural star population, rebuilt off the game thread
+ *   when the camera enters another cell of that band (brightness LOD).
+ * Every instance is a sprite placed on the GPU (M_RueGalaxyPoints): per-instance offsets from a
+ * double-precision anchor, the anchor-to-camera vector per component, the same scaled-space distance
+ * compression as the star-system view, and flux-conserving brightness.
+ */
+UCLASS()
+class UNIVERSEEXPLORER_API ARueGalaxyView : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ARueGalaxyView();
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	const TArray<FRueGalaxyMarker>& GetMarkers() const { return Markers; }
+	const FRueGalaxyViewStats& GetStats() const { return Stats; }
+	/** True when the layers exist (data and generated assets were available). */
+	bool IsReady() const { return bReady; }
+	/** True when no band build is in flight and every band matches the camera's current cells. */
+	bool IsSettled() const;
+
+	/** Nearest generated galaxy star to the camera (refreshed 4 times a second); distance < 0 when none. */
+	double GetNearestStarDistancePc() const { return NearestStarDistancePc; }
+	const FRueObjectId& GetNearestStarId() const { return NearestStarId; }
+
+	/** Display gains (presentation only, disclosed in the UI): stars and nebulae vs galaxy-scale integrated light. */
+	float StarExposure = 25.0f;
+	float GalaxyLightExposure = 3000.0f;
+	/** The Milky Way's own integrated light fades in between this distance and twice it (pc), so it never fogs the view from inside. */
+	float MilkyWayFadeNearPc = 1000.0f;
+	/** Galaxy stars get a HUD marker within this distance, or when among the brightest few on screen. */
+	double MarkerProximityPc = 6.0;
+	int32 MaxStarMarkers = 10;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	enum class ELayerKind : uint8 { IntegratedLight, DeepSky, StarBand };
+
+	struct FLayer
+	{
+		ELayerKind Kind = ELayerKind::StarBand;
+		TObjectPtr<UInstancedStaticMeshComponent> Component;
+		TObjectPtr<UMaterialInstanceDynamic> Material;
+		/** Galactocentric anchor (pc) the instance offsets are relative to. */
+		FVector3d AnchorPc = FVector3d::ZeroVector;
+		int32 Instances = 0;
+		int32 Band = INDEX_NONE;
+		FRueObjectId ObjectId;
+	};
+
+	/** Light-weight reference to a generated band star (for markers). */
+	struct FStarRef
+	{
+		FRueGalaxyCellKey Cell;
+		int32 Index = 0;
+		FVector3d PositionPc = FVector3d::ZeroVector;
+		float LuminositySolar = 0.0f;
+	};
+
+	struct FBandBuild
+	{
+		int32 Band = INDEX_NONE;
+		FVector3d AnchorPc = FVector3d::ZeroVector;
+		FIntVector CameraCell = FIntVector::ZeroValue;
+		TArray<float> CustomData;
+		TArray<FStarRef> Stars;
+	};
+
+	bool CreateLayers();
+	FLayer& AddLayer(ELayerKind Kind, const FString& Name, float Exposure, float MinPixels, float MaxPixels);
+	void FillLayer(FLayer& Layer, const TArray<float>& CustomData);
+	void UpdateBands(const FVector3d& CameraPc);
+	void ApplyBandBuild(const FBandBuild& Build);
+	void UpdateMarkers(const FVector3d& CameraPc, const FVector3d& CameraSystemM);
+	FVector3d ToUnrealPc(const FVector3d& GalactocentricVectorPc) const;
+	double PixelsPerRadian() const;
+	URueUniverseSubsystem* GetUniverse() const;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> SpriteMesh;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> PointMaterial;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> OwnedComponents;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> OwnedMaterials;
+
+	TArray<FLayer> Layers;
+	int32 SunLayer = INDEX_NONE;
+	/** Per band: index into Layers, the camera cell it was built for, and its stars. */
+	TArray<int32> BandLayers;
+	TArray<FIntVector> BuiltCameraCells;
+	TArray<bool> BandBuilt;
+	TArray<TArray<FStarRef>> BandStars;
+	TArray<UE::Tasks::TTask<TSharedPtr<FBandBuild>>> PendingBuilds;
+	TArray<int32> PendingBands;
+	FString BuiltForActiveStar;
+
+	TArray<FRueGalaxyMarker> Markers;
+	double NextMarkerUpdateS = 0.0;
+	double NearestStarDistancePc = -1.0;
+	FRueObjectId NearestStarId;
+	FRueGalaxyViewStats Stats;
+	bool bReady = false;
+	bool bCreateAttempted = false;
+};

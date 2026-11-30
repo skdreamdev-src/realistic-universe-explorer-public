@@ -226,13 +226,23 @@ bool URueExplorationSubsystem::ApplyState(const FRueExplorationState& State, TAr
 	{
 		return Fail(TEXT("The saved simulation time is outside the supported range."));
 	}
-	// The save may belong to another star system: procedural systems are regenerated from the seed in their IDs (M6).
+	// The save may belong to another star system: procedural systems are regenerated from the seed in their IDs (M6),
+	// galaxy-star systems from their star ID (M7). The saved system comes first, so a view anchored to a deep-sky
+	// object or a galaxy star is restored in the right system.
 	FString SystemError;
-	if (Simulation->GetEphemeris().FindIndex(State.View.AnchorId) == INDEX_NONE && !Universe->EnsureObjectLoaded(State.View.AnchorId, &SystemError))
+	if (!State.DatasetIds.IsEmpty() && !Universe->GetCatalog().FindDataset(State.DatasetIds[0]) && !Universe->EnsureDatasetLoaded(State.DatasetIds[0], &SystemError))
 	{
 		return Fail(SystemError);
 	}
-	if (Simulation->GetEphemeris().FindIndex(State.View.AnchorId) == INDEX_NONE)
+	auto AnchorAvailable = [&]()
+	{
+		return Simulation->GetEphemeris().FindIndex(State.View.AnchorId) != INDEX_NONE || Universe->IsKnownObject(State.View.AnchorId);
+	};
+	if (!AnchorAvailable() && !Universe->EnsureObjectLoaded(State.View.AnchorId, &SystemError))
+	{
+		return Fail(SystemError);
+	}
+	if (!AnchorAvailable())
 	{
 		return Fail(FString::Printf(TEXT("The saved view is anchored to '%s', which is not in the loaded catalog."), *State.View.AnchorId.ToString()));
 	}

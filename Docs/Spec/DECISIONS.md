@@ -325,6 +325,24 @@
   - Public commits use the account's GitHub noreply address.
   - Both repositories sync after every prompt (Stop hook) and daily (scheduled task).
 
+## ADR-025 — Galaxy-scale representation
+
+- Date: 2026-11-30
+- Status: Accepted (M7, RUE-010/RUE-014/RUE-017)
+- **Data (sourced):**
+  - `Tools/Data/fetch_deep_sky_sources.ps1` retrieves SIMBAD TAP records (CDS mirror at IDIA; the main CDS host redirected its query endpoints): ICRS positions with bibcodes, angular sizes, published distances (`mesDistance`, with bibcodes) and V magnitudes, plus the arXiv abstracts stating R0 = 8178 pc (GRAVITY 2019), z☉ = 20.8 pc (Bennett & Bovy 2019) and the 10 pc census (Reylé et al. 2021). Every file is listed with URL, time and SHA-256 in `Data/Sources/deep_sky/manifest.json`.
+  - The Milky Way disc and bulge values (Bland-Hawthorn & Gerhard 2016) are in the review's full text, which may not be redistributed: the script keeps only its URL, SHA-256 and short quoted excerpts (`bhg2016_excerpts.json`), and fails if an excerpt is missing.
+  - `Tools/Data/build_deep_sky_catalog.py` (offline, checks the manifest hashes) writes `Content/Data/Catalogs/deep_sky.json` (15 objects: the Milky Way, 8 galaxies, 4 nebulae, 2 clusters) and the galaxy profile `rue.profile.galaxy.milkyway.json`. The only hand-made inputs are the selection rules (which object, which published distance) and illustrative choices, which are classified `fictional`.
+- **Schema:** schema v2 gains optional `astrometry`, `photometry` and `morphology` blocks and the `cluster` object type (DATA_DICTIONARY.md). An object with astrometry cannot have an orbit or a parent. The galaxy catalog is held apart from the star-system catalog and is never replaced by a system switch.
+- **Frames:** ICRS → Galactic uses the Hipparcos rotation. The galactocentric frame follows the astropy convention: Sgr A* at the origin, the Sun at (−R0 cos θ, 0, z☉). Every star-system frame keeps ecliptic-J2000 axes and is placed by its origin in parsecs, so switching systems is a pure translation of the camera (`ShiftFrame`): no visible jump.
+- **Procedural Milky Way (`rue.galaxy` 1.0.0, profile `milkyway-v1`):**
+  - Density: thin and thick exponential discs normalised to the sourced local density of star systems at the Sun (339 systems within 10 pc); an exponential bar holding 30% of the systems, near end in the first quadrant; an illustrative four-arm spiral whose phase keeps the local density exact.
+  - Brightness LOD (layered population): stars are split into luminosity decades. A band's stars are generated only in cells within the distance at which they reach bolometric magnitude 6.5 (no extinction), between 5 pc (every star near the camera) and 700 pc. About 118,000 stars are around the Sun. Each cell is an independent stream keyed by (band, cell), so any star regenerates from its ID `proc.milkyway-v1.b<band>.c<x>_<y>_<z>.k<n>`. No procedural star lies within 1 pc of the Sun. Cells are capped at 2048 stars; the rest of the galaxy is 120,000 integrated-light particles.
+  - A galaxy star's system is the M6 generator run around that exact star (`GenerateSystemAroundStar`). The standalone M6 path is unchanged (golden fixture). Approaching within ~2,000 au of a galaxy star, or of the Sun, enters its system. G now visits a random galaxy star within 50 pc.
+- **Rendering:** one `ARueGalaxyView` actor with instanced components (no actor per star). Each instance is a sprite placed on the GPU (`M_RueGalaxyPoints`): offset from a double-precision anchor, anchor-to-camera vector per component, the same scaled-space distance compression as the system view, and flux-conserving brightness (L/d²). Band layers are rebuilt on worker threads when the camera crosses a cell. Deep-sky objects are illustrative particle models (by morphology) inside their sourced envelope, oriented by position angle and axis ratio, with brightness from their V magnitude where sourced.
+- **Display gains** (presentation, disclosed in the UI): galaxy-scale integrated light is brightened ×300 relative to stars, so galaxies are visible at all.
+- **Limitations:** main-sequence stars only (no giants or remnants), no extinction, no proper motion or Galactic rotation over time; real stars of the night sky are not in the population (a star catalog is an M8 data-import candidate). External galaxies are static impostor models.
+
 ## ADR-007 — Blender executable location
 
 - Date: 2026-11-29

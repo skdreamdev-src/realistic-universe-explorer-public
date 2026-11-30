@@ -49,7 +49,16 @@ namespace
 	// Schema v2 additions.
 	const TCHAR* const RootKeysV2[] = { TEXT("generator") };
 	const TCHAR* const ObjectKeysV2[] = {
-		TEXT("gravitationalParameterM3S2"), TEXT("radii"), TEXT("orbit"), TEXT("rotation"), TEXT("rings"), TEXT("presentation") };
+		TEXT("gravitationalParameterM3S2"), TEXT("radii"), TEXT("orbit"), TEXT("rotation"), TEXT("rings"), TEXT("presentation"),
+		TEXT("astrometry"), TEXT("photometry"), TEXT("morphology") };
+	// M7 blocks for objects outside the star system (ADR-025).
+	const TCHAR* const AstrometryKeys[] = {
+		TEXT("referenceFrame"), TEXT("rightAscensionRad"), TEXT("declinationRad"), TEXT("distanceM"), TEXT("distanceUncertaintyM"),
+		TEXT("classification"), TEXT("source") };
+	const TCHAR* const PhotometryKeys[] = { TEXT("apparentMagnitudeV"), TEXT("classification"), TEXT("source") };
+	const TCHAR* const MorphologyKeys[] = {
+		TEXT("model"), TEXT("angularMajorAxisRad"), TEXT("angularMinorAxisRad"), TEXT("positionAngleRad"), TEXT("visualRadiusM"),
+		TEXT("classification"), TEXT("source") };
 	const TCHAR* const GeneratorKeys[] = { TEXT("script"), TEXT("version") };
 	const TCHAR* const RadiiKeys[] = { TEXT("equatorialAM"), TEXT("equatorialBM"), TEXT("polarM") };
 	const TCHAR* const OrbitKeys[] = {
@@ -348,7 +357,7 @@ namespace
 			if (!Rue::TryParseObjectType(Text, Out))
 			{
 				Error(Field(Path, TEXT("objectType")), FString::Printf(
-					TEXT("unknown objectType '%s' (allowed: galaxy, nebula, star, planet, moon, asteroid, spacecraft)"), *Text));
+					TEXT("unknown objectType '%s' (allowed: galaxy, nebula, cluster, star, planet, moon, asteroid, spacecraft)"), *Text));
 				return false;
 			}
 			return true;
@@ -866,6 +875,118 @@ namespace
 			}
 		}
 
+		void ReadAstrometry(const FJsonObject& Object, const FString& Path, FRueCelestialBodyRecord& Record)
+		{
+			const TSharedPtr<FJsonObject> Block = ReadObjectBlock(Object, TEXT("astrometry"), Path);
+			if (!Block.IsValid())
+			{
+				return;
+			}
+			const FString P = Field(Path, TEXT("astrometry"));
+			WarnUnknownKeys(*Block, P, AstrometryKeys);
+			const int32 ErrorsBefore = CountErrors();
+
+			TRueSourced<FRueAstrometry> Sourced;
+			FRueAstrometry& Astrometry = Sourced.Value;
+			if (ReadOneOf(*Block, TEXT("referenceFrame"), P, { TEXT("icrs") }, Astrometry.ReferenceFrame))
+			{
+				// Accepted frames are listed explicitly so a catalog in another frame is never silently misplaced.
+			}
+			if (ReadRequiredNumber(*Block, TEXT("rightAscensionRad"), P, Astrometry.RightAscensionRad))
+			{
+				Require(Astrometry.RightAscensionRad >= 0.0 && Astrometry.RightAscensionRad < UE_DOUBLE_TWO_PI,
+					Field(P, TEXT("rightAscensionRad")), TEXT("must lie in [0, 2 pi)"));
+			}
+			if (ReadRequiredNumber(*Block, TEXT("declinationRad"), P, Astrometry.DeclinationRad))
+			{
+				Require(FMath::Abs(Astrometry.DeclinationRad) <= UE_DOUBLE_HALF_PI, Field(P, TEXT("declinationRad")), TEXT("must lie in [-pi/2, pi/2]"));
+			}
+			if (ReadRequiredNumber(*Block, TEXT("distanceM"), P, Astrometry.DistanceM))
+			{
+				Require(Astrometry.DistanceM > 0.0, Field(P, TEXT("distanceM")), TEXT("must be > 0"));
+			}
+			if (ReadNumber(*Block, TEXT("distanceUncertaintyM"), P, Astrometry.DistanceUncertaintyM) && Astrometry.DistanceUncertaintyM.IsSet())
+			{
+				Require(*Astrometry.DistanceUncertaintyM >= 0.0, Field(P, TEXT("distanceUncertaintyM")), TEXT("must be >= 0"));
+			}
+			ReadClassification(*Block, P, Sourced.Classification);
+			ReadProvenance(*Block, P, Sourced.Source);
+			if (CountErrors() == ErrorsBefore)
+			{
+				Record.Astrometry = MoveTemp(Sourced);
+			}
+		}
+
+		void ReadPhotometry(const FJsonObject& Object, const FString& Path, FRueCelestialBodyRecord& Record)
+		{
+			const TSharedPtr<FJsonObject> Block = ReadObjectBlock(Object, TEXT("photometry"), Path);
+			if (!Block.IsValid())
+			{
+				return;
+			}
+			const FString P = Field(Path, TEXT("photometry"));
+			WarnUnknownKeys(*Block, P, PhotometryKeys);
+			const int32 ErrorsBefore = CountErrors();
+
+			TRueSourced<FRuePhotometry> Sourced;
+			if (ReadRequiredNumber(*Block, TEXT("apparentMagnitudeV"), P, Sourced.Value.ApparentMagnitudeV))
+			{
+				Require(Sourced.Value.ApparentMagnitudeV >= -30.0 && Sourced.Value.ApparentMagnitudeV <= 40.0,
+					Field(P, TEXT("apparentMagnitudeV")), TEXT("must lie in [-30, 40] mag"));
+			}
+			ReadClassification(*Block, P, Sourced.Classification);
+			ReadProvenance(*Block, P, Sourced.Source);
+			if (CountErrors() == ErrorsBefore)
+			{
+				Record.Photometry = MoveTemp(Sourced);
+			}
+		}
+
+		void ReadMorphology(const FJsonObject& Object, const FString& Path, FRueCelestialBodyRecord& Record)
+		{
+			const TSharedPtr<FJsonObject> Block = ReadObjectBlock(Object, TEXT("morphology"), Path);
+			if (!Block.IsValid())
+			{
+				return;
+			}
+			const FString P = Field(Path, TEXT("morphology"));
+			WarnUnknownKeys(*Block, P, MorphologyKeys);
+			const int32 ErrorsBefore = CountErrors();
+
+			TRueSourced<FRueMorphology> Sourced;
+			FRueMorphology& Morphology = Sourced.Value;
+			FString ModelText;
+			if (ReadString(*Block, TEXT("model"), P, EPresence::Required, ModelText))
+			{
+				Require(Rue::TryParseMorphologyModel(ModelText, Morphology.Model), Field(P, TEXT("model")), FString::Printf(
+					TEXT("unknown model '%s' (allowed: barred-spiral, spiral, lenticular, elliptical, irregular, emission-nebula, planetary-nebula, supernova-remnant, open-cluster, globular-cluster)"), *ModelText));
+			}
+			auto ReadAngle = [&](const TCHAR* Key, TOptional<double>& Out, double Min, double Max, const TCHAR* Range)
+			{
+				if (ReadNumber(*Block, Key, P, Out) && Out.IsSet())
+				{
+					Require(*Out >= Min && *Out <= Max, Field(P, Key), FString::Printf(TEXT("must lie in %s"), Range));
+				}
+			};
+			ReadAngle(TEXT("angularMajorAxisRad"), Morphology.AngularMajorAxisRad, UE_DOUBLE_SMALL_NUMBER, UE_DOUBLE_TWO_PI, TEXT("(0, 2 pi]"));
+			ReadAngle(TEXT("angularMinorAxisRad"), Morphology.AngularMinorAxisRad, UE_DOUBLE_SMALL_NUMBER, UE_DOUBLE_TWO_PI, TEXT("(0, 2 pi]"));
+			ReadAngle(TEXT("positionAngleRad"), Morphology.PositionAngleRad, -UE_DOUBLE_TWO_PI, UE_DOUBLE_TWO_PI, TEXT("[-2 pi, 2 pi]"));
+			if (Morphology.AngularMajorAxisRad.IsSet() && Morphology.AngularMinorAxisRad.IsSet())
+			{
+				Require(*Morphology.AngularMinorAxisRad <= *Morphology.AngularMajorAxisRad, Field(P, TEXT("angularMinorAxisRad")), TEXT("must not exceed angularMajorAxisRad"));
+			}
+			if (ReadRequiredNumber(*Block, TEXT("visualRadiusM"), P, Morphology.VisualRadiusM))
+			{
+				Require(Morphology.VisualRadiusM > 0.0, Field(P, TEXT("visualRadiusM")), TEXT("must be > 0"));
+			}
+			ReadClassification(*Block, P, Sourced.Classification);
+			ReadProvenance(*Block, P, Sourced.Source);
+			if (CountErrors() == ErrorsBefore)
+			{
+				Record.Morphology = MoveTemp(Sourced);
+			}
+		}
+
 		void ParseObject(const TSharedPtr<FJsonValue>& Value, int32 Index, FRueCatalogDataset& Dataset)
 		{
 			const FString Path = FString::Printf(TEXT("$.objects[%d]"), Index);
@@ -907,6 +1028,12 @@ namespace
 				ReadRotation(Object, Path, Record);
 				ReadRings(Object, Path, Record);
 				ReadPresentation(Object, Path, Record);
+				ReadAstrometry(Object, Path, Record);
+				ReadPhotometry(Object, Path, Record);
+				ReadMorphology(Object, Path, Record);
+				// A fixed sky position and an orbit would be two conflicting placements.
+				Require(!(Record.Astrometry.IsSet() && (Record.Orbit.IsSet() || Record.ParentId.IsSet())), Path,
+					TEXT("an object with astrometry is placed by its sky position and distance: it cannot have an orbit or a parentId"));
 			}
 
 			if (bIdValid)

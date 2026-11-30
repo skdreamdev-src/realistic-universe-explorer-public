@@ -80,13 +80,31 @@ public:
 	URueExplorationSubsystem* GetExploration() const;
 
 	// --- M6 procedural systems ---
-	/** Generates and visits a procedural star system (random seed when unset). */
+	/**
+	 * With a seed: visits that standalone procedural system (M6). Without: visits a random star of
+	 * the procedural galaxy within ~50 pc of the camera (M7).
+	 */
 	bool GenerateSystem(TOptional<uint64> Seed = {});
 	/** Returns to the solar system (startup catalogs). */
 	bool ReturnToSol();
 
+	// --- M7 galaxy scale ---
+	/**
+	 * Makes a galaxy star's system the active one, keeping the camera where it is in the galaxy
+	 * (the frame is shifted, not the camera). bFlyTo then flies to the star.
+	 */
+	bool VisitGalaxyStar(const FRueObjectId& StarId, bool bFlyTo = true);
+	/** Face-on view of the Milky Way from above the Galactic north pole; a second call restores the previous view. */
+	void ToggleGalaxyMap();
+	bool IsGalaxyMap() const { return bGalaxyMap; }
+	/** Seamless entry: approaching a galaxy star (or the Sun) closer than this activates its system. */
+	double SystemEntryDistanceM = 3.0e14; // ~2,000 au
+	/** Human-readable scale band of the current camera position (UI, tests). */
+	FString GetScaleBandName() const;
+
 	ARueExplorerPawn* GetExplorerPawn() const;
 	ARueSystemView* GetSystemView() const;
+	class ARueGalaxyView* GetGalaxyView() const;
 
 	/** Body whose marker or disc is under the screen position, or an invalid ID. */
 	FRueObjectId PickAt(const FVector2D& ScreenPosition) const;
@@ -122,6 +140,11 @@ private:
 	void OnQuickLoad(const FInputActionValue& Value);
 	void OnNewSystem(const FInputActionValue& Value);
 	void OnHomeSystem(const FInputActionValue& Value);
+	void OnGalaxyMap(const FInputActionValue& Value);
+	/** Enters the system of a galaxy star (or the Sun) the camera has come close to (M7). */
+	void UpdateSystemEntry();
+	/** Translation (active-system metres) taking positions from the previous system frame to the current one. */
+	FVector3d FrameShiftSince(const FVector3d& PreviousOriginPc) const;
 	/** Places the camera for the loaded system: Earth if present, else an overview of the primary star. */
 	void SetOpeningView();
 
@@ -133,6 +156,7 @@ private:
 
 	TSharedPtr<SRueMainOverlay> Overlay;
 	mutable TWeakObjectPtr<ARueSystemView> CachedSystemView;
+	mutable TWeakObjectPtr<class ARueGalaxyView> CachedGalaxyView;
 	bool bLabelsVisible = true;
 	bool bUiVisible = true;
 	bool bDeveloperOverlay = false;
@@ -141,4 +165,7 @@ private:
 	FRueObjectId LastClickedId;
 	bool bMapView = false;
 	FRueSavedView PreMapView;
+	bool bGalaxyMap = false;
+	FRueSavedView PreGalaxyMapView;
+	double NextSystemEntryCheckS = 0.0;
 };

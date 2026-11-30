@@ -7,6 +7,7 @@
 #include "Engine/Font.h"
 #include "Exploration/RuePlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Rendering/RueGalaxyView.h"
 #include "Rendering/RueSystemView.h"
 
 namespace
@@ -17,6 +18,8 @@ namespace
 	const FLinearColor StellarBlue = FLinearColor(FColor(0x6E, 0xA8, 0xFF));
 	const FLinearColor WarmStar = FLinearColor(FColor(0xFF, 0xB8, 0x6B));
 	const FLinearColor AlertAmber = FLinearColor(FColor(0xF2, 0xB8, 0x4B));
+	const FLinearColor NebulaCyan = FLinearColor(FColor(0x4C, 0xC9, 0xF0));
+	const FLinearColor NebulaMagenta = FLinearColor(FColor(0xE0, 0x6C, 0xC8));
 }
 
 bool Rue::Hud::IsOccluded(const FVector& MarkerDirection, double MarkerDistanceM, const FVector& OccluderDirection, double OccluderAngularRadiusRad, double OccluderDistanceM)
@@ -110,6 +113,66 @@ void ARueHUD::DrawMarkers()
 		}
 		float TextWidth = 0.0f, TextHeight = 0.0f;
 		const FString Label = bSelected ? FString::Printf(TEXT("[ %s ]"), *Placement->Name) : Placement->Name;
+		GetTextSize(Label, TextWidth, TextHeight, Font, 1.0f);
+		const FBox2D Box(FVector2D(Screen.X + 8.0, Screen.Y - TextHeight - 4.0), FVector2D(Screen.X + 8.0 + TextWidth, Screen.Y - 4.0));
+		bool bOverlaps = false;
+		for (const FBox2D& Taken : TakenLabels)
+		{
+			bOverlaps |= Taken.Intersect(Box);
+		}
+		if (bOverlaps && !bSelected)
+		{
+			continue;
+		}
+		TakenLabels.Add(Box);
+		DrawText(Label, Color, Box.Min.X, Box.Min.Y, Font, 1.0f);
+	}
+
+	// Galaxy scale (M7): deep-sky objects (square marker) and galaxy stars (cross), after the system bodies so
+	// their labels never displace a planet's.
+	const ARueGalaxyView* Galaxy = Controller->GetGalaxyView();
+	if (!Galaxy)
+	{
+		return;
+	}
+	for (const FRueGalaxyMarker& Marker : Galaxy->GetMarkers())
+	{
+		const FVector Screen = Project(Marker.PositionUU, true);
+		if (Screen.Z <= 0.0 || Screen.X < 0.0 || Screen.Y < 0.0 || Screen.X > Canvas->ClipX || Screen.Y > Canvas->ClipY)
+		{
+			continue;
+		}
+		bool bOccluded = false;
+		for (const FRueBodyPlacement& Occluder : Occluders)
+		{
+			bOccluded |= Occluder.bMeshVisible && Rue::Hud::IsOccluded(Marker.PositionUU, Marker.DistanceM, Occluder.PositionUU, Occluder.AngularRadiusRad, Occluder.DistanceM);
+		}
+		if (bOccluded)
+		{
+			continue;
+		}
+		const bool bSelected = Marker.Id == Selected;
+		const FLinearColor Color = bSelected ? AlertAmber : (Marker.bDeepSky ? (Marker.ObjectType == ERueObjectType::Nebula ? NebulaMagenta
+			: (Marker.ObjectType == ERueObjectType::Cluster ? WarmStar : NebulaCyan)) : SecondaryText);
+		const float Size = bSelected ? 8.0f : (Marker.bDeepSky ? 5.0f : 3.0f);
+		if (Marker.bDeepSky)
+		{
+			DrawLine(Screen.X - Size, Screen.Y - Size, Screen.X + Size, Screen.Y - Size, Color, 1.0f);
+			DrawLine(Screen.X + Size, Screen.Y - Size, Screen.X + Size, Screen.Y + Size, Color, 1.0f);
+			DrawLine(Screen.X + Size, Screen.Y + Size, Screen.X - Size, Screen.Y + Size, Color, 1.0f);
+			DrawLine(Screen.X - Size, Screen.Y + Size, Screen.X - Size, Screen.Y - Size, Color, 1.0f);
+		}
+		else
+		{
+			DrawLine(Screen.X - Size, Screen.Y, Screen.X + Size, Screen.Y, Color, 1.0f);
+			DrawLine(Screen.X, Screen.Y - Size, Screen.X, Screen.Y + Size, Color, 1.0f);
+		}
+		if (!Controller->AreLabelsVisible() && !bSelected)
+		{
+			continue;
+		}
+		float TextWidth = 0.0f, TextHeight = 0.0f;
+		const FString Label = bSelected ? FString::Printf(TEXT("[ %s ]"), *Marker.Name) : Marker.Name;
 		GetTextSize(Label, TextWidth, TextHeight, Font, 1.0f);
 		const FBox2D Box(FVector2D(Screen.X + 8.0, Screen.Y - TextHeight - 4.0), FVector2D(Screen.X + 8.0 + TextWidth, Screen.Y - 4.0));
 		bool bOverlaps = false;

@@ -278,6 +278,17 @@ bool Rue::Procedural::TryParseDatasetId(const FRueObjectId& DatasetId, FString& 
 	return true;
 }
 
+Rue::Procedural::FRueGeneratedStar Rue::Procedural::MakeStar(const FRueGenerationProfile& Profile, int32 ClassIndex, double MassSolar)
+{
+	FRueGeneratedStar Star;
+	Star.SpectralClass = Profile.SpectralClasses.IsValidIndex(ClassIndex) ? Profile.SpectralClasses[ClassIndex].Class : FString(TEXT("?"));
+	Star.MassSolar = MassSolar;
+	Star.LuminositySolar = MainSequenceLuminositySolar(Star.MassSolar);
+	Star.RadiusSolar = MainSequenceRadiusSolar(Star.MassSolar);
+	Star.TemperatureK = SunTemperatureK * std::pow(Star.LuminositySolar / (Star.RadiusSolar * Star.RadiusSolar), 0.25);
+	return Star;
+}
+
 Rue::Procedural::FRueGeneratedStar Rue::Procedural::GenerateStar(const FRueGenerationProfile& Profile, uint64 Seed)
 {
 	FRueRandom Random(FRueRandom::DeriveSeed(Seed, PurposeStar));
@@ -286,27 +297,48 @@ Rue::Procedural::FRueGeneratedStar Rue::Procedural::GenerateStar(const FRueGener
 	{
 		Weights.Add(Spec.Fraction);
 	}
-	const FRueSpectralClassSpec& Spec = Profile.SpectralClasses[Random.Weighted(Weights)];
-	FRueGeneratedStar Star;
-	Star.SpectralClass = Spec.Class;
-	Star.MassSolar = Random.PowerLaw(Spec.MassMinSolar, Spec.MassMaxSolar, Spec.ImfSlope);
-	Star.LuminositySolar = MainSequenceLuminositySolar(Star.MassSolar);
-	Star.RadiusSolar = MainSequenceRadiusSolar(Star.MassSolar);
-	Star.TemperatureK = SunTemperatureK * std::pow(Star.LuminositySolar / (Star.RadiusSolar * Star.RadiusSolar), 0.25);
-	return Star;
+	const int32 ClassIndex = Random.Weighted(Weights);
+	const FRueSpectralClassSpec& Spec = Profile.SpectralClasses[ClassIndex];
+	return MakeStar(Profile, ClassIndex, Random.PowerLaw(Spec.MassMinSolar, Spec.MassMaxSolar, Spec.ImfSlope));
+}
+
+namespace
+{
+	/**
+	 * Shared body of GenerateSystem and GenerateSystemAroundStar. Placement is empty for a standalone
+	 * system (byte-identical to generator 1.0.0 output) or names where the system sits (M7).
+	 */
+	Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProfile& Profile, uint64 Seed, const Rue::Procedural::FRueGeneratedStar& InStar,
+		const FRueObjectId& DatasetId, const FString& Name, const FString& Placement);
 }
 
 Rue::Procedural::FRueGeneratedSystem Rue::Procedural::GenerateSystem(const FRueGenerationProfile& Profile, uint64 Seed)
 {
+	return GenerateSystemImpl(Profile, Seed, GenerateStar(Profile, Seed), MakeDatasetId(Profile, Seed), SystemName(Seed), FString());
+}
+
+Rue::Procedural::FRueGeneratedSystem Rue::Procedural::GenerateSystemAroundStar(const FRueGenerationProfile& Profile, uint64 Seed, const FRueGeneratedStar& Star,
+	const FRueObjectId& DatasetId, const FString& Name, const FString& Placement)
+{
+	return GenerateSystemImpl(Profile, Seed, Star, DatasetId, Name, Placement);
+}
+
+namespace
+{
+Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProfile& Profile, uint64 Seed, const Rue::Procedural::FRueGeneratedStar& InStar,
+	const FRueObjectId& DatasetId, const FString& Name, const FString& Placement)
+{
+	using namespace Rue::Procedural;
 	FRueGeneratedSystem System;
 	System.Seed = Seed;
-	System.DatasetId = MakeDatasetId(Profile, Seed);
-	System.Name = SystemName(Seed);
-	System.Star = GenerateStar(Profile, Seed);
+	System.DatasetId = DatasetId;
+	System.Name = Name;
+	System.Star = InStar;
 	const FRueGeneratedStar& Star = System.Star;
 
 	FContext Context{ Profile, Seed, System.DatasetId.ToString(),
-		FString::Printf(TEXT("%s %s; profile %s v%d; seed %llu"), GeneratorName, GeneratorVersion, *Profile.ProfileId, Profile.ProfileVersion, Seed) };
+		FString::Printf(TEXT("%s %s; profile %s v%d; seed %llu"), GeneratorName, GeneratorVersion, *Profile.ProfileId, Profile.ProfileVersion, Seed)
+			+ (Placement.IsEmpty() ? FString() : TEXT("; ") + Placement) };
 	TArray<TSharedPtr<FJsonValue>> Objects;
 
 	// --- Star -------------------------------------------------------------------------------
@@ -503,7 +535,7 @@ Rue::Procedural::FRueGeneratedSystem Rue::Procedural::GenerateSystem(const FRueG
 	Root->SetStringField(Key(TEXT("classification")), TEXT("procedural"));
 	Root->SetStringField(Key(TEXT("description")), FString::Printf(
 		TEXT("Procedurally generated star system %s (seed %llu). Not an observed system: every value is generated from the documented assumptions of profile %s v%d."),
-		*System.Name, Seed, *Profile.ProfileId, Profile.ProfileVersion));
+		*System.Name, Seed, *Profile.ProfileId, Profile.ProfileVersion) + (Placement.IsEmpty() ? FString() : FString::Printf(TEXT(" Placement: %s."), *Placement)));
 	Root->SetStringField(Key(TEXT("epoch")), TEXT("J2000.0 TDB (JD 2451545.0)"));
 	TSharedRef<FJsonObject> Generator = MakeShared<FJsonObject>();
 	Generator->SetStringField(Key(TEXT("script")), GeneratorName);
@@ -523,4 +555,5 @@ Rue::Procedural::FRueGeneratedSystem Rue::Procedural::GenerateSystem(const FRueG
 	const TSharedRef<TJsonWriter<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&System.Json);
 	FJsonSerializer::Serialize(Root, Writer);
 	return System;
+}
 }

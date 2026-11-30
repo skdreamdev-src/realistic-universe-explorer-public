@@ -10,7 +10,7 @@ single scene light cannot light every body from the true direction of the Sun (A
 """
 import unreal
 
-SCRIPT_VERSION = "1.1.0"  # 1.1.0 (M4): atmosphere + cloud shells, analytic ring shadow
+SCRIPT_VERSION = "1.2.1"  # 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse
 FOLDER = "/Game/Generated/Materials"
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 MEL = unreal.MaterialEditingLibrary
@@ -253,6 +253,132 @@ def build_clouds():
     finish(material, path, "translucent cloud shell from 3D noise, Lambert lit")
 
 
-for builder in (build_body, build_star, build_ring, build_glow, build_starfield, build_atmosphere, build_clouds):
+def custom(g, code, output_type, inputs, description):
+    """HLSL Custom node; inputs maps input name -> source expression (connected by name)."""
+    expression = g.node(unreal.MaterialExpressionCustom)
+    expression.set_editor_property("code", code)
+    expression.set_editor_property("output_type", output_type)
+    expression.set_editor_property("description", description)
+    pins = []
+    for name in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    expression.set_editor_property("inputs", pins)
+    for name, source in inputs.items():
+        g.link(source, expression, name)
+    return expression
+
+
+# Shared by the vertex-shader Custom nodes of M_RueGalaxyPoints. Units: parsecs, Unreal axes.
+# Rel = particle position relative to the camera. The particle is placed at the same scaled-space
+# distance as Rue::ScaledSpace::CompressDistanceM (linear to 1e8 m, then R (1 + ln(d / R))), so its
+# screen position and angular size are true (ADR-016). Brightness: flux = L / d^2 (Lsun / pc^2);
+# bright points grow slightly and the per-pixel intensity drops by the area, conserving flux.
+GALAXY_COMMON = """
+float3 Rel = Anchor + Offset;
+float D2 = max(dot(Rel, Rel), 1e-30);
+float D = sqrt(D2);
+float Flux = exp(LogL * 2.302585093) / D2;
+float Boost = 1.0 + 0.35 * log10(max(1.0, Flux * Exposure / 0.5));
+float MinAngle = min(MinPixels * Boost, MaxPixels) * PixelAngle;
+float Angle = clamp(max(Radius / D, MinAngle), 1e-9, 1.0);
+float AreaRatio = (MinAngle * MinAngle) / (Angle * Angle);
+float NearFade = Radius > 0.0 ? saturate(D / (3.0 * Radius) - 1.0) : 1.0;
+float LayerFade = FadeNearPc > 0.0 ? saturate(D / FadeNearPc - 1.0) : 1.0;
+float Intensity = Exposure * Flux * AreaRatio * NearFade * LayerFade;
+"""
+
+# Invisible sprites (faded or far below the display floor) collapse to a point: no overdraw. Large
+# sprites are truncated at MaxAngle; their per-pixel brightness keeps the true surface brightness.
+GALAXY_WPO = GALAXY_COMMON + """
+float3 Dir = Rel / D;
+float DistanceM = D * 3.0856775814913673e16;
+float CompressedM = DistanceM <= 1.0e8 ? DistanceM : 1.0e8 * (1.0 + log(DistanceM / 1.0e8));
+float DistanceUU = CompressedM * 100.0;
+float DrawAngle = Intensity < 1e-4 ? 0.0 : min(Angle, MaxAngle);
+float SpriteUU = DistanceUU * tan(DrawAngle);
+float3 Up0 = abs(Dir.z) < 0.99 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+float3 Right = normalize(cross(Up0, Dir));
+float3 Up = cross(Dir, Right);
+float3 Target = Dir * DistanceUU + (Right * Corner.x + Up * Corner.y) * SpriteUU;
+return Target - LocalPos;
+"""
+
+GALAXY_INTENSITY = GALAXY_COMMON + """
+return Intensity;
+"""
+
+GALAXY_PIXEL = """
+float2 C = UV * 2.0 - 1.0;
+float R2 = dot(C, C);
+float Shape = exp(-4.0 * R2) * saturate(1.0 - R2);
+return Color * (min(Intensity, MaxIntensity) * Shape);
+"""
+
+
+def build_galaxy_points():
+    """M7: GPU-placed point sprites for stars, integrated galaxy light and deep-sky particles.
+
+    Drawn as an instanced quad (SM_RueSprite) whose instances all sit at the origin; per-instance
+    custom data holds the particle: [0..2] offset from the layer anchor (pc, Unreal axes),
+    [3] log10 luminosity (Lsun), [4] physical radius (pc, 0 = point), [5..7] linear colour.
+    The Anchor parameter (layer anchor minus camera, pc) is set per component each frame.
+    """
+    material, path = recreate("M_RueGalaxyPoints")
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    material.set_editor_property("two_sided", True)
+    material.set_editor_property("used_with_instanced_static_meshes", True)
+    g = Graph(material)
+    anchor = g.mask(g.vector("Anchor", (0.0, 0.0, 0.0)), r=True, g=True, b=True)
+    offset = g.node(unreal.MaterialExpressionPerInstanceCustomData3Vector, data_index=0)
+    log_l = g.node(unreal.MaterialExpressionPerInstanceCustomData, data_index=3)
+    radius = g.node(unreal.MaterialExpressionPerInstanceCustomData, data_index=4)
+    color = g.node(unreal.MaterialExpressionPerInstanceCustomData3Vector, data_index=5)
+    uv = g.node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=0)
+    corner = g.sub(g.mul(uv, g.const(2.0)), g.const(1.0))
+    local = g.node(unreal.MaterialExpressionLocalPosition)
+    params = {
+        "PixelAngle": g.scalar("PixelAngle", 0.0008),
+        "MinPixels": g.scalar("MinPixels", 1.3),
+        "MaxPixels": g.scalar("MaxPixels", 5.0),
+        "Exposure": g.scalar("Exposure", 20.0),
+        "FadeNearPc": g.scalar("FadeNearPc", 0.0),
+    }
+    common = {"Anchor": anchor, "Offset": offset, "LogL": log_l, "Radius": radius}
+    wpo = custom(g, GALAXY_WPO, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                 {**common, **params, "Corner": corner, "LocalPos": local, "MaxAngle": g.scalar("MaxAngle", 0.03)}, "RueGalaxyWPO")
+    g.output(wpo, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    intensity_vs = custom(g, GALAXY_INTENSITY, unreal.CustomMaterialOutputType.CMOT_FLOAT1,
+                          {**common, **params}, "RueGalaxyIntensity")
+    # Vertex-shader values reach the pixel shader through interpolators.
+    intensity = g.unary(unreal.MaterialExpressionVertexInterpolator, intensity_vs)
+    color_ps = g.unary(unreal.MaterialExpressionVertexInterpolator, color)
+    emissive = custom(g, GALAXY_PIXEL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                      {"UV": g.node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=0), "Intensity": intensity,
+                       "Color": color_ps, "MaxIntensity": g.scalar("MaxIntensity", 40.0)}, "RueGalaxyPixel")
+    g.output(emissive, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(material, path, "additive GPU-placed point sprites (instanced, scaled-space distance, flux-conserving)")
+
+
+def build_sprite_mesh():
+    """SM_RueSprite: the engine plane with bounds that always contain the camera (instances are moved by WPO)."""
+    folder = "/Game/Generated/Meshes"
+    path = f"{folder}/SM_RueSprite"
+    if EAL.does_asset_exist(path):
+        EAL.delete_asset(path)
+    mesh = EAL.duplicate_asset("/Engine/BasicShapes/Plane", path)
+    if mesh is None:
+        raise RuntimeError(f"could not create {path}")
+    extent = unreal.Vector(1.0e12, 1.0e12, 1.0e12)
+    mesh.set_editor_property("positive_bounds_extension", extent)
+    mesh.set_editor_property("negative_bounds_extension", extent)
+    EAL.save_asset(path, only_if_is_dirty=False)
+    unreal.log(f"RUE generated {path} (sprite quad, bounds extended to 1e12 uu)")
+
+
+for builder in (build_body, build_star, build_ring, build_glow, build_starfield, build_atmosphere, build_clouds,
+                build_galaxy_points, build_sprite_mesh):
     builder()
 unreal.log(f"RUE create_materials.py v{SCRIPT_VERSION} complete")

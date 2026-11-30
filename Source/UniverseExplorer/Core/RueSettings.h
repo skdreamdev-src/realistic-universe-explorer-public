@@ -16,6 +16,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Catalog")
 	TArray<FString> StartupCatalogFiles;
 
+	/** Catalogs of objects outside the star system (galaxies, nebulae, clusters with astrometry), relative to Content. M7. */
+	UPROPERTY(config, EditAnywhere, Category = "Catalog")
+	TArray<FString> GalaxyCatalogFiles;
+
 	/** Simulation time at scenario start and on reset, seconds since J2000.0 (TDB). */
 	UPROPERTY(config, EditAnywhere, Category = "Time")
 	double ScenarioStartSecondsSinceJ2000 = 0.0;

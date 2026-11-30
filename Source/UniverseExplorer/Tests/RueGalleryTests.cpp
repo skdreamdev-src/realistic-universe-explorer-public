@@ -19,7 +19,10 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Save/RueExplorationState.h"
+#include "Astronomy/RueRotation.h"
 #include "Core/RueUniverseSubsystem.h"
+#include "Procedural/RueDeepSkyModels.h"
+#include "Rendering/RueGalaxyView.h"
 #include "Engine/GameInstance.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
@@ -56,10 +59,53 @@ namespace
 		double ShipPitchRad = 0.0;
 		/** Procedural system seed (M6); negative = the solar system. BodyId may then be '@star' or '@ringed'. */
 		int64 ProceduralSeed = -1;
+		/** M7: how the camera direction is chosen for galaxy-scale shots (angles then offset the direction). */
+		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar };
+		EView View = EView::SunRelative;
 	};
+
+	/** Camera direction (unit, the active system's ecliptic axes) from the target towards the camera for M7 shots. */
+	FVector3d GalleryDirection(const FGalleryStop& Stop, URueUniverseSubsystem* Universe, const FRueObjectId& Id)
+	{
+		const FRueGalacticFrame& Frame = Universe->GetGalacticFrame();
+		const Rue::Galactic::FRueRotation3& EclipticToGc = Frame.GetEclipticToGalactocentric();
+		FVector3d Direction(1.0, 0.0, 0.0);
+		switch (Stop.View)
+		{
+		case FGalleryStop::EView::GalacticPole:
+			// Tilt from the north pole by the stop's elevation offset, towards the Sun's side.
+			Direction = EclipticToGc.ApplyInverse(FVector3d(-FMath::Sin(Stop.ElevationRad), 0.0, FMath::Cos(Stop.ElevationRad)));
+			break;
+		case FGalleryStop::EView::GalacticPlane:
+			Direction = EclipticToGc.ApplyInverse(FVector3d(FMath::Cos(Stop.SunRelativeAzimuthRad), FMath::Sin(Stop.SunRelativeAzimuthRad), FMath::Sin(Stop.ElevationRad)).GetSafeNormal());
+			break;
+		case FGalleryStop::EView::ObjectDisc:
+			if (const FRueCelestialBodyRecord* Record = Universe->GetGalaxyCatalog().FindById(Id))
+			{
+				const Rue::Galactic::FRueRotation3 Axes = Rue::DeepSky::ObjectAxesInIcrs(*Record, Rue::DeepSky::SeedFor(Id, Universe->GetGalaxyModel()->GetProfile().Seed));
+				// Between the disc normal and the major axis: a three-quarter view of the disc.
+				const FVector3d Icrs = (Axes.Rows[2] * FMath::Cos(Stop.ElevationRad) + Axes.Rows[0] * FMath::Sin(Stop.ElevationRad)).GetSafeNormal();
+				Direction = Rue::Rotation::IcrfToEclipticJ2000().RotateVector(Icrs);
+			}
+			break;
+		case FGalleryStop::EView::FromSun:
+		default:
+		{
+			FVector3d Position;
+			double Radius = 0.0;
+			if (Universe->LocateGalaxyObject(Id, Position, Radius))
+			{
+				Direction = (-Position).GetSafeNormal(); // the side facing the Sun: the view from home
+			}
+			break;
+		}
+		}
+		return Direction.GetSafeNormal();
+	}
 
 	/** 2017-05-24 00:00 TDB, Saturn's northern summer solstice: rings open about 26.7 degrees to the Sun. */
 	constexpr double SaturnSolstice2017S = 548856000.0;
+	constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 }
 
 DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FRueGallerySnap, FGalleryStop, Stop, double, ScenarioStartS);
@@ -79,13 +125,32 @@ bool FRueGallerySnap::Update()
 	// System for this shot: the solar system, or a procedural one by seed (M6).
 	URueUniverseSubsystem* Universe = World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>();
 	const TOptional<uint64>& ActiveSeed = Universe->GetActiveProceduralSeed();
-	if (Stop.ProceduralSeed >= 0 && (!ActiveSeed.IsSet() || *ActiveSeed != static_cast<uint64>(Stop.ProceduralSeed)))
+	if (Stop.View == FGalleryStop::EView::VisitNearestStar)
+	{
+		// M7: the galaxy star nearest the Sun becomes the active system (same star every run).
+		TArray<FRueGalaxyStar> Near;
+		Universe->GetGalaxyModel()->StarsNear(Universe->GetGalacticFrame().GetSunPositionPc(), 8.0, Near);
+		if (!Near.IsEmpty())
+		{
+			Controller->VisitGalaxyStar(Near[0].Id, false);
+		}
+	}
+	else if (Stop.ProceduralSeed >= 0 && (!ActiveSeed.IsSet() || *ActiveSeed != static_cast<uint64>(Stop.ProceduralSeed)))
 	{
 		Controller->GenerateSystem(static_cast<uint64>(Stop.ProceduralSeed));
 	}
 	else if (Stop.ProceduralSeed < 0 && ActiveSeed.IsSet())
 	{
 		Controller->ReturnToSol();
+	}
+	if (Stop.View != FGalleryStop::EView::SunRelative && Stop.View != FGalleryStop::EView::VisitNearestStar)
+	{
+		FRueObjectId Target;
+		FRueObjectId::TryParse(Stop.BodyId, Target);
+		const FVector3d Direction = GalleryDirection(Stop, Universe, Target);
+		Pawn->SnapToFocus(Target, Stop.DistanceM, FMath::Atan2(Direction.Y, Direction.X), FMath::Asin(FMath::Clamp(Direction.Z, -1.0, 1.0)));
+		Controller->SelectObject(Target);
+		return true;
 	}
 	FRueObjectId Id;
 	if (FString(Stop.BodyId).StartsWith(TEXT("@")))
@@ -237,6 +302,21 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("@ringed"), 0.0, 0.8, 0.35, TEXT("16_procedural_ringed_planet.png"), std::numeric_limits<double>::quiet_NaN(), -1.0, false, 0.0, 1011 },
 		// Back to the solar system (the next runtime tests expect it).
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("17_back_to_sol.png") },
+		// M7 galaxy scale (scale-transition review and benchmark). Distances in m; 1 pc = 3.0857e16 m.
+		{ TEXT("milky-way"), 8178.05 * 3.0857e16, 0.0, 0.0, TEXT("18_milky_way_from_the_sun.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		{ TEXT("sol"), 30.0 * 3.0857e16, 0.0, 0.0, TEXT("19_solar_neighbourhood_30pc.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		{ TEXT("milky-way"), 45000.0 * 3.0857e16, 0.0, 0.0, TEXT("20_galaxy_face_on.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::GalacticPole },
+		{ TEXT("milky-way"), 40000.0 * 3.0857e16, 2.0, 0.08, TEXT("21_galaxy_edge_on.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::GalacticPlane },
+		{ TEXT("m31"), 70000.0 * 3.0857e16, 0.0, 0.6, TEXT("22_andromeda.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::ObjectDisc },
+		{ TEXT("m42"), 18.0 * 3.0857e16, 0.0, 0.0, TEXT("23_orion_nebula.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		{ TEXT("m57"), 0.5 * 3.0857e16, 0.0, 0.0, TEXT("24_ring_nebula.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		{ TEXT("m45"), 8.0 * 3.0857e16, 0.0, 0.0, TEXT("25_pleiades.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		{ TEXT("m104"), 60000.0 * 3.0857e16, 0.0, 0.0, TEXT("26_sombrero.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		// Local Group: beyond the Milky Way on the line from Andromeda through the Sun, looking at Andromeda past the Milky Way.
+		{ TEXT("m31"), 2.3e6 * 3.0857e16, 0.0, 0.0, TEXT("27_local_group.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		{ TEXT("@star"), 0.0, 0.6, 0.55, TEXT("28_galaxy_star_system.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::VisitNearestStar },
+		// Back to the solar system.
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("29_back_to_sol.png") },
 	};
 	const FString CsvPath = FPaths::Combine(Folder, TEXT("gallery_fps.csv"));
 	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);

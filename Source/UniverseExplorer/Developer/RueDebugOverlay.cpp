@@ -7,6 +7,10 @@
 #include "Core/RueUniverseSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Rendering/RueGalaxyView.h"
 
 FRueDebugSnapshot Rue::Debug::CaptureSnapshot(const UWorld* World)
 {
@@ -40,8 +44,25 @@ FRueDebugSnapshot Rue::Debug::CaptureSnapshot(const UWorld* World)
 		if (Selection->HasSelection())
 		{
 			Snapshot.SelectedId = Selection->GetSelected().ToString();
-			const FRueCelestialBodyRecord* Record = Universe ? Universe->GetCatalog().FindById(Selection->GetSelected()) : nullptr;
+			const FRueCelestialBodyRecord* Record = Universe ? Universe->FindRecordAnywhere(Selection->GetSelected()) : nullptr;
 			Snapshot.SelectedName = Record ? Record->Name : FString();
+		}
+	}
+
+	// M7: where the camera is in the galaxy, and what the galaxy view draws.
+	const APlayerController* Controller = World->GetFirstPlayerController();
+	const ARueExplorerPawn* Pawn = Controller ? Cast<ARueExplorerPawn>(Controller->GetPawn()) : nullptr;
+	if (Universe && Pawn && Universe->GetGalacticFrame().IsValid())
+	{
+		Snapshot.bGalaxyAvailable = true;
+		Snapshot.CameraGalactocentricPc = Universe->SystemToGalactocentricPc(Pawn->GetCameraPositionM());
+		Snapshot.ActiveSystemName = Universe->GetActiveSystemName();
+		for (TActorIterator<ARueGalaxyView> It(const_cast<UWorld*>(World)); It; ++It)
+		{
+			Snapshot.StarInstances = It->GetStats().StarInstances;
+			Snapshot.ParticleInstances = It->GetStats().ParticleInstances;
+			Snapshot.PendingBandBuilds = It->GetStats().PendingBuilds;
+			break;
 		}
 	}
 	return Snapshot;
@@ -84,6 +105,13 @@ TArray<FString> Rue::Debug::BuildOverlayLines(const FRueDebugSnapshot& Snapshot)
 	else
 	{
 		Lines.Add(TEXT("Catalog: unavailable"));
+	}
+	if (Snapshot.bGalaxyAvailable)
+	{
+		const FVector3d& P = Snapshot.CameraGalactocentricPc;
+		Lines.Add(FString::Printf(TEXT("Galactocentric camera: (%.1f, %.1f, %.1f) pc | system: %s"), P.X, P.Y, P.Z, *Snapshot.ActiveSystemName));
+		Lines.Add(FString::Printf(TEXT("Galaxy view: %d star + %d particle instances | band builds pending: %d"),
+			Snapshot.StarInstances, Snapshot.ParticleInstances, Snapshot.PendingBandBuilds));
 	}
 	return Lines;
 }

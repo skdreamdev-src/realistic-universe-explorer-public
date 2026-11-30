@@ -9,7 +9,8 @@ This repository is the Unreal Engine project for Realistic Universe Explorer.
 - Engine: UE 5.8.3 launcher build at `C:\Program Files\Epic Games\UE_5.8`. You can override it with `RUE_ENGINE_DIR`.
 - Build: `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\build.ps1`
 - Tests: `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\test.ps1` (unit specs, headless `-nullrhi`). Add `-Runtime` for the game-session scenario and `-Runtime -Rendered` for a HUD screenshot.
-- Dev console commands: `rue.Time.*`, `rue.Select <id|name>`, `rue.Debug.Print`, `rue.Catalog.Report`, and from M5 `rue.Save|Load [slot]`, `rue.Bookmark [name]`, `rue.Bookmark.Go <i>`, `rue.Ship`, `rue.Land`, `rue.Map`, and from M6 `rue.System.Generate [seed]`, `rue.System.Sol`.
+- Dev console commands: `rue.Time.*`, `rue.Select <id|name>`, `rue.Debug.Print`, `rue.Catalog.Report`, and from M5 `rue.Save|Load [slot]`, `rue.Bookmark [name]`, `rue.Bookmark.Go <i>`, `rue.Ship`, `rue.Land`, `rue.Map`, from M6 `rue.System.Generate [seed]`, `rue.System.Sol`, and from M7 `rue.Focus <id|name>`, `rue.Galaxy.Map`, `rue.Galaxy.Visit <star id|nearest>`, `rue.Galaxy.Report`.
+- Galaxy-scale data (M7): `Tools\Data\fetch_deep_sky_sources.ps1` (network: SIMBAD mirror, arXiv) then `python -I Tools\Data\build_deep_sky_catalog.py` (offline) rebuild `Content/Data/Catalogs/deep_sky.json` and the galaxy profile. Never edit those JSON files by hand.
 - Environment audit and its constraints are in `Docs/AUDIT_M0.md`. The dev machine's GPU is not suitable for visual review.
 - Source code: `Source/UniverseExplorer/`. Runtime data: `Content/Data/Catalogs/`.
 

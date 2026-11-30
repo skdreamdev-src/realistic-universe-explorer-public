@@ -9,9 +9,13 @@
 //   rue.Save [slot] | rue.Load [slot]   (default slot: quicksave; files in Saved/SaveGames/<slot>.rue.json)
 //   rue.Bookmark [name] | rue.Bookmark.Go <index> | rue.Ship | rue.Land | rue.Map
 // M6 procedural systems:
-//   rue.System.Generate [seed]   (decimal or 0x hex; random when omitted) | rue.System.Sol
+//   rue.System.Generate [seed]   (decimal or 0x hex; random galaxy star near the camera when omitted) | rue.System.Sol
+// M7 galaxy scale:
+//   rue.Focus <id-or-name> | rue.Galaxy.Map | rue.Galaxy.Visit <star id | nearest> | rue.Galaxy.Report
 
 #include "Core/RueClockSubsystem.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "Rendering/RueGalaxyView.h"
 #include "Core/RueSelectionSubsystem.h"
 #include "Core/RueUniverseSubsystem.h"
 #include "Developer/RueDebugOverlay.h"
@@ -298,6 +302,112 @@ namespace
 			if (ARuePlayerController* Controller = GetRueController(World))
 			{
 				Controller->ReturnToSol();
+			}
+		}));
+
+	// --- M7 galaxy scale ---
+
+	URueUniverseSubsystem* GetUniverse(UWorld* World)
+	{
+		return World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs FocusCommand(TEXT("rue.Focus"), TEXT("Select and fly to an object: rue.Focus <id-or-name> (system bodies, deep-sky objects, galaxy stars)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](FArgs Args, UWorld* World)
+		{
+			ARuePlayerController* Controller = GetRueController(World);
+			URueUniverseSubsystem* Universe = GetUniverse(World);
+			if (!Controller || !Universe || Args.IsEmpty())
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Focus expects an ID or a name"));
+				return;
+			}
+			FRueObjectId Id;
+			FString Error;
+			if (!Universe->ResolveObject(FString::Join(Args, TEXT(" ")), Id, &Error))
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Focus: %s"), *Error);
+				return;
+			}
+			Controller->SelectObject(Id);
+			Controller->FocusOn(Id);
+			UE_LOG(LogRue, Display, TEXT("rue.Focus: flying to %s"), *Id.ToString());
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GalaxyMapCommand(TEXT("rue.Galaxy.Map"), TEXT("Toggle the galaxy map (the Milky Way face-on)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](FArgs, UWorld* World)
+		{
+			if (ARuePlayerController* Controller = GetRueController(World))
+			{
+				Controller->ToggleGalaxyMap();
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GalaxyVisitCommand(TEXT("rue.Galaxy.Visit"), TEXT("Visit a galaxy star's system: rue.Galaxy.Visit <star id> | nearest."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](FArgs Args, UWorld* World)
+		{
+			ARuePlayerController* Controller = GetRueController(World);
+			URueUniverseSubsystem* Universe = GetUniverse(World);
+			const FRueGalaxyModel* Model = Universe ? Universe->GetGalaxyModel() : nullptr;
+			if (!Controller || !Model || Args.Num() != 1)
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Galaxy.Visit expects one star ID or 'nearest' (and a loaded galaxy model)"));
+				return;
+			}
+			FRueObjectId Id;
+			if (Args[0] == TEXT("nearest"))
+			{
+				TArray<FRueGalaxyStar> Near;
+				const ARueExplorerPawn* Pawn = Controller->GetExplorerPawn();
+				Model->StarsNear(Universe->SystemToGalactocentricPc(Pawn ? Pawn->GetCameraPositionM() : FVector3d::ZeroVector), 10.0, Near);
+				for (const FRueGalaxyStar& Star : Near)
+				{
+					if (!Universe->GetActiveGalaxyStar().IsSet() || Universe->GetActiveGalaxyStar()->Id != Star.Id)
+					{
+						Id = Star.Id;
+						break;
+					}
+				}
+			}
+			else
+			{
+				FRueObjectId::TryParse(Args[0], Id);
+			}
+			if (!Id.IsValid() || !Controller->VisitGalaxyStar(Id, true))
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Galaxy.Visit: no such galaxy star '%s'"), *Args[0]);
+				return;
+			}
+			UE_LOG(LogRue, Display, TEXT("rue.Galaxy.Visit: %s (%s)"), *Universe->GetActiveSystemName(), *Id.ToString());
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GalaxyReportCommand(TEXT("rue.Galaxy.Report"), TEXT("Write the galaxy model, bands and the galaxy view's instance counts to the log."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](FArgs, UWorld* World)
+		{
+			URueUniverseSubsystem* Universe = GetUniverse(World);
+			const FRueGalaxyModel* Model = Universe ? Universe->GetGalaxyModel() : nullptr;
+			if (!Model)
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Galaxy.Report: no galaxy model"));
+				return;
+			}
+			UE_LOG(LogRue, Display, TEXT("Galaxy %s (%s %s): %.4g systems (thin %.3g, thick %.3g, bulge %.3g), mean L %.3f Lsun; active system %s at (%.2f, %.2f, %.2f) pc"),
+				*Model->GetProfile().Key(), Rue::Galaxy::GeneratorName, Rue::Galaxy::GeneratorVersion, Model->GetTotalSystems(), Model->GetThinDiskSystems(),
+				Model->GetThickDiskSystems(), Model->GetBulgeSystems(), Model->GetMeanLuminositySolar(), *Universe->GetActiveSystemName(),
+				Universe->GetActiveSystemOriginPc().X, Universe->GetActiveSystemOriginPc().Y, Universe->GetActiveSystemOriginPc().Z);
+			for (const FRueGalaxyBand& Band : Model->GetBands())
+			{
+				UE_LOG(LogRue, Display, TEXT("  band 1e%d-1e%d Lsun: fraction %.3g, radius %.1f pc, cell %.1f pc"), Band.Exponent, Band.Exponent + 1,
+					Band.Fraction, Band.GenerationRadiusPc, Band.CellEdgePc);
+			}
+			if (ARuePlayerController* Controller = GetRueController(World))
+			{
+				if (const ARueGalaxyView* View = Controller->GetGalaxyView())
+				{
+					const FRueGalaxyViewStats& Stats = View->GetStats();
+					UE_LOG(LogRue, Display, TEXT("  view: %d layers, %d star instances, %d particle instances, %d band rebuilds, %d pending; nearest star %.3f pc"),
+						Stats.Layers, Stats.StarInstances, Stats.ParticleInstances, Stats.BandRebuilds, Stats.PendingBuilds, View->GetNearestStarDistancePc());
+				}
 			}
 		}));
 }

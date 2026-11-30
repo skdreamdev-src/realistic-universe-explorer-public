@@ -158,9 +158,11 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 							[
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-								[MakeButton(LOCTEXT("NewSystem", "New system"), [Weak]() { if (Weak.IsValid()) { Weak->GenerateSystem(); } }, LOCTEXT("NewSystemTip", "G: visit a procedurally generated star system (not observed)"))]
-								+ SHorizontalBox::Slot().AutoWidth()
+								[MakeButton(LOCTEXT("NewSystem", "New system"), [Weak]() { if (Weak.IsValid()) { Weak->GenerateSystem(); } }, LOCTEXT("NewSystemTip", "G: visit a random procedural star within 50 pc (not observed)"))]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
 								[MakeButton(LOCTEXT("HomeSystem", "Sol"), [Weak]() { if (Weak.IsValid()) { Weak->ReturnToSol(); } }, LOCTEXT("HomeSystemTip", "Home: back to the solar system"))]
+								+ SHorizontalBox::Slot().AutoWidth()
+								[MakeButton(LOCTEXT("GalaxyMap", "Galaxy"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleGalaxyMap(); } }, LOCTEXT("GalaxyMapTip", "N: galaxy map (the Milky Way face-on)"))]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 							[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(AlertAmber).AutoWrapText(true).Text(this, &SRueMainOverlay::GetSystemText)]
@@ -225,7 +227,7 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
 				[
 					SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
-					.Text(LOCTEXT("Hints", "RMB drag: orbit / look / steer  ·  Wheel: zoom or speed  ·  Click: select, double-click: focus  ·  F: focus  ·  Tab: free camera  ·  V: ship (WASD/QE, Z/C roll, Shift)  ·  J: land  ·  M: map  ·  B: bookmark  ·  F5 / F9: save / load  ·  Space: pause  ·  , / . : slower / faster  ·  R: reverse  ·  H: hide UI  ·  F3: developer overlay"))
+					.Text(LOCTEXT("Hints", "RMB drag: orbit / look / steer  ·  Wheel: zoom or speed  ·  Click: select, double-click: focus  ·  F: focus  ·  Tab: free camera  ·  V: ship (WASD/QE, Z/C roll, Shift)  ·  J: land  ·  M: system map  ·  N: galaxy map  ·  G: new system  ·  Home: Sol  ·  B: bookmark  ·  F5 / F9: save / load  ·  Space: pause  ·  , / . : slower / faster  ·  R: reverse  ·  H: hide UI  ·  F3: developer overlay"))
 				])
 		]
 	];
@@ -407,12 +409,10 @@ void SRueMainOverlay::RebuildObjectList()
 	};
 	Visit(INDEX_NONE);
 
-	for (const int32 Index : Order)
+	auto AddEntry = [this](const FRueObjectId& Id, const FString& Name, float Indent)
 	{
-		const FRueCelestialBodyRecord& Record = Ephemeris.GetRecord(Index);
-		const FRueObjectId Id = Record.Id;
 		TWeakObjectPtr<ARuePlayerController> Weak = Controller;
-		ObjectList->AddSlot().AutoHeight().Padding(FMargin(12.0f * Ephemeris.GetDepth(Index), 1.0f, 0.0f, 1.0f))
+		ObjectList->AddSlot().AutoHeight().Padding(FMargin(Indent, 1.0f, 0.0f, 1.0f))
 		[
 			SNew(SButton)
 			.IsFocusable(false)
@@ -421,10 +421,32 @@ void SRueMainOverlay::RebuildObjectList()
 			.OnClicked_Lambda([this, Id]() { SelectAndFocus(Id); return FReply::Handled(); })
 			[
 				SNew(STextBlock).Font(Font(11))
-				.Text(FText::FromString(Record.Name))
+				.Text(FText::FromString(Name))
 				.ColorAndOpacity_Lambda([Weak, Id]() { return FSlateColor(Weak.IsValid() && Weak->GetSelectedId() == Id ? AlertAmber : TextColor); })
 			]
 		];
+	};
+	for (const int32 Index : Order)
+	{
+		const FRueCelestialBodyRecord& Record = Ephemeris.GetRecord(Index);
+		AddEntry(Record.Id, Record.Name, 12.0f * Ephemeris.GetDepth(Index));
+	}
+
+	// M7: real galaxies, nebulae and clusters (always available), and the Sun while another system is loaded.
+	if (const URueUniverseSubsystem* Universe = UniverseOf(Controller))
+	{
+		if (Universe->GetActiveProceduralSeed().IsSet() && Universe->GetHomeStarId().IsValid())
+		{
+			AddEntry(Universe->GetHomeStarId(), Universe->GetHomeStarName() + TEXT(" (home)"), 0.0f);
+		}
+		if (Universe->GetGalaxyCatalog().NumObjects() > 0)
+		{
+			ObjectList->AddSlot().AutoHeight().Padding(0, 8, 0, 2)[SNew(STextBlock).Font(Font(9, true)).ColorAndOpacity(NebulaCyan).Text(LOCTEXT("DeepSky", "DEEP SKY"))];
+			for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
+			{
+				AddEntry(Record->Id, Record->Name, 0.0f);
+			}
+		}
 	}
 }
 
@@ -441,12 +463,52 @@ void SRueMainOverlay::RebuildInspector()
 
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const int32 Index = Ephemeris.FindIndex(InspectorShownId);
-	const FRueInspectorModel Model = Rue::Inspector::Build(Ephemeris, Simulation->GetStates(), Index,
+	FRueInspectorModel Model = Rue::Inspector::Build(Ephemeris, Simulation->GetStates(), Index,
 		Universe->GetCatalog().FindDatasetContaining(InspectorShownId), Simulation->GetStatesTime());
+
+	// M7: deep-sky objects, galaxy stars and the Sun seen from another system.
+	bool bKnown = Index != INDEX_NONE;
+	bool bVisitable = false;
+	bool bHome = false;
+	const ARueExplorerPawn* Pawn = Controller.IsValid() ? Controller->GetExplorerPawn() : nullptr;
+	const FVector3d CameraM = Pawn ? Pawn->GetCameraPositionM() : FVector3d::ZeroVector;
+	FRueGalaxyStar Star;
+	FVector3d PositionM;
+	double RadiusM = 0.0;
+	if (!bKnown && InspectorShownId.IsValid())
+	{
+		if (const FRueCelestialBodyRecord* Record = Universe->GetGalaxyCatalog().FindById(InspectorShownId))
+		{
+			const bool bPlaced = Universe->LocateGalaxyObject(InspectorShownId, PositionM, RadiusM);
+			Model = Rue::Inspector::BuildDeepSky(*Record, Universe->GetGalaxyCatalog().FindDatasetContaining(InspectorShownId),
+				bPlaced ? (PositionM - CameraM).Size() : -1.0, Universe->SystemToGalactocentricPc(PositionM));
+			bKnown = true;
+		}
+		else if (Universe->GetGalaxyModel() && Universe->FindGalaxyStar(InspectorShownId, Star))
+		{
+			const bool bActive = Universe->GetActiveGalaxyStar().IsSet() && Universe->GetActiveGalaxyStar()->Id == Star.Id;
+			const double CameraDistance = (Universe->GalactocentricPcToSystemM(Star.PositionPc) - CameraM).Size();
+			Model = Rue::Inspector::BuildGalaxyStar(Star, Universe->GetGalaxyModel()->GetProfile(), CameraDistance,
+				(Star.PositionPc - Universe->GetGalacticFrame().GetSunPositionPc()).Size(), bActive);
+			bKnown = true;
+			bVisitable = !bActive;
+		}
+		else if (InspectorShownId == Universe->GetHomeStarId() && Universe->LocateGalaxyObject(InspectorShownId, PositionM, RadiusM))
+		{
+			Model.Title = Universe->GetHomeStarName();
+			Model.Subtitle = TEXT("Star · home");
+			FRueInspectorSection& Section = Model.Sections.AddDefaulted_GetRef();
+			Section.Title = TEXT("Position");
+			Section.Rows.Add({ TEXT("Distance from the camera"), Rue::Format::Distance((PositionM - CameraM).Size()), TEXT("approximate") });
+			Model.Notices.Add(TEXT("The solar system is not loaded. Sol (Home) returns to Earth; flying within ~2,000 au of the Sun enters the system."));
+			bKnown = true;
+			bHome = true;
+		}
+	}
 
 	Inspector->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(16, true)).ColorAndOpacity(TextColor).Text(FText::FromString(Model.Title))];
 	Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(NebulaCyan).Text(FText::FromString(Model.Subtitle))];
-	if (Index == INDEX_NONE)
+	if (!bKnown)
 	{
 		Inspector->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
 			.Text(LOCTEXT("NoSelection", "Click a body, pick one from the list, or search by name or stable ID."))];
@@ -455,14 +517,21 @@ void SRueMainOverlay::RebuildInspector()
 
 	TWeakObjectPtr<ARuePlayerController> Weak = Controller;
 	const FRueObjectId Id = InspectorShownId;
-	Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 8)
-	[
-		SNew(SHorizontalBox)
+	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Focus", "Focus"), [Weak, Id]() { if (Weak.IsValid()) { Weak->FocusOn(Id); } }, LOCTEXT("FocusTip", "F"))]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Deselect", "Deselect"), [Weak]() { if (Weak.IsValid()) { Weak->ClearSelection(); } }, LOCTEXT("DeselectTip", "Esc"))]
-		+ SHorizontalBox::Slot().AutoWidth()[MakeButton(LOCTEXT("BookmarkSelected", "Bookmark view"), [Weak, Name = Model.Title]() { if (Weak.IsValid()) { Weak->AddBookmark(Name); } },
-			LOCTEXT("BookmarkSelectedTip", "Bookmarks the current camera view under this object's name"))]
-	];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("BookmarkSelected", "Bookmark view"), [Weak, Name = Model.Title]() { if (Weak.IsValid()) { Weak->AddBookmark(Name); } },
+			LOCTEXT("BookmarkSelectedTip", "Bookmarks the current camera view under this object's name"))];
+	if (bVisitable)
+	{
+		Buttons->AddSlot().AutoWidth()[MakeButton(LOCTEXT("Visit", "Visit system"), [Weak, Id]() { if (Weak.IsValid()) { Weak->VisitGalaxyStar(Id, true); } },
+			LOCTEXT("VisitTip", "Load this star's procedural system and fly to it"))];
+	}
+	if (bHome)
+	{
+		Buttons->AddSlot().AutoWidth()[MakeButton(LOCTEXT("GoHome", "Sol"), [Weak]() { if (Weak.IsValid()) { Weak->ReturnToSol(); } }, LOCTEXT("GoHomeTip", "Home"))];
+	}
+	Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Buttons];
 
 	for (const FString& Notice : Model.Notices)
 	{
@@ -497,7 +566,8 @@ void SRueMainOverlay::RebuildSearchResults(const FString& Query)
 		return;
 	}
 	SearchResults->ClearChildren();
-	for (const FRueSearchResult& Result : Rue::Search::Run(Universe->GetCatalog(), Query, 8))
+	const FRueCatalog* Catalogs[] = { &Universe->GetCatalog(), &Universe->GetGalaxyCatalog() };
+	for (const FRueSearchResult& Result : Rue::Search::Run(MakeArrayView(Catalogs), Query, 8))
 	{
 		const FRueObjectId Id = Result.Id;
 		const FString Detail = FString::Printf(TEXT("%s%s · %s%s"), *Rue::Format::ObjectType(Result.ObjectType),
@@ -531,7 +601,8 @@ void SRueMainOverlay::OnSearchCommitted(const FText& Text, ETextCommit::Type Com
 	{
 		if (const URueUniverseSubsystem* Universe = UniverseOf(Controller))
 		{
-			const TArray<FRueSearchResult> Results = Rue::Search::Run(Universe->GetCatalog(), Text.ToString(), 1);
+			const FRueCatalog* Catalogs[] = { &Universe->GetCatalog(), &Universe->GetGalaxyCatalog() };
+			const TArray<FRueSearchResult> Results = Rue::Search::Run(MakeArrayView(Catalogs), Text.ToString(), 1);
 			if (!Results.IsEmpty())
 			{
 				SelectAndFocus(Results[0].Id);
@@ -584,20 +655,51 @@ FText SRueMainOverlay::GetSelectionText() const
 			*Rue::Format::Distance(Pawn->GetShipAltitudeM()), *Rue::Format::Speed(Ship.VelocityMPerS.Size()), Phase));
 	}
 	const int32 FocusIndex = Ephemeris.FindIndex(Pawn->GetFocusId());
-	const FString Mode = Controller->IsMapView() ? TEXT("System map") : (Pawn->GetCameraMode() == ERueCameraMode::Orbit ? TEXT("Orbit camera") : TEXT("Free flight"));
-	if (FocusIndex == INDEX_NONE)
+	const FString Mode = Controller->IsGalaxyMap() ? TEXT("Galaxy map") : (Controller->IsMapView() ? TEXT("System map")
+		: (Pawn->GetCameraMode() == ERueCameraMode::Orbit ? TEXT("Orbit camera") : TEXT("Free flight")));
+	const FString Band = Controller->GetScaleBandName();
+	FString FocusName;
+	if (FocusIndex != INDEX_NONE)
 	{
-		return FText::FromString(Mode);
+		FocusName = Ephemeris.GetRecord(FocusIndex).Name;
 	}
-	return FText::FromString(FString::Printf(TEXT("%s · focus %s · altitude %s"), *Mode,
-		*Ephemeris.GetRecord(FocusIndex).Name, *Rue::Format::Distance(Pawn->GetAltitudeAboveFocusM())));
+	else if (const URueUniverseSubsystem* Universe = UniverseOf(Controller))
+	{
+		FRueGalaxyStar Star;
+		if (const FRueCelestialBodyRecord* Record = Universe->FindRecordAnywhere(Pawn->GetFocusId()))
+		{
+			FocusName = Record->Name;
+		}
+		else if (Universe->FindGalaxyStar(Pawn->GetFocusId(), Star))
+		{
+			FocusName = Star.Name;
+		}
+		else if (Pawn->GetFocusId() == Universe->GetHomeStarId())
+		{
+			FocusName = Universe->GetHomeStarName();
+		}
+	}
+	if (FocusName.IsEmpty())
+	{
+		return FText::FromString(FString::Printf(TEXT("%s · %s"), *Mode, *Band));
+	}
+	// Galaxies and nebulae have no surface: show the distance to their centre instead of an altitude.
+	const URueUniverseSubsystem* Universe = UniverseOf(Controller);
+	if (Universe && Universe->GetGalaxyCatalog().FindById(Pawn->GetFocusId()))
+	{
+		return FText::FromString(FString::Printf(TEXT("%s · %s · focus %s · distance %s"), *Mode, *Band,
+			*FocusName, *Rue::Format::Distance(Pawn->GetOrbitDistanceM())));
+	}
+	return FText::FromString(FString::Printf(TEXT("%s · %s · focus %s · altitude %s"), *Mode, *Band,
+		*FocusName, *Rue::Format::Distance(Pawn->GetAltitudeAboveFocusM())));
 }
 
 FText SRueMainOverlay::GetScaleText() const
 {
 	return LOCTEXT("ScaleDisclosure",
 		"Scale: sizes and screen positions are true; beyond 100,000 km distances are log-compressed for rendering (angular sizes preserved). "
-		"Orbit lines and markers are overlays. Surface colours are illustrative. Background stars are procedural, not a star catalog.");
+		"Orbit lines and markers are overlays. Surface colours are illustrative. Galaxy stars are a procedural model (not a star catalog); "
+		"galaxies, nebulae and clusters sit at catalog positions with illustrative imagery; galaxy light is brightened for visibility.");
 }
 
 FText SRueMainOverlay::GetSystemText() const
@@ -609,7 +711,12 @@ FText SRueMainOverlay::GetSystemText() const
 		return FText::GetEmpty();
 	}
 	const uint64 Seed = *Universe->GetActiveProceduralSeed();
-	return FText::FromString(FString::Printf(TEXT("PROCEDURAL system %s, seed %llu: generated from documented assumptions, not observed."),
+	if (Universe->GetActiveGalaxyStar().IsSet())
+	{
+		return FText::FromString(FString::Printf(TEXT("PROCEDURAL system %s (seed %llu), a star of the procedural Milky Way %.1f pc from the Sun: generated, not observed."),
+			*Universe->GetActiveSystemName(), Seed, (Universe->GetActiveSystemOriginPc() - Universe->GetGalacticFrame().GetSunPositionPc()).Size()));
+	}
+	return FText::FromString(FString::Printf(TEXT("PROCEDURAL system %s, seed %llu: generated from documented assumptions, not observed (standalone: shown at the Sun's place in the galaxy)."),
 		*Rue::Procedural::SystemName(Seed), Seed));
 }
 

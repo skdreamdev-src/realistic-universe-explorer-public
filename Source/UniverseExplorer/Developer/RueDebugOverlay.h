@@ -20,6 +20,14 @@ struct FRueDebugSnapshot
 	int32 NumObjects = 0;
 	int32 NumCatalogErrors = 0;
 	int32 NumCatalogWarnings = 0;
+
+	/** M7: galactic position of the camera, the active system and the galaxy view's instance counts. */
+	bool bGalaxyAvailable = false;
+	FVector3d CameraGalactocentricPc = FVector3d::ZeroVector;
+	FString ActiveSystemName;
+	int32 StarInstances = 0;
+	int32 ParticleInstances = 0;
+	int32 PendingBandBuilds = 0;
 };
 
 namespace Rue::Debug

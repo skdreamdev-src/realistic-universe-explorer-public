@@ -2,7 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Astronomy/RueGalacticFrame.h"
 #include "Catalog/RueCatalog.h"
+#include "Procedural/RueGalaxyModel.h"
 #include "Procedural/RueGenerationProfile.h"
 #include "RueUniverseSubsystem.generated.h"
 
@@ -24,6 +26,14 @@ namespace Rue::Search
 	 * ID prefix 60, word prefix within the name 50, tag 30. Ties break by name. Pure function.
 	 */
 	UNIVERSEEXPLORER_API TArray<FRueSearchResult> Run(const FRueCatalog& Catalog, const FString& Query, int32 MaxResults = 10);
+	/** Same ranking over several catalogs (M7: the star system and the galaxy catalog). */
+	UNIVERSEEXPLORER_API TArray<FRueSearchResult> Run(TConstArrayView<const FRueCatalog*> Catalogs, const FString& Query, int32 MaxResults = 10);
+}
+
+namespace Rue::Galaxy
+{
+	/** Stable ID of the home galaxy record in the galaxy catalog (its centre defines the galactocentric frame). */
+	inline constexpr const TCHAR* HomeGalaxyId = TEXT("milky-way");
 }
 
 /**
@@ -76,8 +86,53 @@ public:
 	/** The generation profile (loaded on first use); nullptr if it failed to load. */
 	const FRueGenerationProfile* GetGenerationProfile();
 
+	// --- Galaxy scale (M7, ADR-025) ---
+
+	/** Real galaxies, nebulae and clusters (never replaced when the star system changes). */
+	const FRueCatalog& GetGalaxyCatalog() const { return GalaxyCatalog; }
+	/** Galactocentric frame (invalid when the galaxy catalog or profile failed to load). */
+	const FRueGalacticFrame& GetGalacticFrame() const { return GalacticFrame; }
+	/** The procedural Milky Way, or nullptr when unavailable. */
+	const FRueGalaxyModel* GetGalaxyModel() const { return GalaxyModel.IsValid() ? &GalaxyModel : nullptr; }
+
+	/** Galactocentric position (pc) of the active system's origin: the Sun, or the visited galaxy star. */
+	FVector3d GetActiveSystemOriginPc() const { return ActiveSystemOriginPc; }
+	/** The galaxy star whose system is loaded, if the active system is one. */
+	const TOptional<FRueGalaxyStar>& GetActiveGalaxyStar() const { return ActiveGalaxyStar; }
+	/** Display name of the active system ("Solar System", "PS-..."). */
+	const FString& GetActiveSystemName() const { return ActiveSystemName; }
+	/** True when the active system is a standalone M6 system (not placed in the galaxy; shown at the Sun's position). */
+	bool IsActiveSystemStandalone() const { return ActiveSeed.IsSet() && !ActiveGalaxyStar.IsSet(); }
+
+	/** Active-system frame (m, ecliptic axes) <-> galactocentric (pc). */
+	FVector3d SystemToGalactocentricPc(const FVector3d& PositionSystemM) const;
+	FVector3d GalactocentricPcToSystemM(const FVector3d& PositionPc) const;
+
+	/**
+	 * Deep-sky objects and galaxy stars: position in the active system's frame (m) and the visual
+	 * radius (m). False for unknown IDs and for bodies of the loaded system (use the simulation).
+	 */
+	bool LocateGalaxyObject(const FRueObjectId& Id, FVector3d& OutPositionSystemM, double& OutRadiusM) const;
+	/** Record from the system catalog or the galaxy catalog. */
+	const FRueCelestialBodyRecord* FindRecordAnywhere(const FRueObjectId& Id) const;
+	/** Selectable without switching systems: a loaded system body, a deep-sky object or a galaxy star. */
+	bool IsKnownObject(const FRueObjectId& Id) const;
+	/** Regenerates (or returns the cached) galaxy star for an ID. */
+	bool FindGalaxyStar(const FRueObjectId& Id, FRueGalaxyStar& OutStar) const;
+	/** True when Id is a galaxy star or an object of a galaxy-star system (by its prefix). */
+	bool IsGalaxyStarOrSystemId(const FRueObjectId& Id) const;
+
+	/** Generates the system around a galaxy star and makes it the active system, placed at the star (M7). */
+	bool ActivateGalaxyStarSystem(const FRueObjectId& StarId, FString* OutError = nullptr);
+
+	/** The startup system's star ("sol"); locatable from anywhere, and selectable while another system is loaded. */
+	const FRueObjectId& GetHomeStarId() const { return HomeStarId; }
+	const FString& GetHomeStarName() const { return HomeStarName; }
+
 private:
 	void LoadStartupCatalogs();
+	void InitializeGalaxy();
+	void SetActiveSystemAtSun(const FString& Name);
 
 	FRueCatalog Catalog;
 	TArray<FRueCatalogDiagnostic> Diagnostics;
@@ -85,4 +140,16 @@ private:
 	TOptional<FRueGenerationProfile> Profile;
 	bool bProfileLoadAttempted = false;
 	TOptional<uint64> ActiveSeed;
+
+	FRueCatalog GalaxyCatalog;
+	FRueGalacticFrame GalacticFrame;
+	FRueGalaxyModel GalaxyModel;
+	FVector3d ActiveSystemOriginPc = FVector3d::ZeroVector;
+	TOptional<FRueGalaxyStar> ActiveGalaxyStar;
+	FString ActiveSystemName = TEXT("Solar System");
+	FRueObjectId HomeStarId;
+	FString HomeStarName;
+	double HomeStarRadiusM = 6.957e8;
+	/** Recently resolved galaxy stars (regenerating a cell costs up to a few thousand stars). */
+	mutable TMap<FRueObjectId, FRueGalaxyStar> GalaxyStarCache;
 };

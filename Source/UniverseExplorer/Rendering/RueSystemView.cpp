@@ -322,6 +322,14 @@ void ARueSystemView::BuildStarfield()
 	}
 }
 
+void ARueSystemView::SetBackgroundStarsVisible(bool bVisible)
+{
+	if (Starfield)
+	{
+		Starfield->SetVisibility(bVisible);
+	}
+}
+
 double ARueSystemView::PixelsPerRadian() const
 {
 	double ViewportWidth = 1280.0;

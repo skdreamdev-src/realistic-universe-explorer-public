@@ -1,0 +1,1082 @@
+{
+  "schemaVersion": 2,
+  "datasetId": "rue.deep-sky.simbad",
+  "classification": "observed",
+  "description": "Real galaxies, nebulae and star clusters placed from SIMBAD positions and published distances (M7). Positions, distances, angular sizes and V magnitudes are sourced; the particle imagery generated from the morphology blocks is illustrative.",
+  "epoch": "J2000.0 (ICRS positions); distances as published",
+  "generator": {
+    "script": "Tools/Data/build_deep_sky_catalog.py",
+    "version": "1.0.0"
+  },
+  "source": {
+    "sourceName": "SIMBAD astronomical database (CDS)",
+    "sourceIdentifier": "TAP tables basic, mesDistance, flux",
+    "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+    "retrievalDate": "2026-11-30T21:02:54Z",
+    "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+    "originalUnit": "deg, pc/kpc/Mpc, mag",
+    "referenceFrame": "ICRS",
+    "referenceEpoch": "J2000.0",
+    "transformationNotes": "See Data/Reports/deep_sky_import_report.md."
+  },
+  "notes": [
+    "This research has made use of the SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000).",
+    "Distances: one published measurement per object, selected in Tools/Data/build_deep_sky_catalog.py (OBJECTS).",
+    "Morphology blocks drive illustrative particle imagery; only their angular sizes, position angles and the derived visual radii are data."
+  ],
+  "objects": [
+    {
+      "id": "milky-way",
+      "name": "Milky Way",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "barred-spiral",
+        "local-group",
+        "home"
+      ],
+      "source": {
+        "sourceName": "SIMBAD (Sgr A*) and GRAVITY Collaboration (2019)",
+        "sourceIdentifier": "NAME Sgr A*",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "The galaxy's centre is placed at Sgr A*; its stars are a procedural model (profile rue.profile.galaxy.milkyway)."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 4.649850632788216,
+        "declinationRad": -0.5062820546075104,
+        "distanceM": 2.5234671261436402e+20,
+        "distanceUncertaintyM": 7.88509873584835e+17,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (Sgr A* position); GRAVITY Collaboration 2019, A&A 625, L10 (R0)",
+          "sourceIdentifier": "NAME Sgr A*; position 2011AJ....142...35P; R0 from arXiv:1904.05721 abstract",
+          "sourceUrl": "https://arxiv.org/abs/1904.05721",
+          "retrievalDate": "2026-11-30T21:02:57Z",
+          "license": "Published measurement (factual value); credit GRAVITY Collaboration (2019).",
+          "originalUnit": "deg; pc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; R0 pc -> m (IAU 2015 B2). Uncertainty: stat and sys added in quadrature.",
+          "uncertainty": "+/-13 (stat) +/-22 (sys) pc"
+        }
+      },
+      "morphology": {
+        "model": "barred-spiral",
+        "visualRadiusM": 4.813657027126533e+20,
+        "classification": "approximate",
+        "source": {
+          "sourceName": "Bland-Hawthorn & Gerhard 2016 (thin-disc scale length)",
+          "sourceIdentifier": "arXiv:1602.07702",
+          "sourceUrl": "https://ar5iv.labs.arxiv.org/html/1602.07702",
+          "retrievalDate": "2026-11-30T21:03:03Z",
+          "license": "Published measurement (factual value); credit the authors.",
+          "originalUnit": "kpc",
+          "referenceFrame": "Galactocentric",
+          "referenceEpoch": "-",
+          "transformationNotes": "Visual extent = 6 x thin-disc scale length (2.6 kpc)."
+        }
+      }
+    },
+    {
+      "id": "m31",
+      "name": "Andromeda Galaxy (M31)",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "spiral",
+        "local-group",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M  31",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'AGN'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 0.18648334003194245,
+        "declinationRad": 0.7202755656824099,
+        "distanceM": 2.3482006395149305e+22,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M  31; position 2006AJ....131.1163S; distance 2021ApJ...920...84L (761 kpc, method not stated)",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; kpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+11/-11 kpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 3.394245339640504e+20
+      },
+      "photometry": {
+        "apparentMagnitudeV": 3.44,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "M  31; 2007ApJS..173..185G",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.03 mag"
+        }
+      },
+      "morphology": {
+        "model": "spiral",
+        "angularMajorAxisRad": 0.058040924275071425,
+        "angularMinorAxisRad": 0.02059197629144643,
+        "visualRadiusM": 6.816500472353759e+20,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M  31; 2003A&A...412...45P",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 0.6108652381980153
+      }
+    },
+    {
+      "id": "m33",
+      "name": "Triangulum Galaxy (M33)",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "spiral",
+        "local-group",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M  33",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'GiG'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 0.4094903544653392,
+        "declinationRad": 0.5351210049420722,
+        "distanceM": 2.5919691684527485e+22,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M  33; position 2020yCat.1350....0G; distance 2023ApJ...951..118B (840 kpc, method Cep     )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; kpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+11/-11 kpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 3.394245339640504e+20
+      },
+      "photometry": {
+        "apparentMagnitudeV": 5.72,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "M  33; 2007ApJS..173..185G",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.04 mag"
+        }
+      },
+      "morphology": {
+        "model": "spiral",
+        "angularMajorAxisRad": 0.01752892345419638,
+        "angularMinorAxisRad": 0.010320713643459802,
+        "visualRadiusM": 2.2717796272852664e+20,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M  33; 2003A&A...412...45P",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 0.3839724354387525
+      }
+    },
+    {
+      "id": "lmc",
+      "name": "Large Magellanic Cloud",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "irregular",
+        "local-group",
+        "satellite"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "NAME LMC",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'G'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 1.4118695539903796,
+        "declinationRad": -1.217473812275889,
+        "distanceM": 1.5465416038434731e+21,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "NAME LMC; position 2003A&A...412...45P; distance 2010ApJ...715..277B (50.12 kpc, method Cep     )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; kpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "not stated in SIMBAD mesDistance"
+        }
+      },
+      "photometry": {
+        "apparentMagnitudeV": 0.4,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "NAME LMC; 2012AJ....144....4M",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.1 mag"
+        }
+      },
+      "morphology": {
+        "model": "irregular",
+        "angularMajorAxisRad": 0.09390646883693796,
+        "angularMinorAxisRad": 0.07992735309508031,
+        "visualRadiusM": 7.266854015209051e+19,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "NAME LMC; 2014MNRAS.445..881C",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 2.9670597283903604
+      }
+    },
+    {
+      "id": "smc",
+      "name": "Small Magellanic Cloud",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "irregular",
+        "local-group",
+        "satellite"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "NAME SMC",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'G'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 0.2296562407415872,
+        "declinationRad": -1.270604543588683,
+        "distanceM": 1.8699206143837686e+21,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "NAME SMC; position 2003A&A...412...45P; distance 2005MNRAS.357..304H (60.6 kpc, method not stated)",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; kpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+1/-1 kpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 3.085677581491367e+19
+      },
+      "photometry": {
+        "apparentMagnitudeV": 2.2,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "NAME SMC; 2012AJ....144....4M",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.2 mag"
+        }
+      },
+      "morphology": {
+        "model": "irregular",
+        "angularMajorAxisRad": 0.045993303329872094,
+        "angularMinorAxisRad": 0.02708314666782201,
+        "visualRadiusM": 4.300949507702338e+19,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "NAME SMC; 2014MNRAS.445..881C",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 0.7853981633974483
+      }
+    },
+    {
+      "id": "ngc6822",
+      "name": "Barnard's Galaxy (NGC 6822)",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "irregular",
+        "local-group"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "NGC  6822",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'G'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 5.170261492512918,
+        "declinationRad": -0.2582665020235362,
+        "distanceM": 1.4566249591188148e+22,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "NGC  6822; position 2006AJ....131.1163S; distance 2010ApJ...715..277B (472.06 kpc, method Cep     )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; kpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+26.06/-26.06 kpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 8.041275777366503e+20
+      },
+      "photometry": {
+        "apparentMagnitudeV": 8.1,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "NGC  6822; 2012AJ....144....4M",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.2 mag"
+        }
+      },
+      "morphology": {
+        "model": "irregular",
+        "angularMajorAxisRad": 0.004014257279586958,
+        "angularMinorAxisRad": 0.0037466401276144944,
+        "visualRadiusM": 2.923637598908168e+19,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "NGC  6822; 2003A&A...412...45P",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        }
+      }
+    },
+    {
+      "id": "m51",
+      "name": "Whirlpool Galaxy (M51)",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "spiral",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M  51",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'Sy2'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 3.533760718863598,
+        "declinationRad": 0.8237126492459581,
+        "distanceM": 2.3512863170964218e+23,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M  51; position 2006AJ....131.1163S; distance 2010ApJS..190..233M (7.62 Mpc, method PNLF    )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; Mpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+0.35/-0.35 Mpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 1.0799871535219785e+22
+      },
+      "photometry": {
+        "apparentMagnitudeV": 8.36,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "M  51; 2007ApJS..173..185G",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.06 mag"
+        }
+      },
+      "morphology": {
+        "model": "spiral",
+        "angularMajorAxisRad": 0.002630731872648966,
+        "angularMinorAxisRad": 0.0022642709073718904,
+        "visualRadiusM": 3.092803711764841e+20,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M  51; 2023ApJS..269....3M",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 0.4886921905584123
+      }
+    },
+    {
+      "id": "m104",
+      "name": "Sombrero Galaxy (M104)",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "lenticular",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M 104",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'LIN'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 3.31608426241124,
+        "declinationRad": -0.20286057006678057,
+        "distanceM": 2.9468220903242556e+23,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M 104; position 2020A&A...644A.159C; distance 2025ApJ...978...77B (9.55 Mpc, method not stated)",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; Mpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+0.563/-0.563 Mpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 1.7372364783796397e+22
+      },
+      "photometry": {
+        "apparentMagnitudeV": 8,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "M 104; 2007ApJS..173..185G",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.06 mag"
+        }
+      },
+      "morphology": {
+        "model": "lenticular",
+        "angularMajorAxisRad": 0.002475458655745291,
+        "angularMinorAxisRad": 0.001457349925415265,
+        "visualRadiusM": 3.647369987776024e+20,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M 104; 2003A&A...412...45P",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 1.5707963267948966
+      }
+    },
+    {
+      "id": "m87",
+      "name": "Virgo A (M87)",
+      "objectType": "galaxy",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "galaxy",
+        "elliptical",
+        "virgo-cluster",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M  87",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'AGN'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 3.2760865174090386,
+        "declinationRad": 0.21626589866456172,
+        "distanceM": 5.0975393646237385e+23,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M  87; position 2020A&A...644A.159C; distance 2013AJ....146...86T (16.52 Mpc, method not stated)",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; Mpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+0.14/-0.14 Mpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 4.319948614087914e+21
+      },
+      "photometry": {
+        "apparentMagnitudeV": 8.63,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD flux (V)",
+          "sourceIdentifier": "M  87; 2007ApJS..173..185G",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "mag (V)",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Integrated V magnitude as listed by SIMBAD.",
+          "uncertainty": "+/-0.04 mag"
+        }
+      },
+      "morphology": {
+        "model": "elliptical",
+        "angularMajorAxisRad": 0.0018322321043332138,
+        "angularMinorAxisRad": 0.001665684060461655,
+        "visualRadiusM": 4.6699389449274524e+20,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M  87; 2023ApJS..269....3M",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 2.652900463031381
+      }
+    },
+    {
+      "id": "m42",
+      "name": "Orion Nebula (M42)",
+      "objectType": "nebula",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "nebula",
+        "emission",
+        "h-ii",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M  42",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'HII'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 1.462936724350899,
+        "declinationRad": -0.0940313587804465,
+        "distanceM": 1.336098392785762e+19,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M  42; position 2022A&A...661A..38P; distance 2020A&A...633A..51Z (433 pc, method plx     )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; pc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+12/-15 pc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 4.628516372237051e+17
+      },
+      "morphology": {
+        "model": "emission-nebula",
+        "angularMajorAxisRad": 0.019198621771937624,
+        "angularMinorAxisRad": 0.019198621771937624,
+        "visualRadiusM": 1.2826017807716069e+17,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M  42; 1989Sci...246.1066D",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 1.5707963267948966
+      }
+    },
+    {
+      "id": "ngc3372",
+      "name": "Carina Nebula (NGC 3372)",
+      "objectType": "nebula",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "nebula",
+        "emission",
+        "h-ii"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "NGC  3372",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'HII'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 2.8145055890171875,
+        "declinationRad": -1.0419605938132523,
+        "distanceM": 8.084475263507382e+19,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "NGC  3372; position 2019ApJ...870...32K; distance 2019ApJ...870...32K (2620 pc, method paral   )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; pc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+310/-250 pc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 9.565600502623238e+18
+      },
+      "morphology": {
+        "model": "emission-nebula",
+        "visualRadiusM": 1.2342710325965468e+18,
+        "classification": "fictional",
+        "source": {
+          "sourceName": "Illustrative presentation (no angular size in SIMBAD)",
+          "sourceIdentifier": "ngc3372",
+          "sourceUrl": "",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "Project-authored.",
+          "originalUnit": "pc",
+          "referenceFrame": "-",
+          "referenceEpoch": "-",
+          "transformationNotes": "Nominal visual radius chosen for presentation only."
+        }
+      }
+    },
+    {
+      "id": "m57",
+      "name": "Ring Nebula (M57)",
+      "objectType": "nebula",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "nebula",
+        "planetary",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M  57",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'PN'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 4.946197415115406,
+        "declinationRad": 0.5764671416853394,
+        "distanceM": 2.4304339470616752e+19,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M  57; position 2020yCat.1350....0G; distance 2020yCat.1350....0G (787.65 pc, method paral   )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; pc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+27.1732/-27.1732 pc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 8.384773405738122e+17
+      },
+      "morphology": {
+        "model": "planetary-nebula",
+        "angularMajorAxisRad": 0.00033539410459157697,
+        "angularMinorAxisRad": 0.00033539410459157697,
+        "visualRadiusM": 4075766125425255.5,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M  57; 2008ApJ...689..194S",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 1.5707963267948966
+      }
+    },
+    {
+      "id": "m1",
+      "name": "Crab Nebula (M1)",
+      "objectType": "nebula",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "nebula",
+        "supernova-remnant",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "M   1",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'SNR'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 1.4596607413449056,
+        "declinationRad": 0.3842761227285995,
+        "distanceM": 6.171355162982734e+19,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "M   1; position 2022A&A...661A..38P; distance 1973PASP...85..579T (2 kpc, method not stated)",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; kpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "not stated in SIMBAD mesDistance"
+        }
+      },
+      "morphology": {
+        "model": "supernova-remnant",
+        "angularMajorAxisRad": 0.0020362174606600512,
+        "angularMinorAxisRad": 0.001454441043328608,
+        "visualRadiusM": 6.283112740310659e+16,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "M   1; 2014BASI...42...47G",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        }
+      }
+    },
+    {
+      "id": "m45",
+      "name": "Pleiades (M45)",
+      "objectType": "cluster",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "cluster",
+        "open-cluster",
+        "messier"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "Cl Melotte   22",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'OpC'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 0.9888744653591205,
+        "declinationRad": 0.4219866761745512,
+        "distanceM": 4.165664735013346e+18,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "Cl Melotte   22; position 2023A&A...674A..37G; distance 2021MNRAS.504..356D (135 pc, method paral   )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; pc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+1/-1 pc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 3.085677581491367e+16
+      },
+      "morphology": {
+        "model": "open-cluster",
+        "angularMajorAxisRad": 0.02235766771804736,
+        "angularMinorAxisRad": 0.02235766771804736,
+        "visualRadiusM": 4.6569213862463416e+16,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "Cl Melotte   22; 2021MNRAS.504..356D",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        }
+      }
+    },
+    {
+      "id": "ngc5139",
+      "name": "Omega Centauri (NGC 5139)",
+      "objectType": "cluster",
+      "parentId": null,
+      "classification": "observed",
+      "tags": [
+        "cluster",
+        "globular-cluster"
+      ],
+      "source": {
+        "sourceName": "SIMBAD",
+        "sourceIdentifier": "NGC  5139",
+        "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+        "retrievalDate": "2026-11-30T21:02:54Z",
+        "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+        "originalUnit": "-",
+        "referenceFrame": "ICRS",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "SIMBAD object type 'GlC'."
+      },
+      "astrometry": {
+        "referenceFrame": "icrs",
+        "rightAscensionRad": 3.5202767413950022,
+        "declinationRad": -0.8286731173869667,
+        "distanceM": 1.6014666647940196e+20,
+        "classification": "observed",
+        "source": {
+          "sourceName": "SIMBAD basic (ICRS position) and mesDistance (published distance)",
+          "sourceIdentifier": "NGC  5139; position 2010AJ....140.1830G; distance 2015ApJ...812..149W (5.19 kpc, method PM      )",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "deg; kpc",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "RA/Dec deg->rad; distance -> m with 1 pc = 3.0856775814913673e16 m (IAU 2015 B2).",
+          "uncertainty": "+0.07/-0.08 kpc (SIMBAD mesDistance)"
+        },
+        "distanceUncertaintyM": 2.4685420651930936e+18
+      },
+      "morphology": {
+        "model": "globular-cluster",
+        "angularMajorAxisRad": 0.010559241974565692,
+        "angularMinorAxisRad": 0.010559241974565692,
+        "visualRadiusM": 8.455215575373751e+17,
+        "classification": "derived",
+        "source": {
+          "sourceName": "SIMBAD basic (galdim)",
+          "sourceIdentifier": "NGC  5139; 1989Sci...246.1066D",
+          "sourceUrl": "https://simbad.cds.unistra.fr/simbad/ (TAP queried through the CDS mirror simbad.idia.ac.za)",
+          "retrievalDate": "2026-11-30T21:02:54Z",
+          "license": "SIMBAD database, CDS, Strasbourg Astronomical Observatory, France (Wenger et al. 2000, A&AS 143, 9): free use with this acknowledgement. Values are factual measurements credited to the cited publications.",
+          "originalUnit": "arcmin, deg",
+          "referenceFrame": "ICRS",
+          "referenceEpoch": "J2000.0",
+          "transformationNotes": "Visual radius = distance x tan(major axis / 2); arcmin->rad. The particle appearance generated from this block is illustrative."
+        },
+        "positionAngleRad": 1.5707963267948966
+      }
+    }
+  ]
+}

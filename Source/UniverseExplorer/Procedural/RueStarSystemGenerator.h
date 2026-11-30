@@ -46,8 +46,19 @@ namespace Rue::Procedural
 	/** The star alone (used for population statistics). */
 	UNIVERSEEXPLORER_API FRueGeneratedStar GenerateStar(const FRueGenerationProfile& Profile, uint64 Seed);
 
+	/** A main-sequence star of the given profile class and mass (the relations GenerateStar uses). */
+	UNIVERSEEXPLORER_API FRueGeneratedStar MakeStar(const FRueGenerationProfile& Profile, int32 ClassIndex, double MassSolar);
+
 	/** The whole system as catalog JSON. */
 	UNIVERSEEXPLORER_API FRueGeneratedSystem GenerateSystem(const FRueGenerationProfile& Profile, uint64 Seed);
+
+	/**
+	 * The system around a star chosen elsewhere (M7: a star of the procedural galaxy). Planets and
+	 * moons come from Seed exactly as in GenerateSystem; IDs start with DatasetId and Placement is
+	 * recorded in the provenance and description.
+	 */
+	UNIVERSEEXPLORER_API FRueGeneratedSystem GenerateSystemAroundStar(const FRueGenerationProfile& Profile, uint64 Seed, const FRueGeneratedStar& Star,
+		const FRueObjectId& DatasetId, const FString& Name, const FString& Placement);
 
 	/** "proc.<profile key>.s<16 hex digits>" */
 	UNIVERSEEXPLORER_API FRueObjectId MakeDatasetId(const FRueGenerationProfile& Profile, uint64 Seed);

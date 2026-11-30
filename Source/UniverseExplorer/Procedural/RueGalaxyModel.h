@@ -1,0 +1,228 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/RueObjectId.h"
+#include "Procedural/RueGenerationProfile.h"
+#include "Procedural/RueStarSystemGenerator.h"
+
+/** One sourced structural parameter of the galaxy profile (shown in the inspector). */
+struct FRueGalaxyParameter
+{
+	FString Name;
+	double Value = 0.0;
+	FString Unit;
+	FString Classification;
+	FString Source;
+};
+
+/**
+ * Milky Way model ("rue.galaxy-profile", schema 1, Content/Data/Profiles): published structure
+ * (Bland-Hawthorn & Gerhard 2016, GRAVITY 2019, Bennett & Bovy 2019, Reyle et al. 2021) plus an
+ * illustrative spiral pattern and the rendering budget. Built by Tools/Data/build_deep_sky_catalog.py.
+ */
+struct FRueGalaxyProfile
+{
+	static constexpr int32 SupportedSchemaVersion = 1;
+
+	FString ProfileId;
+	int32 ProfileVersion = 1;
+	FString Description;
+
+	double CentreDistancePc = 0.0;
+	double SunHeightPc = 0.0;
+	double LocalSystemDensityPerPc3 = 0.0;
+	double ThinDiskScaleLengthPc = 0.0;
+	double ThinDiskScaleHeightPc = 0.0;
+	double ThickDiskScaleLengthPc = 0.0;
+	double ThickDiskScaleHeightPc = 0.0;
+	double ThickDiskLocalDensityRatio = 0.0;
+	double BulgeFraction = 0.0;
+	double BarHalfLengthPc = 0.0;
+	double BarAngleDeg = 0.0;
+	double BarScaleHeightPc = 0.0;
+	double DiskOuterRadiusPc = 0.0;
+
+	int32 ArmCount = 4;
+	double ArmPitchDeg = 12.0;
+	double ArmAmplitude = 0.6;
+
+	uint64 Seed = 1;
+	double LimitingMagnitude = 7.0;
+	double MaxGenerationRadiusPc = 1500.0;
+	double MinCellEdgePc = 2.0;
+	double ProximityRadiusPc = 5.0;
+	double SunExclusionRadiusPc = 1.0;
+	int32 IntegratedLightParticles = 120000;
+
+	/** The structural parameters with unit, classification and source, in file order. */
+	TArray<FRueGalaxyParameter> Parameters;
+
+	/** ID-safe key, e.g. "milkyway-v1". */
+	FString Key() const;
+};
+
+/** One luminosity band of the layered star population (brightness LOD). */
+struct FRueGalaxyBand
+{
+	/** Band covers luminosities [10^Exponent, 10^(Exponent+1)) Lsun. */
+	int32 Exponent = 0;
+	double LuminosityMinSolar = 0.0;
+	double LuminosityMaxSolar = 0.0;
+	/** Fraction of all star systems whose star falls in the band. */
+	double Fraction = 0.0;
+	/** Stars of this band are generated within this distance of the camera, in cubic cells of CellEdgePc. */
+	double GenerationRadiusPc = 0.0;
+	double CellEdgePc = 0.0;
+	/** Per spectral class of the star profile: weight and mass range inside the band (weight 0 = absent). */
+	TArray<double> ClassWeights;
+	TArray<double> ClassMassMinSolar;
+	TArray<double> ClassMassMaxSolar;
+};
+
+struct FRueGalaxyCellKey
+{
+	int32 Band = 0;
+	FIntVector Cell = FIntVector::ZeroValue;
+
+	bool operator==(const FRueGalaxyCellKey& Other) const { return Band == Other.Band && Cell == Other.Cell; }
+	friend uint32 GetTypeHash(const FRueGalaxyCellKey& Key)
+	{
+		return HashCombine(HashCombine(::GetTypeHash(Key.Band), ::GetTypeHash(Key.Cell.X)), HashCombine(::GetTypeHash(Key.Cell.Y), ::GetTypeHash(Key.Cell.Z)));
+	}
+};
+
+/** One procedural star system of the galaxy (its star; planets are generated when visited). */
+struct FRueGalaxyStar
+{
+	FRueObjectId Id;
+	FString Name;
+	FRueGalaxyCellKey Cell;
+	int32 Index = 0;
+	/** Galactocentric position (pc). */
+	FVector3d PositionPc = FVector3d::ZeroVector;
+	/** Seed of the system generated around the star (Rue::Procedural::GenerateSystemAroundStar). */
+	uint64 SystemSeed = 0;
+	Rue::Procedural::FRueGeneratedStar Star;
+	int32 ClassIndex = INDEX_NONE;
+	FColor Color = FColor::White;
+};
+
+/** A point sprite of a particle model: integrated light or deep-sky imagery (illustrative). */
+struct FRueGalaxyParticle
+{
+	/** Offset from the model's anchor (pc, galactocentric axes for the galaxy, object axes for deep-sky models). */
+	FVector3d PositionPc = FVector3d::ZeroVector;
+	double LuminositySolar = 0.0;
+	/** Physical radius (pc); 0 draws a point. */
+	double RadiusPc = 0.0;
+	FLinearColor Color = FLinearColor::White;
+};
+
+namespace Rue::Galaxy
+{
+	inline constexpr const TCHAR* ProfileSchemaName = TEXT("rue.galaxy-profile");
+	inline constexpr const TCHAR* GeneratorName = TEXT("rue.galaxy");
+	/** Bump on any change that alters generated stars for an existing profile (the determinism tests pin this). */
+	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.0.0");
+	inline constexpr const TCHAR* DefaultProfilePath = TEXT("Data/Profiles/rue.profile.galaxy.milkyway.json");
+	/** Nominal solar bolometric absolute magnitude (IAU 2015 Resolution B2). */
+	inline constexpr double SunBolometricMagnitude = 4.74;
+
+	UNIVERSEEXPLORER_API bool ParseProfileJson(const FString& Text, FRueGalaxyProfile& OutProfile, TArray<FString>& OutErrors);
+	UNIVERSEEXPLORER_API bool LoadProfileFile(const FString& Path, FRueGalaxyProfile& OutProfile, TArray<FString>& OutErrors);
+
+	/** Distance (pc) at which a star of LuminositySolar reaches apparent bolometric magnitude LimitingMagnitude (no extinction). */
+	UNIVERSEEXPLORER_API double VisibilityDistancePc(double LuminositySolar, double LimitingMagnitude);
+}
+
+/**
+ * Procedural Milky Way (M7, ADR-025). Pure, deterministic, thread-safe const queries.
+ *
+ * Density: thin and thick exponential discs (truncated at DiskOuterRadiusPc) normalised to the
+ * sourced local density of star systems at the Sun, the thin disc modulated by an illustrative
+ * logarithmic spiral, and an exponential bar/bulge holding BulgeFraction of all systems.
+ *
+ * Layered population (brightness LOD, after the visibility of stars): stars are split into
+ * luminosity decades; a band's stars are generated only in cubic cells within the distance at which
+ * they are brighter than the limiting magnitude (bounded below by the proximity radius and above by
+ * the maximum generation radius). Each cell is an independent stream keyed by (band, cell), so any
+ * star can be regenerated from its ID. The rest of the galaxy is integrated light.
+ */
+class UNIVERSEEXPLORER_API FRueGalaxyModel
+{
+public:
+	/** Maximum stars generated in one cell; denser cells keep a deterministic subset (the integrated light shows the rest). */
+	static constexpr int32 MaxStarsPerCell = 2048;
+
+	bool Initialize(const FRueGalaxyProfile& InGalaxy, const FRueGenerationProfile& InStars, const FVector3d& InSunPositionPc, FString* OutError = nullptr);
+	bool IsValid() const { return bValid; }
+
+	const FRueGalaxyProfile& GetProfile() const { return Galaxy; }
+	const FRueGenerationProfile& GetStarProfile() const { return Stars; }
+	FVector3d GetSunPositionPc() const { return SunPositionPc; }
+
+	// --- Density (star systems per cubic parsec, galactocentric pc) ---
+	double ThinDiskDensity(const FVector3d& PositionPc) const;
+	double ThickDiskDensity(const FVector3d& PositionPc) const;
+	double BulgeDensity(const FVector3d& PositionPc) const;
+	double DensityPerPc3(const FVector3d& PositionPc) const;
+	/** Spiral modulation of the thin disc (azimuthal mean 1, equal to 1 at the Sun). */
+	double ArmFactor(double CylindricalRadiusPc, double AzimuthRad) const;
+	double GetThinDiskSystems() const { return ThinSystems; }
+	double GetThickDiskSystems() const { return ThickSystems; }
+	double GetBulgeSystems() const { return BulgeSystems; }
+	double GetTotalSystems() const { return ThinSystems + ThickSystems + BulgeSystems; }
+	/** Mean main-sequence luminosity per system from the star profile (Lsun). */
+	double GetMeanLuminositySolar() const { return MeanLuminositySolar; }
+
+	// --- Layered star population ---
+	const TArray<FRueGalaxyBand>& GetBands() const { return Bands; }
+	/** Cells of a band within its generation radius of the camera. */
+	void CellsAround(int32 Band, const FVector3d& CameraPc, TArray<FIntVector>& OutCells) const;
+	/** Expected number of systems of the band in the cell (before the per-cell cap). */
+	double ExpectedStars(const FRueGalaxyCellKey& Key) const;
+	/**
+	 * The cell's stars, in generation order (deterministic; stars inside the Sun exclusion zone are
+	 * omitted). bWithIdentity = false skips the ID and name strings (renderer fast path).
+	 */
+	void GenerateCell(const FRueGalaxyCellKey& Key, TArray<FRueGalaxyStar>& OutStars, bool bWithIdentity = true) const;
+	/** Every generated star within RadiusPc of CenterPc, nearest first. */
+	void StarsNear(const FVector3d& CenterPc, double RadiusPc, TArray<FRueGalaxyStar>& OutStars) const;
+
+	/** "proc.<key>.b<exponent>.c<x>_<y>_<z>.k<index>"; negative numbers are written "n<value>". */
+	FRueObjectId MakeStarId(const FRueGalaxyCellKey& Key, int32 Index) const;
+	bool TryParseStarId(const FRueObjectId& Id, FRueGalaxyCellKey& OutKey, int32& OutIndex) const;
+	/** Regenerates the star an ID names; false if the ID is malformed or names no generated star. */
+	bool FindStar(const FRueObjectId& Id, FRueGalaxyStar& OutStar) const;
+	/** "proc.<key>": every star ID and every visited system ID starts with it. */
+	FString GetIdPrefix() const;
+
+	/** The system generated around a galaxy star (its dataset ID is the star ID). */
+	Rue::Procedural::FRueGeneratedSystem GenerateSystemFor(const FRueGalaxyStar& Star) const;
+
+	// --- Integrated light (whole galaxy) ---
+	/** IntegratedLightParticles samples of the density, each carrying an equal share of the total luminosity. */
+	void GenerateIntegratedLight(TArray<FRueGalaxyParticle>& OutParticles) const;
+
+private:
+	uint64 CellHash(const FRueGalaxyCellKey& Key) const;
+	FVector3d SampleInCell(const FRueGalaxyCellKey& Key, class FRueRandom& Random, double DensityBound) const;
+	double CellDensityBound(const FRueGalaxyCellKey& Key) const;
+
+	FRueGalaxyProfile Galaxy;
+	FRueGenerationProfile Stars;
+	FVector3d SunPositionPc = FVector3d::ZeroVector;
+	TArray<FRueGalaxyBand> Bands;
+
+	double ThinNorm = 0.0;
+	double ThickNorm = 0.0;
+	double BulgeNorm = 0.0;
+	double BarA = 0.0, BarB = 0.0, BarC = 0.0;
+	FVector3d BarAxis = FVector3d(1.0, 0.0, 0.0);
+	FVector3d BarSide = FVector3d(0.0, 1.0, 0.0);
+	double ArmReferenceRadiusPc = 1.0;
+	double ArmPhaseRad = 0.0;
+	double ThinSystems = 0.0, ThickSystems = 0.0, BulgeSystems = 0.0;
+	double MeanLuminositySolar = 0.0;
+	bool bValid = false;
+};

@@ -18,6 +18,8 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "Astronomy/RueUnits.h"
+#include "Rendering/RueGalaxyView.h"
 #include "Rendering/RueSystemView.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "UI/SRueMainOverlay.h"
@@ -32,7 +34,12 @@ namespace
 		ToggleUiName(TEXT("ToggleUi")), ToggleOrbitsName(TEXT("ToggleOrbits")), ToggleLabelsName(TEXT("ToggleLabels")),
 		ToggleModeName(TEXT("ToggleMode")), ToggleDebugName(TEXT("ToggleDebug")), RollName(TEXT("Roll")), ToggleShipName(TEXT("ToggleShip")),
 		LandName(TEXT("Land")), BookmarkName(TEXT("Bookmark")), MapName(TEXT("Map")), QuickSaveName(TEXT("QuickSave")), QuickLoadName(TEXT("QuickLoad")),
-		NewSystemName(TEXT("NewSystem")), HomeSystemName(TEXT("HomeSystem"));
+		NewSystemName(TEXT("NewSystem")), HomeSystemName(TEXT("HomeSystem")), GalaxyMapName(TEXT("GalaxyMap"));
+
+	/** Galaxy map: the Milky Way seen from this far above its north pole (pc). */
+	constexpr double GalaxyMapDistancePc = 45000.0;
+	/** "New system" picks a random galaxy star within this distance of the camera (pc). */
+	constexpr double NewSystemSearchRadiusPc = 50.0;
 }
 
 ARuePlayerController::ARuePlayerController()
@@ -138,6 +145,8 @@ void ARuePlayerController::CreateInputActions()
 	// M6: procedural systems.
 	Map(MakeAction(TEXT("NewSystem"), Bool), EKeys::G);
 	Map(MakeAction(TEXT("HomeSystem"), Bool), EKeys::Home);
+	// M7: galaxy map.
+	Map(MakeAction(TEXT("GalaxyMap"), Bool), EKeys::N);
 }
 
 void ARuePlayerController::SetupInputComponent()
@@ -177,6 +186,7 @@ void ARuePlayerController::SetupInputComponent()
 	Input->BindAction(Actions[QuickLoadName], ETriggerEvent::Started, this, &ARuePlayerController::OnQuickLoad);
 	Input->BindAction(Actions[NewSystemName], ETriggerEvent::Started, this, &ARuePlayerController::OnNewSystem);
 	Input->BindAction(Actions[HomeSystemName], ETriggerEvent::Started, this, &ARuePlayerController::OnHomeSystem);
+	Input->BindAction(Actions[GalaxyMapName], ETriggerEvent::Started, this, &ARuePlayerController::OnGalaxyMap);
 }
 
 void ARuePlayerController::BeginPlay()
@@ -218,6 +228,12 @@ void ARuePlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (bInitialViewSet)
 	{
+		const double Now = FPlatformTime::Seconds();
+		if (Now >= NextSystemEntryCheckS)
+		{
+			NextSystemEntryCheckS = Now + 0.25;
+			UpdateSystemEntry();
+		}
 		return;
 	}
 	ARueExplorerPawn* Explorer = GetExplorerPawn();
@@ -309,6 +325,7 @@ FRueObjectId ARuePlayerController::GetSelectedId() const
 void ARuePlayerController::FocusOn(const FRueObjectId& Id)
 {
 	bMapView = false; // flying to a body leaves the map without restoring the old view
+	bGalaxyMap = false;
 	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
 	{
 		Explorer->FocusOn(Id);
@@ -387,29 +404,55 @@ FRueObjectId ARuePlayerController::PickAt(const FVector2D& ScreenPosition) const
 	}
 	double BestDistance = TNumericLimits<double>::Max();
 	FRueObjectId Best;
-	for (const FRueBodyPlacement& Placement : View->GetPlacements())
+	auto Consider = [&](const FRueObjectId& Id, const FVector& PositionUU, double AngularRadiusRad, double MaxRadiusPixels)
 	{
 		FVector2D Screen;
-		if (!ProjectWorldLocationToScreen(Placement.PositionUU, Screen))
+		if (!ProjectWorldLocationToScreen(PositionUU, Screen))
 		{
-			continue;
+			return;
 		}
 		FVector2D EdgeScreen;
 		double RadiusPixels = 0.0;
-		const FVector Edge = Placement.PositionUU + PlayerCameraManager->GetCameraRotation().Quaternion().GetRightVector()
-			* (Placement.PositionUU.Size() * FMath::Tan(Placement.AngularRadiusRad));
+		const FVector Edge = PositionUU + PlayerCameraManager->GetCameraRotation().Quaternion().GetRightVector()
+			* (PositionUU.Size() * FMath::Tan(FMath::Min(AngularRadiusRad, 1.4)));
 		if (ProjectWorldLocationToScreen(Edge, EdgeScreen))
 		{
-			RadiusPixels = (EdgeScreen - Screen).Size();
+			RadiusPixels = FMath::Min((EdgeScreen - Screen).Size(), MaxRadiusPixels);
 		}
 		const double Distance = (Screen - ScreenPosition).Size();
 		if (Distance <= FMath::Max(14.0, RadiusPixels) && Distance < BestDistance)
 		{
 			BestDistance = Distance;
-			Best = Placement.Id;
+			Best = Id;
+		}
+	};
+	for (const FRueBodyPlacement& Placement : View->GetPlacements())
+	{
+		Consider(Placement.Id, Placement.PositionUU, Placement.AngularRadiusRad, TNumericLimits<double>::Max());
+	}
+	// Galaxy-scale markers (M7). Extended objects are picked within at most 60 px of their centre, so a
+	// galaxy filling the screen does not swallow every click.
+	if (const ARueGalaxyView* Galaxy = GetGalaxyView())
+	{
+		for (const FRueGalaxyMarker& Marker : Galaxy->GetMarkers())
+		{
+			Consider(Marker.Id, Marker.PositionUU, Marker.AngularRadiusRad, 60.0);
 		}
 	}
 	return Best;
+}
+
+ARueGalaxyView* ARuePlayerController::GetGalaxyView() const
+{
+	if (!CachedGalaxyView.IsValid() && GetWorld())
+	{
+		for (TActorIterator<ARueGalaxyView> It(GetWorld()); It; ++It)
+		{
+			CachedGalaxyView = *It;
+			break;
+		}
+	}
+	return CachedGalaxyView.Get();
 }
 
 void ARuePlayerController::OnLook(const FInputActionValue& Value)
@@ -605,11 +648,22 @@ int32 ARuePlayerController::AddBookmark(const FString& Name)
 		URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
 		if (Explorer && Simulation)
 		{
-			const int32 Index = Simulation->GetEphemeris().FindIndex(Explorer->IsShipActive() ? Explorer->GetShipReferenceId() : Explorer->GetFocusId());
+			const FRueObjectId Anchor = Explorer->IsShipActive() ? Explorer->GetShipReferenceId() : Explorer->GetFocusId();
+			const int32 Index = Simulation->GetEphemeris().FindIndex(Anchor);
+			const URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+			FRueGalaxyStar Star;
 			if (Index != INDEX_NONE)
 			{
 				Label = FString::Printf(TEXT("%s%s"), *Simulation->GetEphemeris().GetRecord(Index).Name,
 					Explorer->IsShipActive() ? TEXT(" (ship)") : TEXT(""));
+			}
+			else if (const FRueCelestialBodyRecord* Record = Universe ? Universe->FindRecordAnywhere(Anchor) : nullptr)
+			{
+				Label = Record->Name; // deep-sky object (M7)
+			}
+			else if (Universe && Universe->FindGalaxyStar(Anchor, Star))
+			{
+				Label = Star.Name; // galaxy star (M7)
 			}
 		}
 	}
@@ -661,6 +715,29 @@ bool ARuePlayerController::GenerateSystem(TOptional<uint64> Seed)
 	{
 		return false;
 	}
+	// M7: without a seed, visit a random star of the procedural galaxy near the camera.
+	const FRueGalaxyModel* Model = Universe->GetGalaxyModel();
+	if (!Seed.IsSet() && Model)
+	{
+		TArray<FRueGalaxyStar> Candidates;
+		Model->StarsNear(Universe->SystemToGalactocentricPc(Explorer->GetCameraPositionM()), NewSystemSearchRadiusPc, Candidates);
+		Candidates.RemoveAll([Universe](const FRueGalaxyStar& Star)
+		{
+			return Universe->GetActiveGalaxyStar().IsSet() && Universe->GetActiveGalaxyStar()->Id == Star.Id;
+		});
+		if (!Candidates.IsEmpty())
+		{
+			FRueRandom Random(FRueRandom::Mix(FPlatformTime::Cycles64() ^ static_cast<uint64>(FDateTime::UtcNow().GetTicks())));
+			const FRueGalaxyStar& Chosen = Candidates[FMath::Min(static_cast<int32>(Random.Uniform() * Candidates.Num()), Candidates.Num() - 1)];
+			if (!VisitGalaxyStar(Chosen.Id, false))
+			{
+				return false;
+			}
+			ClearSelection();
+			SetOpeningView();
+			return true;
+		}
+	}
 	// A fresh seed from the wall clock when none is given; the seed is shown and saved, so the system can be revisited.
 	const uint64 ChosenSeed = Seed.IsSet() ? *Seed : FRueRandom::Mix(FPlatformTime::Cycles64() ^ static_cast<uint64>(FDateTime::UtcNow().GetTicks()));
 	FString Error;
@@ -702,8 +779,183 @@ bool ARuePlayerController::ReturnToSol()
 		return false;
 	}
 	bMapView = false;
+	bGalaxyMap = false;
 	ClearSelection();
 	SetOpeningView();
 	Exploration->PostMessage(TEXT("Back in the solar system."));
 	return true;
 }
+
+// --- M7 galaxy scale --------------------------------------------------------------------------
+
+FVector3d ARuePlayerController::FrameShiftSince(const FVector3d& PreviousOriginPc) const
+{
+	const URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	// A point at the previous origin, expressed in the new frame: every old position moves by this.
+	return Universe ? Universe->GalactocentricPcToSystemM(PreviousOriginPc) : FVector3d::ZeroVector;
+}
+
+bool ARuePlayerController::VisitGalaxyStar(const FRueObjectId& StarId, bool bFlyTo)
+{
+	URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	URueExplorationSubsystem* Exploration = GetExploration();
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	if (!Universe || !Exploration || !Explorer)
+	{
+		return false;
+	}
+	FRueObjectId StarBody;
+	FRueObjectId::TryParse(StarId.ToString() + TEXT(".star"), StarBody);
+	if (Universe->GetActiveGalaxyStar().IsSet() && Universe->GetActiveGalaxyStar()->Id == StarId)
+	{
+		if (bFlyTo)
+		{
+			SelectObject(StarBody);
+			FocusOn(StarBody);
+		}
+		return true;
+	}
+	const FVector3d PreviousOriginPc = Universe->GetActiveSystemOriginPc();
+	const bool bWasSelected = GetSelectedId() == StarId;
+	if (Explorer->IsShipActive())
+	{
+		Explorer->ExitShip();
+	}
+	FString Error;
+	if (!Universe->ActivateGalaxyStarSystem(StarId, &Error))
+	{
+		Exploration->PostMessage(Error, true);
+		return false;
+	}
+	// Same place in the galaxy, new frame: the camera does not jump.
+	Explorer->ShiftFrame(FrameShiftSince(PreviousOriginPc));
+	if (!Explorer->CanLocate(Explorer->GetFocusId()) && Explorer->GetCameraMode() == ERueCameraMode::Orbit && !Explorer->IsTransitioning())
+	{
+		Explorer->SetCameraMode(ERueCameraMode::Free); // the old focus belonged to the previous system
+	}
+	bMapView = false;
+	bGalaxyMap = false;
+	if (bWasSelected || bFlyTo)
+	{
+		SelectObject(StarBody);
+	}
+	if (bFlyTo)
+	{
+		FocusOn(StarBody);
+	}
+	Exploration->PostMessage(FString::Printf(TEXT("Entered %s: a procedural star system of the procedural Milky Way (not observed), %d objects."),
+		*Universe->GetActiveSystemName(), Universe->GetCatalog().NumObjects()));
+	return true;
+}
+
+void ARuePlayerController::UpdateSystemEntry()
+{
+	URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	const ARueGalaxyView* Galaxy = GetGalaxyView();
+	if (!Universe || !Explorer || !Galaxy || !Universe->GetGalaxyModel() || Explorer->IsShipActive())
+	{
+		return;
+	}
+	const FVector3d Camera = Explorer->GetCameraPositionM();
+	const double FromActiveM = Camera.Size(); // the active system's star sits at its origin
+	// A galaxy star closer than the active system's star, within the entry distance.
+	const FRueObjectId& NearestId = Galaxy->GetNearestStarId();
+	const double NearestM = Galaxy->GetNearestStarDistancePc() * Rue::Units::MetersPerParsec;
+	const bool bAlreadyActive = Universe->GetActiveGalaxyStar().IsSet() && Universe->GetActiveGalaxyStar()->Id == NearestId;
+	if (NearestId.IsValid() && NearestM > 0.0 && NearestM < SystemEntryDistanceM && NearestM < FromActiveM && !bAlreadyActive)
+	{
+		VisitGalaxyStar(NearestId, false);
+		return;
+	}
+	// The Sun, when another system is loaded.
+	if (Universe->GetActiveProceduralSeed().IsSet())
+	{
+		FVector3d SunM;
+		double RadiusM = 0.0;
+		if (Universe->LocateGalaxyObject(Universe->GetHomeStarId(), SunM, RadiusM))
+		{
+			const double ToSun = (SunM - Camera).Size();
+			if (ToSun < SystemEntryDistanceM && ToSun < FromActiveM)
+			{
+				const FVector3d PreviousOriginPc = Universe->GetActiveSystemOriginPc();
+				if (Universe->ActivateStartupSystem())
+				{
+					Explorer->ShiftFrame(FrameShiftSince(PreviousOriginPc));
+					if (!Explorer->CanLocate(Explorer->GetFocusId()) && Explorer->GetCameraMode() == ERueCameraMode::Orbit && !Explorer->IsTransitioning())
+					{
+						Explorer->SetCameraMode(ERueCameraMode::Free);
+					}
+					if (URueExplorationSubsystem* Exploration = GetExploration())
+					{
+						Exploration->PostMessage(TEXT("Entered the solar system."));
+					}
+				}
+			}
+		}
+	}
+}
+
+void ARuePlayerController::ToggleGalaxyMap()
+{
+	URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	URueExplorationSubsystem* Exploration = GetExploration();
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	if (!Universe || !Exploration || !Explorer || !Universe->GetGalacticFrame().IsValid())
+	{
+		return;
+	}
+	if (bGalaxyMap)
+	{
+		bGalaxyMap = false;
+		FString Error;
+		if (Universe->EnsureObjectLoaded(PreGalaxyMapView.AnchorId, &Error) && Explorer->ApplyView(PreGalaxyMapView, &Error))
+		{
+			Exploration->PostMessage(TEXT("Back to the previous view."));
+		}
+		else
+		{
+			Exploration->PostMessage(Error, true);
+		}
+		return;
+	}
+	if (Explorer->IsShipActive())
+	{
+		Explorer->ExitShip();
+	}
+	PreGalaxyMapView = Explorer->CaptureView();
+	FRueObjectId Home;
+	FRueObjectId::TryParse(Rue::Galaxy::HomeGalaxyId, Home);
+	// Look down on the disc from the Galactic north pole (its direction in the system's ecliptic axes).
+	const FVector3d Pole = Universe->GetGalacticFrame().GetEclipticToGalactocentric().ApplyInverse(FVector3d(0.0, 0.0, 1.0));
+	Explorer->SnapToFocus(Home, GalaxyMapDistancePc * Rue::Units::MetersPerParsec, FMath::Atan2(Pole.Y, Pole.X), FMath::Asin(FMath::Clamp(Pole.Z, -1.0, 1.0)));
+	bGalaxyMap = true;
+	bMapView = false;
+	Exploration->PostMessage(TEXT("Galaxy map: the Milky Way face-on from 45 kpc above its north pole. Its stars are a procedural model, not a catalog; N returns."));
+}
+
+FString ARuePlayerController::GetScaleBandName() const
+{
+	const URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	const ARueExplorerPawn* Explorer = GetExplorerPawn();
+	if (!Universe || !Explorer)
+	{
+		return FString();
+	}
+	const FVector3d Camera = Explorer->GetCameraPositionM();
+	const double FromSystemM = Camera.Size();
+	if (FromSystemM < 200.0 * Rue::Units::MetersPerAstronomicalUnit)
+	{
+		const double Altitude = Explorer->GetAltitudeAboveFocusM();
+		return Altitude >= 0.0 && Altitude < 1.0e8 ? TEXT("Planet approach") : TEXT("Stellar system");
+	}
+	// Galactocentric distance decides the outer bands (the Milky Way's halo and satellites lie within ~100 kpc).
+	const double FromCentrePc = Universe->SystemToGalactocentricPc(Camera).Size();
+	if (FromCentrePc < 100000.0)
+	{
+		return FromSystemM < 1000.0 * Rue::Units::MetersPerParsec ? TEXT("Interstellar neighbourhood") : TEXT("Galaxy");
+	}
+	return FromCentrePc < 1.5e6 ? TEXT("Local Group") : TEXT("Extragalactic");
+}
+
+void ARuePlayerController::OnGalaxyMap(const FInputActionValue&) { ToggleGalaxyMap(); }

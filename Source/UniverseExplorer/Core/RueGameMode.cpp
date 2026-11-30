@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "Exploration/RueExplorerPawn.h"
 #include "Exploration/RuePlayerController.h"
+#include "Rendering/RueGalaxyView.h"
 #include "Rendering/RueSpacecraftView.h"
 #include "Rendering/RueSystemView.h"
 #include "UI/RueHUD.h"
@@ -21,6 +22,7 @@ void ARueGameMode::StartPlay()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	SystemView = GetWorld()->SpawnActor<ARueSystemView>(ARueSystemView::StaticClass(), FTransform::Identity, Params);
 	SpacecraftView = GetWorld()->SpawnActor<ARueSpacecraftView>(ARueSpacecraftView::StaticClass(), FTransform::Identity, Params);
+	GalaxyView = GetWorld()->SpawnActor<ARueGalaxyView>(ARueGalaxyView::StaticClass(), FTransform::Identity, Params);
 
 	// Space has no ambient reference for auto exposure: fix exposure, keep bloom restrained (ART_DIRECTION.md).
 	PostProcess = GetWorld()->SpawnActor<APostProcessVolume>(APostProcessVolume::StaticClass(), FTransform::Identity, Params);

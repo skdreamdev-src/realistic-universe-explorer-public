@@ -6,6 +6,7 @@
 
 class ARueSystemView;
 class ARueSpacecraftView;
+class ARueGalaxyView;
 class APostProcessVolume;
 
 /**
@@ -25,10 +26,14 @@ public:
 
 	ARueSystemView* GetSystemView() const { return SystemView; }
 	ARueSpacecraftView* GetSpacecraftView() const { return SpacecraftView; }
+	ARueGalaxyView* GetGalaxyView() const { return GalaxyView; }
 
 private:
 	UPROPERTY()
 	TObjectPtr<ARueSystemView> SystemView;
+
+	UPROPERTY()
+	TObjectPtr<ARueGalaxyView> GalaxyView;
 
 	UPROPERTY()
 	TObjectPtr<ARueSpacecraftView> SpacecraftView;

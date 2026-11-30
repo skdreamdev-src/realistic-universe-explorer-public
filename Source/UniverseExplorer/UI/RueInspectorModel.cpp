@@ -1,7 +1,10 @@
 #include "UI/RueInspectorModel.h"
 
+#include "Astronomy/RueGalacticFrame.h"
 #include "Astronomy/RueRotation.h"
 #include "Astronomy/RueUnits.h"
+#include "Procedural/RueDeepSkyModels.h"
+#include "Procedural/RueGalaxyModel.h"
 #include "UI/RueFormat.h"
 
 namespace
@@ -15,6 +18,170 @@ namespace
 		const FString Date = Source->RetrievalDate.Left(10);
 		return Date.IsEmpty() ? Source->SourceName : FString::Printf(TEXT("%s (retrieved %s)"), *Source->SourceName, *Date);
 	}
+
+	/** Right ascension as "hh h mm m ss.s s (ddd.dddd°)". */
+	FString RightAscensionText(double Radians)
+	{
+		const double Hours = FMath::RadiansToDegrees(Radians) / 15.0;
+		const int32 H = FMath::FloorToInt(Hours);
+		const int32 M = FMath::FloorToInt((Hours - H) * 60.0);
+		const double S = ((Hours - H) * 60.0 - M) * 60.0;
+		return FString::Printf(TEXT("%02dh %02dm %04.1fs (%.4f°)"), H, M, S, FMath::RadiansToDegrees(Radians));
+	}
+
+	/** Declination as "+dd° mm' ss" (dd.dddd°)". */
+	FString DeclinationText(double Radians)
+	{
+		const double Degrees = FMath::RadiansToDegrees(Radians);
+		const double Abs = FMath::Abs(Degrees);
+		const int32 D = FMath::FloorToInt(Abs);
+		const int32 M = FMath::FloorToInt((Abs - D) * 60.0);
+		const double S = ((Abs - D) * 60.0 - M) * 60.0;
+		return FString::Printf(TEXT("%c%02d° %02d' %02.0f\" (%.4f°)"), Degrees < 0.0 ? TEXT('-') : TEXT('+'), D, M, S, Degrees);
+	}
+}
+
+FRueInspectorModel Rue::Inspector::BuildDeepSky(const FRueCelestialBodyRecord& Record, const FRueCatalogDataset* Dataset, double CameraDistanceM,
+	const FVector3d& GalactocentricPc)
+{
+	FRueInspectorModel Model;
+	Model.Title = Record.Name;
+	Model.Subtitle = FString::Printf(TEXT("%s · %s"), *Rue::Format::ObjectType(Record.ObjectType), *Rue::Format::Classification(Record.Classification));
+
+	FRueInspectorSection& Identity = Model.Sections.AddDefaulted_GetRef();
+	Identity.Title = TEXT("Identity");
+	Identity.Rows.Add({ TEXT("Stable ID"), Record.Id.ToString() });
+	Identity.Rows.Add({ TEXT("Type"), Rue::Format::ObjectType(Record.ObjectType) });
+	if (Record.Morphology.IsSet())
+	{
+		Identity.Rows.Add({ TEXT("Form"), Rue::ToSerializedName(Record.Morphology->Value.Model) });
+	}
+	Identity.Rows.Add({ TEXT("Classification"), Rue::Format::Classification(Record.Classification) });
+	if (Dataset)
+	{
+		Identity.Rows.Add({ TEXT("Dataset"), Dataset->DatasetId.ToString() });
+	}
+
+	if (Record.Astrometry.IsSet())
+	{
+		const FRueAstrometry& Astrometry = Record.Astrometry->Value;
+		const FString Tag = Rue::Format::Classification(Record.Astrometry->Classification);
+		FRueInspectorSection& Position = Model.Sections.AddDefaulted_GetRef();
+		Position.Title = TEXT("Position");
+		Position.Rows.Add({ TEXT("Right ascension (ICRS)"), RightAscensionText(Astrometry.RightAscensionRad), Tag });
+		Position.Rows.Add({ TEXT("Declination (ICRS)"), DeclinationText(Astrometry.DeclinationRad), Tag });
+		double L = 0.0, B = 0.0;
+		Rue::Galactic::GalacticLongitudeLatitude(Rue::Galactic::IcrsToGalactic().Apply(Rue::Galactic::IcrsDirection(Astrometry.RightAscensionRad, Astrometry.DeclinationRad)), L, B);
+		Position.Rows.Add({ TEXT("Galactic l, b"), FString::Printf(TEXT("%.3f°, %+.3f°"), FMath::RadiansToDegrees(L), FMath::RadiansToDegrees(B)), TEXT("derived") });
+		FString Distance = Rue::Format::Distance(Astrometry.DistanceM);
+		if (Astrometry.DistanceUncertaintyM.IsSet())
+		{
+			Distance += FString::Printf(TEXT(" ± %.1f%%"), 100.0 * *Astrometry.DistanceUncertaintyM / Astrometry.DistanceM);
+		}
+		Position.Rows.Add({ TEXT("Distance from the Sun"), Distance, Tag });
+		Position.Rows.Add({ TEXT("Distance from the camera"), Rue::Format::Distance(CameraDistanceM), TEXT("approximate") });
+		Position.Rows.Add({ TEXT("Galactocentric x, y, z"), FString::Printf(TEXT("%.1f, %.1f, %.1f kpc"), GalactocentricPc.X / 1000.0, GalactocentricPc.Y / 1000.0, GalactocentricPc.Z / 1000.0), TEXT("derived") });
+		if (!Astrometry.DistanceUncertaintyM.IsSet())
+		{
+			Model.Notices.Add(TEXT("The distance source states no uncertainty."));
+		}
+	}
+
+	FRueInspectorSection& Size = Model.Sections.AddDefaulted_GetRef();
+	Size.Title = TEXT("Size and brightness");
+	if (Record.Morphology.IsSet())
+	{
+		const FRueMorphology& Morphology = Record.Morphology->Value;
+		const FString Tag = Rue::Format::Classification(Record.Morphology->Classification);
+		if (Morphology.AngularMajorAxisRad.IsSet())
+		{
+			const double Major = FMath::RadiansToDegrees(*Morphology.AngularMajorAxisRad) * 60.0;
+			const double Minor = Morphology.AngularMinorAxisRad.IsSet() ? FMath::RadiansToDegrees(*Morphology.AngularMinorAxisRad) * 60.0 : Major;
+			Size.Rows.Add({ TEXT("Apparent size"), FString::Printf(TEXT("%.1f' × %.1f'"), Major, Minor), TEXT("observed") });
+		}
+		if (Morphology.PositionAngleRad.IsSet())
+		{
+			Size.Rows.Add({ TEXT("Position angle"), Rue::Format::AngleDegrees(*Morphology.PositionAngleRad), TEXT("observed") });
+		}
+		Size.Rows.Add({ TEXT("Visual radius"), Rue::Format::Distance(Morphology.VisualRadiusM), Tag });
+	}
+	if (Record.Photometry.IsSet())
+	{
+		Size.Rows.Add({ TEXT("Apparent magnitude (V)"), FString::Printf(TEXT("%.2f"), Record.Photometry->Value.ApparentMagnitudeV),
+			Rue::Format::Classification(Record.Photometry->Classification) });
+		bool bSourced = false;
+		const double Luminosity = Rue::DeepSky::TotalLuminositySolar(Record, bSourced);
+		Size.Rows.Add({ TEXT("Luminosity (V, no extinction correction)"), Rue::Format::Scientific(Luminosity, TEXT("Lsun"), 3), TEXT("derived") });
+	}
+
+	FRueInspectorSection& Provenance = Model.Sections.AddDefaulted_GetRef();
+	Provenance.Title = TEXT("Sources");
+	if (Record.Astrometry.IsSet())
+	{
+		Provenance.Rows.Add({ TEXT("Position, distance"), SourceLine(Record.Astrometry->Source) });
+		if (Record.Astrometry->Source.IsSet())
+		{
+			Provenance.Rows.Add({ TEXT("References"), Record.Astrometry->Source->SourceIdentifier });
+		}
+	}
+	if (Record.Photometry.IsSet())
+	{
+		Provenance.Rows.Add({ TEXT("Magnitude"), SourceLine(Record.Photometry->Source) });
+	}
+	if (Record.Morphology.IsSet())
+	{
+		Provenance.Rows.Add({ TEXT("Size"), SourceLine(Record.Morphology->Source) });
+	}
+	if (Record.Astrometry.IsSet() && Record.Astrometry->Source.IsSet() && !Record.Astrometry->Source->License.IsEmpty())
+	{
+		Provenance.Rows.Add({ TEXT("Terms"), Record.Astrometry->Source->License });
+	}
+
+	if (Record.Id.ToString() == TEXT("milky-way"))
+	{
+		Model.Notices.Add(TEXT("Its stars and integrated light are a procedural model built from published structure (scale lengths, heights, bulge share, R0); individual stars are not a star catalog."));
+	}
+	else
+	{
+		Model.Notices.Add(TEXT("Position, distance and size are catalog data; the imagery is an illustrative particle model inside that envelope, not mapped structure."));
+	}
+	if (Record.Morphology.IsSet() && Record.Morphology->Classification == ERueClassification::Fictional)
+	{
+		Model.Notices.Add(TEXT("No catalog size: the drawn extent is illustrative."));
+	}
+	return Model;
+}
+
+FRueInspectorModel Rue::Inspector::BuildGalaxyStar(const FRueGalaxyStar& Star, const FRueGalaxyProfile& Galaxy, double CameraDistanceM,
+	double DistanceFromSunPc, bool bActive)
+{
+	FRueInspectorModel Model;
+	Model.Title = Star.Name;
+	Model.Subtitle = FString::Printf(TEXT("Star · class %s · procedural"), *Star.Star.SpectralClass);
+
+	FRueInspectorSection& Identity = Model.Sections.AddDefaulted_GetRef();
+	Identity.Title = TEXT("Identity");
+	Identity.Rows.Add({ TEXT("Stable ID"), Star.Id.ToString() });
+	Identity.Rows.Add({ TEXT("Spectral class"), Star.Star.SpectralClass + TEXT(" (main sequence)"), TEXT("procedural") });
+	Identity.Rows.Add({ TEXT("Galaxy model"), FString::Printf(TEXT("%s (%s %s)"), *Galaxy.Key(), Rue::Galaxy::GeneratorName, Rue::Galaxy::GeneratorVersion) });
+	Identity.Rows.Add({ TEXT("System seed"), FString::Printf(TEXT("%llu"), Star.SystemSeed) });
+
+	FRueInspectorSection& Physical = Model.Sections.AddDefaulted_GetRef();
+	Physical.Title = TEXT("Physical");
+	Physical.Rows.Add({ TEXT("Mass"), FString::Printf(TEXT("%.3f Msun"), Star.Star.MassSolar), TEXT("procedural") });
+	Physical.Rows.Add({ TEXT("Luminosity"), Rue::Format::Scientific(Star.Star.LuminositySolar, TEXT("Lsun"), 3), TEXT("procedural") });
+	Physical.Rows.Add({ TEXT("Radius"), FString::Printf(TEXT("%.3f Rsun"), Star.Star.RadiusSolar), TEXT("procedural") });
+	Physical.Rows.Add({ TEXT("Effective temperature"), FString::Printf(TEXT("%.0f K"), Star.Star.TemperatureK), TEXT("procedural") });
+
+	FRueInspectorSection& Position = Model.Sections.AddDefaulted_GetRef();
+	Position.Title = TEXT("Position");
+	Position.Rows.Add({ TEXT("Distance from the Sun"), Rue::Format::Distance(DistanceFromSunPc * Rue::Units::MetersPerParsec), TEXT("procedural") });
+	Position.Rows.Add({ TEXT("Distance from the camera"), Rue::Format::Distance(CameraDistanceM), TEXT("approximate") });
+	Position.Rows.Add({ TEXT("Galactocentric x, y, z"), FString::Printf(TEXT("%.2f, %.2f, %.2f pc"), Star.PositionPc.X, Star.PositionPc.Y, Star.PositionPc.Z), TEXT("procedural") });
+
+	Model.Notices.Add(TEXT("A procedural star of the procedural Milky Way (seeded from a published structure model): not an observed star."));
+	Model.Notices.Add(bActive ? TEXT("Its system is loaded.") : TEXT("Visit generates its planets from its seed (the same system every time)."));
+	return Model;
 }
 
 FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const TArray<FRueBodyState>& States, int32 Index,

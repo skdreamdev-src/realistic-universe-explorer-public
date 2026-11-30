@@ -136,6 +136,58 @@ struct FRuePresentation
 };
 
 /**
+ * Fixed position on the sky (schema v2 "astrometry", M7): objects outside the loaded star system
+ * (galaxies, nebulae, clusters). ICRS right ascension and declination at J2000 plus a distance.
+ * Proper motions are not modelled: these objects are static over simulated time.
+ */
+struct FRueAstrometry
+{
+	FString ReferenceFrame;
+	double RightAscensionRad = 0.0;
+	double DeclinationRad = 0.0;
+	double DistanceM = 0.0;
+	/** One-sigma (largest of the stated +/-) distance uncertainty; unset when the source states none. */
+	TOptional<double> DistanceUncertaintyM;
+};
+
+/** Integrated brightness (schema v2 "photometry", M7). */
+struct FRuePhotometry
+{
+	double ApparentMagnitudeV = 0.0;
+};
+
+/** Shape family used for the illustrative particle imagery of a deep-sky object (M7). */
+enum class ERueMorphologyModel : uint8
+{
+	BarredSpiral,
+	Spiral,
+	Lenticular,
+	Elliptical,
+	Irregular,
+	EmissionNebula,
+	PlanetaryNebula,
+	SupernovaRemnant,
+	OpenCluster,
+	GlobularCluster
+};
+
+/**
+ * Size and orientation of a deep-sky object (schema v2 "morphology", M7). Angular sizes and the
+ * position angle are data; the particle imagery generated from the model is illustrative.
+ */
+struct FRueMorphology
+{
+	ERueMorphologyModel Model = ERueMorphologyModel::Spiral;
+	/** Full angular extent along the major / minor axis (rad); unset when unknown. */
+	TOptional<double> AngularMajorAxisRad;
+	TOptional<double> AngularMinorAxisRad;
+	/** Position angle of the major axis, east of north (rad); unset when unknown. */
+	TOptional<double> PositionAngleRad;
+	/** Radius of the visible extent (m). */
+	double VisualRadiusM = 0.0;
+};
+
+/**
  * Catalog truth for one object: what it is and its sourced properties.
  * This is domain data. It is not simulation state and not a rendering representation.
  *
@@ -178,7 +230,19 @@ struct FRueCelestialBodyRecord
 	TOptional<TRueSourced<FRueRotationElements>> Rotation;
 	TOptional<TRueSourced<FRueRingSystem>> Rings;
 	TOptional<FRuePresentation> Presentation;
+
+	// Schema v2 blocks for objects outside the star system (M7).
+	TOptional<TRueSourced<FRueAstrometry>> Astrometry;
+	TOptional<TRueSourced<FRuePhotometry>> Photometry;
+	TOptional<TRueSourced<FRueMorphology>> Morphology;
 };
+
+namespace Rue
+{
+	/** Serialized morphology model name, e.g. "barred-spiral". */
+	UNIVERSEEXPLORER_API const TCHAR* ToSerializedName(ERueMorphologyModel Model);
+	UNIVERSEEXPLORER_API bool TryParseMorphologyModel(const FString& Text, ERueMorphologyModel& OutModel);
+}
 
 /** One validated catalog file. */
 struct FRueCatalogDataset

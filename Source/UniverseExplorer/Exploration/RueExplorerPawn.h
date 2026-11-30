@@ -66,8 +66,22 @@ public:
 	/** Distance from the camera to the focused body's surface (m), or <0 when unknown. */
 	double GetAltitudeAboveFocusM() const;
 
-	/** Nearest body to the camera by distance to its surface (anchor for free-flight views). */
+	/** True when the object can be placed now: a body of the loaded system, a deep-sky object or a galaxy star. */
+	bool CanLocate(const FRueObjectId& Id) const
+	{
+		FVector3d Position;
+		double Radius = 0.0;
+		return GetBodyState(Id, Position, Radius);
+	}
+
+	/** Nearest body to the camera by distance to its surface (anchor for free-flight views); far from the system, a deep-sky object. */
 	FRueObjectId FindNearestBodyId() const;
+
+	/**
+	 * Re-expresses every domain position after the active star system changed (M7): all system
+	 * frames share the ecliptic orientation, so switching systems is a translation by DeltaM.
+	 */
+	void ShiftFrame(const FVector3d& DeltaM);
 
 	// --- Spacecraft (M5) ---
 
@@ -107,6 +121,13 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	class URueUniverseSubsystem* GetUniverse() const;
+	const class ARueGalaxyView* GetGalaxyView() const;
+	/**
+	 * Closest allowed orbit distance: Factor x radius for solid bodies; deep-sky objects (M7) have no
+	 * surface, so the camera may orbit inside their visual extent (down to 1/1000 of it).
+	 */
+	double MinimumDistanceM(const FRueObjectId& Id, double RadiusM, double Factor) const;
 	bool GetBodyState(const FRueObjectId& Id, FVector3d& OutPositionM, double& OutRadiusM) const;
 	double ComfortableDistanceM(const FRueObjectId& Id) const;
 	double NearestSurfaceDistanceM(const FVector3d& FromM) const;
@@ -138,6 +159,8 @@ private:
 	FVector3d ShipPositionM = FVector3d::ZeroVector;
 	ERueFlightEvent LastFlightEvent = ERueFlightEvent::None;
 	int32 FlightEventCount = 0;
+
+	mutable TWeakObjectPtr<const class ARueGalaxyView> CachedGalaxyView;
 
 	// Focus transition.
 	bool bTransitioning = false;

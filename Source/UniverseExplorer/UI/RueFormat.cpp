@@ -37,7 +37,18 @@ FString Rue::Format::Distance(double Meters)
 	{
 		return FString::Printf(TEXT("%.4f au"), Meters / Rue::Units::MetersPerAstronomicalUnit);
 	}
-	return FString::Printf(TEXT("%.3f ly"), Meters / Rue::Units::MetersPerLightYear);
+	const double LightYears = Meters / Rue::Units::MetersPerLightYear;
+	if (FMath::Abs(LightYears) < 1.0e4)
+	{
+		return FString::Printf(TEXT("%.3f ly"), LightYears);
+	}
+	// Galactic and intergalactic distances: light-years with the parsec value (catalog unit) alongside.
+	const double Parsecs = Meters / Rue::Units::MetersPerParsec;
+	if (FMath::Abs(LightYears) < 1.0e7)
+	{
+		return FString::Printf(TEXT("%s ly (%.2f kpc)"), *Grouped(LightYears), Parsecs / 1.0e3);
+	}
+	return FString::Printf(TEXT("%.2f million ly (%.2f Mpc)"), LightYears / 1.0e6, Parsecs / 1.0e6);
 }
 
 FString Rue::Format::Scientific(double Value, const TCHAR* Unit, int32 SignificantDigits)

@@ -1,8 +1,13 @@
 #include "Exploration/RueExplorerPawn.h"
 
+#include "Astronomy/RueCoordinateFrames.h"
 #include "Astronomy/RueUnits.h"
 #include "Camera/CameraComponent.h"
+#include "Core/RueUniverseSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Rendering/RueGalaxyView.h"
 #include "Rendering/RueScaledSpace.h"
 #include "Simulation/RueSimulationSubsystem.h"
 
@@ -11,7 +16,7 @@ namespace
 	constexpr double MinElevationRad = -1.5;
 	constexpr double MaxElevationRad = 1.5;
 	constexpr double MinCameraDistanceM = 100.0;
-	constexpr double MaxCameraDistanceM = 1.0e21; // ~100,000 ly: galaxy scale
+	constexpr double MaxCameraDistanceM = 1.0e24; // ~100 million ly: beyond the Virgo cluster (M7)
 	/** Ship rotation request per pixel of mouse movement in one frame (mouse steering). */
 	constexpr double ShipMouseGain = 0.08;
 	/** The chase camera looks at a point this far ahead of the ship (m). */
@@ -74,6 +79,25 @@ void ARueExplorerPawn::BeginPlay()
 	SetActorLocation(FVector::ZeroVector);
 }
 
+URueUniverseSubsystem* ARueExplorerPawn::GetUniverse() const
+{
+	const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	return GameInstance ? GameInstance->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+}
+
+const ARueGalaxyView* ARueExplorerPawn::GetGalaxyView() const
+{
+	if (!CachedGalaxyView.IsValid() && GetWorld())
+	{
+		for (TActorIterator<ARueGalaxyView> It(GetWorld()); It; ++It)
+		{
+			CachedGalaxyView = *It;
+			break;
+		}
+	}
+	return CachedGalaxyView.Get();
+}
+
 bool ARueExplorerPawn::GetBodyState(const FRueObjectId& Id, FVector3d& OutPositionM, double& OutRadiusM) const
 {
 	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
@@ -86,11 +110,31 @@ bool ARueExplorerPawn::GetBodyState(const FRueObjectId& Id, FVector3d& OutPositi
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
 	if (!States.IsValidIndex(Index))
 	{
-		return false;
+		// Galaxy scale (M7): deep-sky objects and galaxy stars, placed in the active system's frame.
+		const URueUniverseSubsystem* Universe = GetUniverse();
+		return Universe && Universe->LocateGalaxyObject(Id, OutPositionM, OutRadiusM);
 	}
 	OutPositionM = States[Index].PositionM;
 	OutRadiusM = BodyRadiusM(Ephemeris.GetRecord(Index));
 	return true;
+}
+
+double ARueExplorerPawn::MinimumDistanceM(const FRueObjectId& Id, double RadiusM, double Factor) const
+{
+	const URueUniverseSubsystem* Universe = GetUniverse();
+	const bool bDeepSky = Universe && Universe->GetGalaxyCatalog().FindById(Id) != nullptr;
+	return bDeepSky ? RadiusM * 1.0e-3 : RadiusM * Factor;
+}
+
+void ARueExplorerPawn::ShiftFrame(const FVector3d& DeltaM)
+{
+	if (!Rue::Coordinates::IsFinite(DeltaM))
+	{
+		return;
+	}
+	CameraPositionM += DeltaM;
+	TransitionStartPositionM += DeltaM;
+	ShipPositionM += DeltaM;
 }
 
 double ARueExplorerPawn::ComfortableDistanceM(const FRueObjectId& Id) const
@@ -115,6 +159,31 @@ double ARueExplorerPawn::NearestSurfaceDistanceM(const FVector3d& FromM) const
 		const double Surface = (States[Index].PositionM - FromM).Size() - BodyRadiusM(Ephemeris.GetRecord(Index));
 		Nearest = FMath::Min(Nearest, FMath::Max(Surface, 1.0));
 	}
+	// Galaxy scale (M7): slow down near deep-sky objects (their visual extent) and near galaxy stars.
+	if (const URueUniverseSubsystem* Universe = GetUniverse())
+	{
+		for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
+		{
+			FVector3d Position;
+			double Radius = 0.0;
+			if (Universe->LocateGalaxyObject(Record->Id, Position, Radius))
+			{
+				// Inside a galaxy or nebula the "surface" is its extent; there, the nearest star sets the pace.
+				const double Distance = (Position - FromM).Size();
+				if (Distance > Radius)
+				{
+					Nearest = FMath::Min(Nearest, Distance - Radius);
+				}
+			}
+		}
+	}
+	if (const ARueGalaxyView* GalaxyView = GetGalaxyView())
+	{
+		if (GalaxyView->GetNearestStarDistancePc() > 0.0)
+		{
+			Nearest = FMath::Min(Nearest, FMath::Max(GalaxyView->GetNearestStarDistancePc() * Rue::Units::MetersPerParsec, 1.0));
+		}
+	}
 	return Nearest;
 }
 
@@ -136,6 +205,24 @@ FRueObjectId ARueExplorerPawn::FindNearestBodyId() const
 		{
 			Best = Surface;
 			Nearest = Ephemeris.GetRecord(Index).Id;
+		}
+	}
+	// Far from the star system, anchor to the nearest deep-sky object instead (M7).
+	if (const URueUniverseSubsystem* Universe = GetUniverse())
+	{
+		for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
+		{
+			FVector3d Position;
+			double Radius = 0.0;
+			if (Universe->LocateGalaxyObject(Record->Id, Position, Radius))
+			{
+				const double Surface = (Position - CameraPositionM).Size() - Radius;
+				if (Surface > 0.0 && Surface < Best) // never the galaxy the camera is inside (the Milky Way, near the Sun)
+				{
+					Best = Surface;
+					Nearest = Record->Id;
+				}
+			}
 		}
 	}
 	return Nearest;
@@ -178,7 +265,7 @@ void ARueExplorerPawn::FocusOn(const FRueObjectId& Id, double DistanceM)
 		return;
 	}
 	TransitionTargetId = Id;
-	TransitionTargetDistanceM = DistanceM > 0.0 ? FMath::Max(DistanceM, Radius * 1.05) : ComfortableDistanceM(Id);
+	TransitionTargetDistanceM = DistanceM > 0.0 ? FMath::Max(DistanceM, MinimumDistanceM(Id, Radius, 1.05)) : ComfortableDistanceM(Id);
 	TransitionStartPositionM = CameraPositionM;
 	TransitionStartLook = GetViewDirectionDomain();
 	TransitionElapsedS = 0.0;
@@ -219,7 +306,7 @@ void ARueExplorerPawn::SetCameraMode(ERueCameraMode Mode)
 		if (GetBodyState(FocusId, FocusPosition, Radius))
 		{
 			const FVector3d Offset = CameraPositionM - FocusPosition;
-			OrbitDistanceM = FMath::Max(Offset.Size(), Radius * 1.05);
+			OrbitDistanceM = FMath::Max(Offset.Size(), MinimumDistanceM(FocusId, Radius, 1.05));
 			OrbitAzimuthRad = FMath::Atan2(Offset.Y, Offset.X);
 			OrbitElevationRad = FMath::Clamp(FMath::Asin(FMath::Clamp(Offset.Z / FMath::Max(Offset.Size(), 1.0), -1.0, 1.0)), MinElevationRad, MaxElevationRad);
 		}
@@ -275,7 +362,7 @@ void ARueExplorerPawn::AddZoomInput(float WheelSteps)
 	{
 		FVector3d Position;
 		double Radius = 0.0;
-		const double MinDistance = GetBodyState(FocusId, Position, Radius) ? Radius * 1.02 : MinCameraDistanceM;
+		const double MinDistance = GetBodyState(FocusId, Position, Radius) ? MinimumDistanceM(FocusId, Radius, 1.02) : MinCameraDistanceM;
 		OrbitDistanceM = FMath::Clamp(OrbitDistanceM * FMath::Exp(-0.18 * WheelSteps), MinDistance, MaxCameraDistanceM);
 	}
 	else if (CameraMode != ERueCameraMode::Orbit)
@@ -297,7 +384,7 @@ void ARueExplorerPawn::UpdateOrbitCamera()
 	{
 		return;
 	}
-	OrbitDistanceM = FMath::Max(OrbitDistanceM, Radius * 1.02);
+	OrbitDistanceM = FMath::Max(OrbitDistanceM, MinimumDistanceM(FocusId, Radius, 1.02));
 	CameraPositionM = FocusPosition + OrbitOffset(OrbitDistanceM, OrbitAzimuthRad, OrbitElevationRad);
 	ApplyViewRotation(FocusPosition - CameraPositionM);
 }

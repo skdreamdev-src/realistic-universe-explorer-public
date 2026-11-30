@@ -27,9 +27,9 @@ Status: **Done** (implemented and tested), **Planned** (milestone), **Stretch** 
 | Spacecraft: free flight, planetary landing, real-time navigation | Done | M5 (assisted flight, landing autopilot, map, bookmarks) |
 | Spacecraft technical design (28.5 × 18.2 × 6.7 m, 120 t, crew 4–6, max 0.35 c) | Planned M9 | Blender ship v002 to these dimensions. The assisted-flight cap becomes 0.35 c and the mass is shown in a ship panel |
 | Procedural planets and star systems ("Planets & Moons: procedural generation") | Done | M6 (deterministic generator, profile, labels) |
-| Galaxies & nebulae (Milky Way, Andromeda, Triangulum, Whirlpool, Sombrero; Orion, Carina, Ring, Crab) | Planned M7 | Galaxy-scale representation: instanced procedural Milky Way population, plus real Local Group galaxies and nebulae placed from sourced positions. Their imagery is illustrative impostors |
-| Galaxy types (spiral, elliptical, irregular, star cluster) | Planned M7 | Procedural galaxy/cluster generator profiles (labelled procedural) |
-| Universe map / control panel / object info / planet view UI | Done (system scale) | M2/M5 UI. Galaxy-scale map in M7 |
+| Galaxies & nebulae (Milky Way, Andromeda, Triangulum, Whirlpool, Sombrero; Orion, Carina, Ring, Crab) | Done (M7) | All nine board objects plus the Magellanic Clouds, NGC 6822, M87, the Pleiades and Omega Centauri, at SIMBAD positions and published distances (ADR-025). The Milky Way is a procedural star population from published structure; the others are illustrative particle imagery inside their sourced size and orientation |
+| Galaxy types (spiral, elliptical, irregular, star cluster) | Done (M7) | Morphology models: barred spiral, spiral, lenticular, elliptical, irregular, emission / planetary nebula, supernova remnant, open and globular cluster (labelled illustrative) |
+| Universe map / control panel / object info / planet view UI | Done | M2/M5 UI. M7 adds the galaxy map (N), a deep-sky list, galaxy inspectors and scale bands |
 | Simulation settings: time scale | Done | Time controls (M1/M2) |
 | Simulation settings: gravity mode | Planned M8 | Selective N-body option versus Kepler ("Normal") |
 | Simulation settings: display mode, quality level | Planned M9 | Quality presets and a display mode (realistic brightness vs enhanced visibility), with accessibility settings |
@@ -45,7 +45,7 @@ Status: **Done** (implemented and tested), **Planned** (milestone), **Stretch** 
 | HUD & gameplay UI (cockpit view) | Stretch | Chase camera exists. A cockpit interior needs a new Blender asset |
 | Visual effects (explosions, wormholes) | Out | No physical counterpart in scope. Real phenomena (e.g. a black-hole lensing impostor) only if data-backed |
 | Spacecraft customization | Out (first release) | Not in PRODUCT_REQUIREMENTS |
-| System architecture (Galaxy / Star / Planetary systems, Exploration, Physics, Rendering, UI, Database) | Done / Planned | Matches SYSTEM_ARCHITECTURE.md modules. The galaxy system is M7 |
+| System architecture (Galaxy / Star / Planetary systems, Exploration, Physics, Rendering, UI, Database) | Done | Matches SYSTEM_ARCHITECTURE.md modules; the galaxy layer (frames, model, view) is M7 |
 | Development roadmap (7 phases / 6 steps) | Mapped | Phases 1–7 → M1, M2, M3–M4, M5, M6–M7, M8, M9 |
-| Technical highlights: UE5 C++, double precision, modular, scalable world, high-performance rendering | Done / Planned | Double-precision frames and scaled space (M1–M2). Scalable world and performance in M7/M9 |
+| Technical highlights: UE5 C++, double precision, modular, scalable world, high-performance rendering | Done / Planned | Double-precision frames and scaled space (M1–M2). Scalable world: galactic frames, GPU-placed instanced sprites and brightness LOD (M7). Quality presets in M9 |
 | Cross-platform support | Planned M9 (Windows) | Windows desktop packaging verified in M9. Other platforms are future targets (PROJECT_VISION.md) |

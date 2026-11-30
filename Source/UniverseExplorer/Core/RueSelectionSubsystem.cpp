@@ -16,7 +16,8 @@ bool URueSelectionSubsystem::Select(const FRueObjectId& Id, FString* OutError)
 		}
 		return false;
 	}
-	if (!Id.IsValid() || !Universe->GetCatalog().FindById(Id))
+	// System bodies, deep-sky objects and galaxy stars (M7) are selectable.
+	if (!Id.IsValid() || !Universe->IsKnownObject(Id))
 	{
 		if (OutError)
 		{

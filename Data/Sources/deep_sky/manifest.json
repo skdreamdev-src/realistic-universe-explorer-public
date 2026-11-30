@@ -1,0 +1,78 @@
+﻿{
+    "generatedBy":  "Tools/Data/fetch_deep_sky_sources.ps1",
+    "identifiers":  [
+                        "M 31",
+                        "M 33",
+                        "NAME LMC",
+                        "NAME SMC",
+                        "M 51",
+                        "M 104",
+                        "M 87",
+                        "NGC 6822",
+                        "NAME Sgr A*",
+                        "M 42",
+                        "NGC 3372",
+                        "M 57",
+                        "M 1",
+                        "M 45",
+                        "NGC 5139"
+                    ],
+    "files":  [
+                  {
+                      "file":  "Data/Sources/deep_sky/simbad_basic.json",
+                      "url":  "https://simbad.idia.ac.za/simbad/sim-tap/sync?REQUEST=doQuery\u0026LANG=ADQL\u0026FORMAT=json\u0026QUERY=SELECT%20i.id%2C%20b.main_id%2C%20b.ra%2C%20b.dec%2C%20b.coo_bibcode%2C%20b.otype%2C%20b.galdim_majaxis%2C%20b.galdim_minaxis%2C%20b.galdim_angle%2C%20b.galdim_bibcode%20FROM%20basic%20AS%20b%20JOIN%20ident%20AS%20i%20ON%20i.oidref%20%3D%20b.oid%20WHERE%20i.id%20IN%20(\u0027M%2031\u0027%2C\u0027M%2033\u0027%2C\u0027NAME%20LMC\u0027%2C\u0027NAME%20SMC\u0027%2C\u0027M%2051\u0027%2C\u0027M%20104\u0027%2C\u0027M%2087\u0027%2C\u0027NGC%206822\u0027%2C\u0027NAME%20Sgr%20A*\u0027%2C\u0027M%2042\u0027%2C\u0027NGC%203372\u0027%2C\u0027M%2057\u0027%2C\u0027M%201\u0027%2C\u0027M%2045\u0027%2C\u0027NGC%205139\u0027)",
+                      "retrievedUtc":  "2026-11-30T21:02:54Z",
+                      "sha256":  "5b2ab833169ce8cd1d79b50b0778e5d20449694663231ac3e36df81ec2afd137",
+                      "bytes":  3229
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/simbad_distance.json",
+                      "url":  "https://simbad.idia.ac.za/simbad/sim-tap/sync?REQUEST=doQuery\u0026LANG=ADQL\u0026FORMAT=json\u0026QUERY=SELECT%20i.id%2C%20d.dist%2C%20d.unit%2C%20d.plus_err%2C%20d.minus_err%2C%20d.qual%2C%20d.method%2C%20d.bibcode%20FROM%20mesDistance%20AS%20d%20JOIN%20ident%20AS%20i%20ON%20i.oidref%20%3D%20d.oidref%20WHERE%20i.id%20IN%20(\u0027M%2031\u0027%2C\u0027M%2033\u0027%2C\u0027NAME%20LMC\u0027%2C\u0027NAME%20SMC\u0027%2C\u0027M%2051\u0027%2C\u0027M%20104\u0027%2C\u0027M%2087\u0027%2C\u0027NGC%206822\u0027%2C\u0027NAME%20Sgr%20A*\u0027%2C\u0027M%2042\u0027%2C\u0027NGC%203372\u0027%2C\u0027M%2057\u0027%2C\u0027M%201\u0027%2C\u0027M%2045\u0027%2C\u0027NGC%205139\u0027)",
+                      "retrievedUtc":  "2026-11-30T21:02:55Z",
+                      "sha256":  "0f04234b9ed822e187d0e9fac78e942593cf0c3dbedcf1dfd0c061496719135a",
+                      "bytes":  8767
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/simbad_flux.json",
+                      "url":  "https://simbad.idia.ac.za/simbad/sim-tap/sync?REQUEST=doQuery\u0026LANG=ADQL\u0026FORMAT=json\u0026QUERY=SELECT%20i.id%2C%20f.filter%2C%20f.flux%2C%20f.flux_err%2C%20f.bibcode%20FROM%20flux%20AS%20f%20JOIN%20ident%20AS%20i%20ON%20i.oidref%20%3D%20f.oidref%20WHERE%20i.id%20IN%20(\u0027M%2031\u0027%2C\u0027M%2033\u0027%2C\u0027NAME%20LMC\u0027%2C\u0027NAME%20SMC\u0027%2C\u0027M%2051\u0027%2C\u0027M%20104\u0027%2C\u0027M%2087\u0027%2C\u0027NGC%206822\u0027%2C\u0027NAME%20Sgr%20A*\u0027%2C\u0027M%2042\u0027%2C\u0027NGC%203372\u0027%2C\u0027M%2057\u0027%2C\u0027M%201\u0027%2C\u0027M%2045\u0027%2C\u0027NGC%205139\u0027)%20AND%20f.filter%20IN%20(\u0027V\u0027%2C%20\u0027B\u0027)",
+                      "retrievedUtc":  "2026-11-30T21:02:56Z",
+                      "sha256":  "a94254f7477db98b8bb8d451883de34d23329b9c7b25aaa7020e368d7eef3d7b",
+                      "bytes":  1262
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/arxiv_1904.05721_gravity2019.html",
+                      "url":  "https://arxiv.org/abs/1904.05721",
+                      "retrievedUtc":  "2026-11-30T21:02:57Z",
+                      "sha256":  "2e21efd5c01bc21ced87efe9bb8d05a26eb6acf99a218fce140062ceb6a1de41",
+                      "bytes":  51952
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/arxiv_1809.03507_bennett_bovy2019.html",
+                      "url":  "https://arxiv.org/abs/1809.03507",
+                      "retrievedUtc":  "2026-11-30T21:02:58Z",
+                      "sha256":  "ea6edcad72f396d1f141edb1ffa5287a497f390c20c561f65a09480eaa3e0451",
+                      "bytes":  44248
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/arxiv_1602.07702_bland-hawthorn_gerhard2016.html",
+                      "url":  "https://arxiv.org/abs/1602.07702",
+                      "retrievedUtc":  "2026-11-30T21:02:58Z",
+                      "sha256":  "b74182e9c857bf8f1719c1f8a576c302dc7081f27ef615e71319cc42b5f136bd",
+                      "bytes":  42523
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/arxiv_2104.14972_reyle2021.html",
+                      "url":  "https://arxiv.org/abs/2104.14972",
+                      "retrievedUtc":  "2026-11-30T21:02:59Z",
+                      "sha256":  "2480d14bdd274c4a002958567216128f6e496004b70189a940b5e9e1df2785dd",
+                      "bytes":  46503
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/bhg2016_excerpts.json",
+                      "url":  "https://ar5iv.labs.arxiv.org/html/1602.07702",
+                      "retrievedUtc":  "2026-11-30T21:03:04Z",
+                      "sha256":  "8a118b806cf99c3ea99277001a8ec1ede5a12d55e86b4d94209281a3d0233d53",
+                      "bytes":  2588
+                  }
+              ]
+}
