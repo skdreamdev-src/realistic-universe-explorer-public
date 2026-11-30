@@ -1,7 +1,7 @@
 # Project Status
 
 Status: IN PROGRESS  
-Current milestone: M7 — Galaxy-scale representation  
+Current milestone: M8 — Advanced simulation  
 Last updated: 2026-11-30
 
 ## Milestone status
@@ -13,7 +13,7 @@ Last updated: 2026-11-30
 - [x] M4 Planet presentation. Evidence: see "M4 evidence"; tag `m4`.
 - [x] M5 Exploration gameplay. Evidence: see "M5 evidence"; tag `m5`.
 - [x] M6 Procedural star systems. Evidence: see "M6 evidence"; tag `m6`.
-- [ ] M7 Galaxy-scale representation
+- [x] M7 Galaxy-scale representation. Evidence: see "M7 evidence"; tag `m7`.
 - [ ] M8 Advanced simulation
 - [ ] M9 Polish and release
 
@@ -33,10 +33,12 @@ Gate: performance benchmark and scale-transition review (IMPLEMENTATION_ROADMAP.
 |---|---|---|
 | Source retrieval | `Tools\Data\fetch_deep_sky_sources.ps1` | 8 files, manifest with SHA-256. SIMBAD via the IDIA mirror (the CDS host's query endpoints answered 404); BHG2016 values verified against the review's full text and kept as quoted excerpts only |
 | Data build | `python -I Tools\Data\build_deep_sky_catalog.py` | `deep_sky.json`: 15 objects. Galaxy profile `milkyway-v1`. Report: `Data/Reports/deep_sky_import_report.md` |
-| Material generation | `Tools\Unreal\run_python.ps1 Tools\Unreal\create_materials.py` (v1.2.1) | `M_RueGalaxyPoints` and `SM_RueSprite` added; 0 Python errors |
+| Material generation | `Tools\Unreal\run_python.ps1 Tools\Unreal\create_materials.py` (v1.2.2) | `M_RueGalaxyPoints` and `SM_RueSprite` added; 0 Python errors |
 | Editor / Game build | `Tools\build.ps1` / `-Target UniverseExplorer` | Both succeeded |
 | Unit tests | `Tools\test.ps1` | **131 / 131 passed**. New `RUE.Galaxy` (20 cases): frames (Hipparcos rotation, pole and centre, published l/b of M31, LMC and Sgr A* within 0.01°, Sgr A* at the origin, round trips from 1 km to 3e23 m), catalog validation and rejection, profile parsing, local density reproduced to 1e-9, scale lengths, bulge share, arm-factor mean, band coverage, cell determinism and ID round trips, 1 pc exclusion around the Sun, statistics (118,115 generated vs 118,306 expected around the Sun), galaxy-star systems (0 parser errors, deterministic), integrated light, deep-sky imagery and M31 orientation (PA 35°, cos i = axis ratio) and L_V 2.0e10 Lsun. The M6 golden fixture still matches (the standalone generator path is unchanged) |
 | Scale transitions | `Tools\test.ps1 -Runtime` | **5 / 5 passed**. New `RUE.Runtime.GalaxyScenario`: galaxy map at 45 kpc and back (view and selection restored); flight from Earth to Andromeda (2.4e22 m) with a distance that never increased and stayed finite every frame, selection kept; save at M31 → Sol → load restores the deep-sky anchor; visiting the galaxy star nearest the Sun moved the camera by less than 1,000 km (test bound; the conversion rounding of an 8 kpc offset is ~3e4 m) across the system switch; flying back to the Sun re-entered the solar system on its own |
+| Scale-transition review | `Tools\test.ps1 -Gallery` (33 framings) | 12 new galaxy-scale framings, kept in `Docs/Evidence/M7/`:<br>• Earth orbit: black sky, resolved stars<br>• from the Sun: a Milky Way band, dimmed by dust towards the centre<br>• 30 pc: neighbouring procedural stars with markers<br>• the Galaxy face-on (barred spiral) and edge-on<br>• Andromeda at 70 kpc<br>• the Orion Nebula, Ring Nebula and Pleiades<br>• the Sombrero<br>• the Local Group from 2.3 Mpc<br>• a visited galaxy-star system with its PROCEDURAL banner<br>Markers, labels and the inspector are correct at every scale |
+| Performance benchmark | same run, `gallery_fps.csv` (A/B framings) and `-ExtraArgs -RueProfileGpu` | Audited UHD 630, 1280×720:<br>• solar-system framings **26–37 FPS** (M6: 33–58)<br>• galaxy framings **34–57 FPS**<br>• the view towards the centre 17 FPS<br>• galaxy layers ~8 ms at Earth (32.5 vs 42.2 FPS hidden) for ~197,000 drawn sprites; 0 actors per star<br>The first version cost 12–24 ms (ProfileGPU: 17.6 ms in translucency); reduced by fewer particles, deep-sky LOD, invisible-sprite collapse and dust |
 
 ## M6 evidence (2026-11-30)
 
@@ -114,16 +116,18 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-005 | Met | Clock tests plus runtime checks |
 | RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
 | RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
-| RUE-008 | Met | 111 unit tests and 4 runtime scenarios |
+| RUE-008 | Met | 131 unit tests and 5 runtime scenarios |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
-| RUE-010 | Partial | Orbit, free, ship and map views; log-speed flights from 3 m (landed) to 1e21 m, with a monotonic approach verified. Galaxy-scale bands: M7 |
+| RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
 | RUE-011 | Met (illustrative) | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). No mapped imagery (disclosed) |
 | RUE-012 | Met | Search by exact ID, name, prefix and tag, with parent disambiguation |
 | RUE-013 | Met | Deterministic generator: byte-identical output per seed, golden fixture, seed and generator version recorded in every dataset (ADR-022) |
+| RUE-014 | Met | Distant objects are instanced (GPU-placed sprites, 41 instanced components for ~245,000 sprites, no actor per star) with brightness LOD for stars and size LOD for deep-sky objects; profiling evidence in "M7 evidence" (A/B FPS, ProfileGPU) |
 | RUE-015 | Met | JSON exploration state (time, view, selection, bookmarks, discoveries): exact round-trip test and runtime save/load/reject scenario |
 | RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. No terrain relief |
+| RUE-017 | Met | Procedural Milky Way from a published structure model: repeatable generation (determinism and statistics tests, ID round trips) and a performance profile |
 
-## Known limitations (after M5)
+## Known limitations (after M7)
 
 - Surface appearance is procedural and illustrative (disclosed in the UI). Up close, surfaces are soft: there is no texture or height data.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
@@ -132,7 +136,10 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - Spacecraft flight is assisted (speed scales with distance to the nearest surface), not orbital mechanics. There is no gravity or damage model.
 - The near-surface patch is a smooth sphere with the illustrative pattern: no terrain relief or detail texture, and the ship casts no shadow on the ground.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
-- One star system is loaded at a time: Sol or a single procedural system (G / Home / `rue.System.*`). Placing many systems in a galaxy is M7.
+- One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
+- Galaxy stars are procedural main-sequence stars; the real stars of the night sky (a star catalog) are not included yet (M8 data-import candidate). No giants, remnants, binaries, proper motion or Galactic rotation over time; extinction is applied only to the Milky Way's integrated light seen from inside.
+- Deep-sky imagery is illustrative particle models; galaxy light and nebulae use display gains (x120, x16). Nebula and cluster brightness is illustrative (no sourced integrated photometry); the Carina Nebula's size is illustrative.
+- The galaxy layers cost ~8 ms per frame on the audited iGPU (about 197,000 sprites near Earth); quality presets that scale the budgets are M9.
 - Procedural systems are bit-reproducible on the same build and platform only (std math library); a different compiler may need the golden fixture regenerated after review (ADR-022).
 - Procedural systems contain single main-sequence stars only: no binaries, giants or remnants. Planet radii follow the mean mass–radius relation, without scatter.
 - The first gallery shot has a one-off hitch of about 0.6 s (first-use shaders and streaming).
@@ -142,7 +149,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 
 ## Current blockers
 
-- None for M7–M8. Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware (recorded, not blocking).
+- None for M8. Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware (recorded, not blocking).
 
 ## Update rules
 
