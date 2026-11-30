@@ -61,6 +61,7 @@ FRueDebugSnapshot Rue::Debug::CaptureSnapshot(const UWorld* World)
 		{
 			Snapshot.StarInstances = It->GetStats().StarInstances;
 			Snapshot.ParticleInstances = It->GetStats().ParticleInstances;
+			Snapshot.DrawnInstances = It->GetStats().DrawnInstances;
 			Snapshot.PendingBandBuilds = It->GetStats().PendingBuilds;
 			break;
 		}
@@ -110,8 +111,8 @@ TArray<FString> Rue::Debug::BuildOverlayLines(const FRueDebugSnapshot& Snapshot)
 	{
 		const FVector3d& P = Snapshot.CameraGalactocentricPc;
 		Lines.Add(FString::Printf(TEXT("Galactocentric camera: (%.1f, %.1f, %.1f) pc | system: %s"), P.X, P.Y, P.Z, *Snapshot.ActiveSystemName));
-		Lines.Add(FString::Printf(TEXT("Galaxy view: %d star + %d particle instances | band builds pending: %d"),
-			Snapshot.StarInstances, Snapshot.ParticleInstances, Snapshot.PendingBandBuilds));
+		Lines.Add(FString::Printf(TEXT("Galaxy view: %d drawn of %d star + %d particle instances | band builds pending: %d"),
+			Snapshot.DrawnInstances, Snapshot.StarInstances, Snapshot.ParticleInstances, Snapshot.PendingBandBuilds));
 	}
 	return Lines;
 }

@@ -27,6 +27,7 @@ struct FRueDebugSnapshot
 	FString ActiveSystemName;
 	int32 StarInstances = 0;
 	int32 ParticleInstances = 0;
+	int32 DrawnInstances = 0;
 	int32 PendingBandBuilds = 0;
 };
 

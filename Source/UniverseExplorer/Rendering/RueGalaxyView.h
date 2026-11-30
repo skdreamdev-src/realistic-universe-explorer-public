@@ -33,6 +33,8 @@ struct FRueGalaxyViewStats
 	int32 Layers = 0;
 	int32 StarInstances = 0;
 	int32 ParticleInstances = 0;
+	/** Instances in visible layers this frame (after the deep-sky LOD and the debug toggle). */
+	int32 DrawnInstances = 0;
 	int32 BandRebuilds = 0;
 	int32 PendingBuilds = 0;
 };
@@ -75,6 +77,8 @@ public:
 	float GalaxyLightExposure = 3000.0f;
 	/** The Milky Way's own integrated light fades in between this distance and twice it (pc), so it never fogs the view from inside. */
 	float MilkyWayFadeNearPc = 1000.0f;
+	/** Deep-sky objects smaller than this on screen (radius, px) draw their reduced particle layer. */
+	double ReducedBelowPixels = 24.0;
 	/** Galaxy stars get a HUD marker within this distance, or when among the brightest few on screen. */
 	double MarkerProximityPc = 6.0;
 	int32 MaxStarMarkers = 10;
@@ -95,6 +99,9 @@ private:
 		int32 Instances = 0;
 		int32 Band = INDEX_NONE;
 		FRueObjectId ObjectId;
+		/** Deep-sky LOD: the object's visual radius (pc), and whether this is its reduced (1/8) layer. 0 = no LOD. */
+		double VisualRadiusPc = 0.0;
+		bool bReducedLod = false;
 	};
 
 	/** Light-weight reference to a generated band star (for markers). */

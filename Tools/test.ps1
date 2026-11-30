@@ -22,6 +22,8 @@ param(
     [switch]$Rendered,
     # Rendered visual-review gallery: screenshots of fixed camera framings into Saved\Screenshots\Gallery.
     [switch]$Gallery,
+    # Extra engine arguments appended to the command line (e.g. -RueProfileGpu with -Gallery).
+    [string]$ExtraArgs = '',
     [string]$EngineDir = $(if ($env:RUE_ENGINE_DIR) { $env:RUE_ENGINE_DIR } else { 'C:\Program Files\Epic Games\UE_5.8' }),
     [int]$TimeoutSeconds = 1800
 )
@@ -58,6 +60,7 @@ $arguments = @(
     '-unattended', '-nosplash', '-nopause', '-nosound', '-NoLogTimes'
     $(if ($Rendered) { '-windowed', '-ResX=1280', '-ResY=720', "-RueScreenshot=`"$screenshot`"" } else { '-nullrhi' })
     $(if ($Gallery) { "-RueGalleryDir=`"$galleryDir`"" })
+    $ExtraArgs
     # Automation normally waits for >= 10 FPS before starting tests. The audited dev GPU renders
     # about 6 FPS, so rendered (evidence-only) runs lower the gate for this process only.
     $(if ($Rendered) { '-ini:Engine:[/Script/Engine.AutomationTestSettings]:DefaultInteractiveFramerate=1' })

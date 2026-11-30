@@ -112,11 +112,11 @@ namespace
 				const double Radius = HernquistRadius(Random, (bLenticular ? 0.10 : 0.06) * R, 0.6 * R);
 				FVector3d P = UnitVector(Random) * Radius;
 				P.Z *= bLenticular ? 0.75 : 0.7;
-				Builder.Add(P, Each, 0.012 * R, OldStars);
+				Builder.Add(P, Each, 0.018 * R, OldStars);
 			}
 			else if (Pick < BulgeShare + BarShare)
 			{
-				Builder.Add(FVector3d(Random.Range(-0.3, 0.3) * R, Gaussian(Random) * 0.05 * R, Gaussian(Random) * 0.02 * R), Each, 0.015 * R, OldStars);
+				Builder.Add(FVector3d(Random.Range(-0.3, 0.3) * R, Gaussian(Random) * 0.05 * R, Gaussian(Random) * 0.02 * R), Each, 0.022 * R, OldStars);
 			}
 			else
 			{
@@ -146,7 +146,7 @@ namespace
 				}
 				const FVector3d P(Radius * std::cos(Phi), Radius * std::sin(Phi), Gaussian(Random) * 0.02 * R * Flattening);
 				const FLinearColor Color = bLenticular ? DiskStars : (ArmWeight > 2.5 ? (Random.Uniform() < 0.08 ? StarForming : YoungStars) : DiskStars);
-				Builder.Add(P, Each, 0.025 * R, Color);
+				Builder.Add(P, Each, 0.038 * R, Color);
 			}
 		}
 	}
@@ -157,7 +157,7 @@ namespace
 		{
 			FVector3d P = UnitVector(Random) * HernquistRadius(Random, 0.12 * R, 1.5 * R);
 			P.Z *= AxisRatio;
-			Builder.Add(P, Luminosity / Count, 0.02 * R, OldStars);
+			Builder.Add(P, Luminosity / Count, 0.028 * R, OldStars);
 		}
 	}
 
@@ -181,17 +181,17 @@ namespace
 			{
 				const double Radius = DiskRadius(Random, R / 3.0, R);
 				const double Phi = Random.Range(0.0, UE_DOUBLE_TWO_PI);
-				Builder.Add(FVector3d(Radius * std::cos(Phi), Radius * std::sin(Phi), Gaussian(Random) * 0.12 * R), Luminosity / Count, 0.03 * R, DiskStars);
+				Builder.Add(FVector3d(Radius * std::cos(Phi), Radius * std::sin(Phi), Gaussian(Random) * 0.12 * R), Luminosity / Count, 0.042 * R, DiskStars);
 			}
 			else if (Pick < 0.55)
 			{
-				Builder.Add(FVector3d(Random.Range(-0.4, 0.4) * R + BarOffset, Gaussian(Random) * 0.06 * R, Gaussian(Random) * 0.05 * R), Luminosity / Count, 0.02 * R, OldStars);
+				Builder.Add(FVector3d(Random.Range(-0.4, 0.4) * R + BarOffset, Gaussian(Random) * 0.06 * R, Gaussian(Random) * 0.05 * R), Luminosity / Count, 0.028 * R, OldStars);
 			}
 			else
 			{
 				const int32 Clump = FMath::Min(static_cast<int32>(Random.Uniform() * Clumps), Clumps - 1);
 				const FVector3d P = Centres[Clump] + FVector3d(Gaussian(Random), Gaussian(Random), 0.5 * Gaussian(Random)) * Sizes[Clump];
-				Builder.Add(P, Luminosity / Count, 0.02 * R, Random.Uniform() < 0.25 ? StarForming : YoungStars);
+				Builder.Add(P, Luminosity / Count, 0.028 * R, Random.Uniform() < 0.25 ? StarForming : YoungStars);
 			}
 		}
 	}
@@ -212,7 +212,7 @@ namespace
 			const int32 Clump = FMath::Min(static_cast<int32>(Random.Uniform() * Clumps), Clumps - 1);
 			const FVector3d P = Centres[Clump] + FVector3d(Gaussian(Random), Gaussian(Random), Gaussian(Random)) * Sizes[Clump];
 			const double Pick = Random.Uniform();
-			Builder.Add(P, 0.9 * Luminosity / Gas, 0.12 * R, Pick < 0.55 ? HydrogenAlpha : (Pick < 0.8 ? OxygenIII : PinkWhite));
+			Builder.Add(P, 0.9 * Luminosity / Gas, 0.15 * R, Pick < 0.55 ? HydrogenAlpha : (Pick < 0.8 ? OxygenIII : PinkWhite));
 		}
 		// The young stars that ionise the gas, as points near the core.
 		for (int32 Index = 0; Index < 6; ++Index)
@@ -228,7 +228,7 @@ namespace
 			const FVector3d Direction = UnitVector(Random);
 			const double Shell = 0.65 + 0.35 * Random.Uniform();
 			const FVector3d P(Direction.X * R * Shell, Direction.Y * 0.8 * R * Shell, Direction.Z * 0.8 * R * Shell);
-			Builder.Add(P, 0.95 * Luminosity / (Count - 1), 0.12 * R, Shell < 0.8 ? OxygenIII : HydrogenAlpha);
+			Builder.Add(P, 0.95 * Luminosity / (Count - 1), 0.14 * R, Shell < 0.8 ? OxygenIII : HydrogenAlpha);
 		}
 		Builder.Add(FVector3d::ZeroVector, 0.05 * Luminosity, 0.0, FLinearColor(0.85f, 0.9f, 1.0f)); // central white dwarf
 	}
@@ -249,12 +249,12 @@ namespace
 			const double Angle = Start + Random.Range(0.0, 1.2);
 			FVector3d P = (U * std::cos(Angle) + V * std::sin(Angle)) * Radius + FVector3d(Gaussian(Random), Gaussian(Random), Gaussian(Random)) * 0.02;
 			P = FVector3d(P.X * R, P.Y * 0.7 * R, P.Z * 0.7 * R);
-			Builder.Add(P, 0.6 * Luminosity / FilamentParticles, 0.04 * R, Filament);
+			Builder.Add(P, 0.6 * Luminosity / FilamentParticles, 0.05 * R, Filament);
 		}
 		const int32 Diffuse = Count - FilamentParticles - 1;
 		for (int32 Index = 0; Index < Diffuse; ++Index)
 		{
-			Builder.Add(FVector3d(Gaussian(Random), 0.7 * Gaussian(Random), 0.7 * Gaussian(Random)) * 0.35 * R, 0.38 * Luminosity / Diffuse, 0.15 * R, Synchrotron);
+			Builder.Add(FVector3d(Gaussian(Random), 0.7 * Gaussian(Random), 0.7 * Gaussian(Random)) * 0.35 * R, 0.38 * Luminosity / Diffuse, 0.18 * R, Synchrotron);
 		}
 		Builder.Add(FVector3d::ZeroVector, 0.02 * Luminosity, 0.0, FLinearColor(0.8f, 0.85f, 1.0f)); // pulsar
 	}
@@ -303,15 +303,15 @@ int32 Rue::DeepSky::ParticleBudget(ERueMorphologyModel Model)
 	switch (Model)
 	{
 	case ERueMorphologyModel::BarredSpiral:
-	case ERueMorphologyModel::Spiral: return 24000;
-	case ERueMorphologyModel::Lenticular: return 16000;
+	case ERueMorphologyModel::Spiral: return 10000;
+	case ERueMorphologyModel::Lenticular: return 8000;
 	case ERueMorphologyModel::Elliptical:
-	case ERueMorphologyModel::Irregular: return 12000;
-	case ERueMorphologyModel::EmissionNebula: return 5000;
-	case ERueMorphologyModel::PlanetaryNebula: return 3000;
-	case ERueMorphologyModel::SupernovaRemnant: return 4000;
+	case ERueMorphologyModel::Irregular: return 6000;
+	case ERueMorphologyModel::EmissionNebula: return 3000;
+	case ERueMorphologyModel::PlanetaryNebula: return 2000;
+	case ERueMorphologyModel::SupernovaRemnant: return 2500;
 	case ERueMorphologyModel::OpenCluster: return 460;
-	case ERueMorphologyModel::GlobularCluster: return 8000;
+	case ERueMorphologyModel::GlobularCluster: return 4000;
 	}
 	return 1000;
 }

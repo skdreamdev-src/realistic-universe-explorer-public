@@ -424,7 +424,7 @@ def main():
             "minCellEdgePc": 2.0,
             "proximityRadiusPc": 5.0,
             "sunExclusionRadiusPc": 1.0,
-            "integratedLightParticles": 120000,
+            "integratedLightParticles": 50000,
             "classification": "fictional",
             "note": ("Rendering budget: stars are generated around the camera only where a star of their luminosity is brighter than "
                      "limitingMagnitude (no extinction), within maxGenerationRadiusPc; all stars within proximityRadiusPc are generated. "

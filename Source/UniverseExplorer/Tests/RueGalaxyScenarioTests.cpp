@@ -142,7 +142,8 @@ bool FRueGalaxyScenarioTest::RunTest(const FString& Parameters)
 		const FRueGalaxyViewStats& Stats = C.View->GetStats();
 		Test->AddInfo(FString::Printf(TEXT("Galaxy view: %d layers, %d star instances, %d particle instances after %.1f s"),
 			Stats.Layers, Stats.StarInstances, Stats.ParticleInstances, State->WaitedS));
-		Test->TestTrue(TEXT("integrated light and deep-sky particles"), Stats.ParticleInstances > 200000);
+		Test->TestTrue(TEXT("integrated light and deep-sky particles"), Stats.ParticleInstances > 100000);
+		Test->TestTrue(TEXT("deep-sky LOD draws fewer instances than exist"), Stats.DrawnInstances > 0 && Stats.DrawnInstances < Stats.StarInstances + Stats.ParticleInstances);
 		Test->TestTrue(TEXT("stars around the Sun"), Stats.StarInstances > 50000 && Stats.StarInstances <= 120000);
 		Test->TestTrue(TEXT("deep-sky markers"), C.View->GetMarkers().Num() >= 15);
 		Test->TestTrue(TEXT("nearest galaxy star beyond the 1 pc exclusion around the Sun"), C.View->GetNearestStarDistancePc() > 0.99);

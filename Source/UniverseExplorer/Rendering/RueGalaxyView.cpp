@@ -212,19 +212,33 @@ bool ARueGalaxyView::CreateLayers()
 		Rue::DeepSky::GenerateParticles(*Record, Model->GetStarProfile(), Seed, Particles);
 		const Rue::Galactic::FRueRotation3 Axes = Rue::DeepSky::ObjectAxesInIcrs(*Record, Seed);
 		const Rue::Galactic::FRueRotation3& IcrsToGc = Frame.GetIcrsToGalactocentric();
+		// Full layer, and a reduced layer (every 8th particle, 8x luminosity, larger) for small apparent sizes.
+		constexpr int32 ReducedStride = 8;
+		TArray<float> Reduced;
 		Data.Reset(Particles.Num() * FloatsPerInstance);
-		for (const FRueGalaxyParticle& Particle : Particles)
+		for (int32 Index = 0; Index < Particles.Num(); ++Index)
 		{
-			const FVector3d OffsetGc = IcrsToGc.Apply(Axes.ApplyInverse(Particle.PositionPc));
-			PackInstance(Data, GalactocentricToUnreal(EclipticToGc, OffsetGc), Particle.LuminositySolar, Particle.RadiusPc, Particle.Color);
+			const FRueGalaxyParticle& Particle = Particles[Index];
+			const FVector3d Offset = GalactocentricToUnreal(EclipticToGc, IcrsToGc.Apply(Axes.ApplyInverse(Particle.PositionPc)));
+			PackInstance(Data, Offset, Particle.LuminositySolar, Particle.RadiusPc, Particle.Color);
+			if (Index % ReducedStride == 0)
+			{
+				PackInstance(Reduced, Offset, Particle.LuminositySolar * ReducedStride, Particle.RadiusPc * 2.0, Particle.Color);
+			}
 		}
-		FLayer& Layer = AddLayer(ELayerKind::DeepSky, TEXT("DeepSky_") + Record->Id.ToString(),
-			IsGalaxyType(*Record) ? GalaxyLightExposure : StarExposure, 1.3f, IsGalaxyType(*Record) ? 1.3f : 4.0f);
 		const FRueAstrometry& Astrometry = Record->Astrometry->Value;
-		Layer.AnchorPc = Frame.SkyToGalactocentricPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad, Astrometry.DistanceM / Rue::Units::MetersPerParsec);
-		Layer.ObjectId = Record->Id;
-		FillLayer(Layer, Data);
-		Stats.ParticleInstances += Layer.Instances;
+		const FVector3d AnchorPc = Frame.SkyToGalactocentricPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad, Astrometry.DistanceM / Rue::Units::MetersPerParsec);
+		for (const bool bReduced : { false, true })
+		{
+			FLayer& Layer = AddLayer(ELayerKind::DeepSky, (bReduced ? TEXT("DeepSkyLod1_") : TEXT("DeepSky_")) + Record->Id.ToString(),
+				IsGalaxyType(*Record) ? GalaxyLightExposure : StarExposure, 1.3f, IsGalaxyType(*Record) ? 1.3f : 4.0f);
+			Layer.AnchorPc = AnchorPc;
+			Layer.ObjectId = Record->Id;
+			Layer.VisualRadiusPc = Record->Morphology->Value.VisualRadiusM / Rue::Units::MetersPerParsec;
+			Layer.bReducedLod = bReduced;
+			FillLayer(Layer, bReduced ? Reduced : Data);
+			Stats.ParticleInstances += bReduced ? 0 : Layer.Instances;
+		}
 	}
 
 	// 3) The Sun as a galaxy point, shown while another star system is loaded.
@@ -512,17 +526,30 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 	UpdateBands(CameraPc);
 
 	const bool bEnabled = CVarGalaxyEnable.GetValueOnGameThread() != 0;
-	if (RootComponent->IsVisible() != bEnabled)
-	{
-		RootComponent->SetVisibility(bEnabled, true);
-	}
+	const double PixelsPerRad = PixelsPerRadian();
+	const float PixelAngle = static_cast<float>(1.0 / PixelsPerRad);
 
-	// Per-component anchors relative to the camera (double precision here, small floats on the GPU).
-	const float PixelAngle = static_cast<float>(1.0 / PixelsPerRadian());
-	if (Layers.IsValidIndex(SunLayer))
+	// Visibility: the debug toggle, the Sun only while another system is loaded, and the deep-sky LOD
+	// (an object smaller than ReducedBelowPixels on screen draws its 1/8 subset at 8x luminosity).
+	Stats.DrawnInstances = 0;
+	for (int32 Index = 0; Index < Layers.Num(); ++Index)
 	{
-		// While the solar system is loaded the star-system view draws the Sun.
-		Layers[SunLayer].Component->SetVisibility(bEnabled && Universe->GetActiveProceduralSeed().IsSet());
+		FLayer& Layer = Layers[Index];
+		bool bShow = bEnabled && Layer.Instances > 0;
+		if (Index == SunLayer)
+		{
+			bShow &= Universe->GetActiveProceduralSeed().IsSet(); // otherwise the star-system view draws the Sun
+		}
+		if (Layer.VisualRadiusPc > 0.0)
+		{
+			const double Pixels = Layer.VisualRadiusPc / FMath::Max((Layer.AnchorPc - CameraPc).Size(), 1.0e-6) * PixelsPerRad;
+			bShow &= Layer.bReducedLod ? Pixels < ReducedBelowPixels : Pixels >= ReducedBelowPixels;
+		}
+		if (Layer.Component->IsVisible() != bShow)
+		{
+			Layer.Component->SetVisibility(bShow);
+		}
+		Stats.DrawnInstances += bShow ? Layer.Instances : 0;
 	}
 	// Dust: full inside the disc (|z| < 300 pc), none above 2 kpc or beyond the disc's edge.
 	if (!Layers.IsEmpty() && Layers[0].Kind == ELayerKind::IntegratedLight)
@@ -537,7 +564,7 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 	Stats.PendingBuilds = PendingBuilds.Num();
 	for (FLayer& Layer : Layers)
 	{
-		if (Layer.Instances == 0)
+		if (Layer.Instances == 0 || !Layer.Component->IsVisible())
 		{
 			continue;
 		}

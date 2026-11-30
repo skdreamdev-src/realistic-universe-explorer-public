@@ -251,8 +251,15 @@ public:
 			return false;
 		}
 		const double AverageFps = Frames / ElapsedS;
-		UE_LOG(LogTemp, Display, TEXT("RUE gallery fps: %s avg %.1f fps, worst frame %.1f ms over %d frames"), *Label, AverageFps, WorstFrameS * 1000.0, Frames);
-		FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s,%.1f,%.1f,%d\n"), *Label, AverageFps, WorstFrameS * 1000.0, Frames),
+		int32 GalaxyInstances = 0;
+		if (UWorld* World = GalleryWorld())
+		{
+			const ARuePlayerController* Controller = Cast<ARuePlayerController>(World->GetFirstPlayerController());
+			const ARueGalaxyView* Galaxy = Controller ? Controller->GetGalaxyView() : nullptr;
+			GalaxyInstances = Galaxy ? Galaxy->GetStats().DrawnInstances : 0;
+		}
+		UE_LOG(LogTemp, Display, TEXT("RUE gallery fps: %s avg %.1f fps, worst frame %.1f ms over %d frames, %d galaxy instances"), *Label, AverageFps, WorstFrameS * 1000.0, Frames, GalaxyInstances);
+		FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s,%.1f,%.1f,%d,%d\n"), *Label, AverageFps, WorstFrameS * 1000.0, Frames, GalaxyInstances),
 			*CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 		return true;
 	}
@@ -330,8 +337,19 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("milky-way"), 45000.0 * 3.0857e16, 0.0, 0.0, TEXT("32_galaxy_face_on_galaxy_off.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::GalacticPole, true },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("33_back_to_sol.png") },
 	};
+	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
+	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FRueGallerySnap(Stops[0], ScenarioStartS));
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(1.0f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForShadersToFinishCompilingInGame());
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.0f));
+		ADD_LATENT_AUTOMATION_COMMAND(FExecStringLatentCommand(TEXT("ProfileGPU")));
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.0f));
+		return true;
+	}
 	const FString CsvPath = FPaths::Combine(Folder, TEXT("gallery_fps.csv"));
-	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames,galaxy_instances_drawn\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	for (const FGalleryStop& Stop : Stops)
 	{
 		ADD_LATENT_AUTOMATION_COMMAND(FRueGallerySnap(Stop, ScenarioStartS));
