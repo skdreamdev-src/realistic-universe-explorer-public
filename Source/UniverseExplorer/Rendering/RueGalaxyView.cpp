@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "Exploration/RueExplorerPawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Procedural/RueDeepSkyModels.h"
 #include "Rendering/RueScaledSpace.h"
@@ -27,6 +28,14 @@ namespace
 	constexpr int32 MaxConcurrentBuilds = 3;
 	/** Galaxy-star markers appear only once the camera is this far from the active system's origin (m): about 1,000 au. */
 	constexpr double StarMarkerMinDistanceFromSystemM = 1.5e14;
+	/**
+	 * Interstellar extinction for the Milky Way's integrated light seen from inside its disc: an e-folding
+	 * length of 1.5 kpc (~0.7 mag/kpc in V, a typical mid-plane value). Approximate, display only.
+	 */
+	constexpr double DustLengthPc = 1500.0;
+
+	TAutoConsoleVariable<int32> CVarGalaxyEnable(TEXT("rue.Galaxy.Enable"), 1,
+		TEXT("Draw the galaxy-scale layers (1) or hide them (0); used to measure their frame cost."));
 
 	void PackInstance(TArray<float>& Out, const FVector3d& OffsetUnrealPc, double LuminositySolar, double RadiusPc, const FLinearColor& Color)
 	{
@@ -502,12 +511,26 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 	const FVector3d CameraPc = Universe->SystemToGalactocentricPc(CameraSystemM);
 	UpdateBands(CameraPc);
 
+	const bool bEnabled = CVarGalaxyEnable.GetValueOnGameThread() != 0;
+	if (RootComponent->IsVisible() != bEnabled)
+	{
+		RootComponent->SetVisibility(bEnabled, true);
+	}
+
 	// Per-component anchors relative to the camera (double precision here, small floats on the GPU).
 	const float PixelAngle = static_cast<float>(1.0 / PixelsPerRadian());
 	if (Layers.IsValidIndex(SunLayer))
 	{
 		// While the solar system is loaded the star-system view draws the Sun.
-		Layers[SunLayer].Component->SetVisibility(Universe->GetActiveProceduralSeed().IsSet());
+		Layers[SunLayer].Component->SetVisibility(bEnabled && Universe->GetActiveProceduralSeed().IsSet());
+	}
+	// Dust: full inside the disc (|z| < 300 pc), none above 2 kpc or beyond the disc's edge.
+	if (!Layers.IsEmpty() && Layers[0].Kind == ELayerKind::IntegratedLight)
+	{
+		const double Outer = Universe->GetGalaxyModel()->GetProfile().DiskOuterRadiusPc;
+		const double Inside = (1.0 - FMath::SmoothStep(300.0, 2000.0, FMath::Abs(CameraPc.Z)))
+			* (1.0 - FMath::SmoothStep(Outer, 1.3 * Outer, FVector2d(CameraPc.X, CameraPc.Y).Size()));
+		Layers[0].Material->SetScalarParameterValue(TEXT("DustPerPc"), static_cast<float>(Inside / DustLengthPc));
 	}
 	Stats.Layers = Layers.Num();
 	Stats.StarInstances = 0;

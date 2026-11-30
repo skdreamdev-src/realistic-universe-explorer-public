@@ -13,6 +13,7 @@
 #include "Exploration/RueExplorerPawn.h"
 #include "Exploration/RuePlayerController.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -62,6 +63,8 @@ namespace
 		/** M7: how the camera direction is chosen for galaxy-scale shots (angles then offset the direction). */
 		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar };
 		EView View = EView::SunRelative;
+		/** Benchmark (M7): the same framing with the galaxy layers hidden, to measure their frame cost. */
+		bool bGalaxyOff = false;
 	};
 
 	/** Camera direction (unit, the active system's ecliptic axes) from the target towards the camera for M7 shots. */
@@ -119,6 +122,10 @@ bool FRueGallerySnap::Update()
 	if (!Pawn || !Simulation || !Clock)
 	{
 		return true;
+	}
+	if (IConsoleVariable* GalaxyEnable = IConsoleManager::Get().FindConsoleVariable(TEXT("rue.Galaxy.Enable")))
+	{
+		GalaxyEnable->Set(Stop.bGalaxyOff ? 0 : 1, ECVF_SetByCode);
 	}
 	const double ShotTimeS = FMath::IsNaN(Stop.AtSecondsSinceJ2000) ? ScenarioStartS : Stop.AtSecondsSinceJ2000;
 	Clock->ApplyControl(TEXT("GalleryTime"), [ShotTimeS](FRueSimulationClock& C) { return C.SetSecondsSinceJ2000(ShotTimeS); });
@@ -317,6 +324,11 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("@star"), 0.0, 0.6, 0.55, TEXT("28_galaxy_star_system.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::VisitNearestStar },
 		// Back to the solar system.
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("29_back_to_sol.png") },
+		// Benchmark: framings 01, 07 and 20 with the galaxy layers hidden (their cost = the FPS difference).
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("30_earth_galaxy_off.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, true },
+		{ TEXT("sol"), 6.0e11, 0.0, 1.2, TEXT("31_inner_system_galaxy_off.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, true },
+		{ TEXT("milky-way"), 45000.0 * 3.0857e16, 0.0, 0.0, TEXT("32_galaxy_face_on_galaxy_off.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::GalacticPole, true },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("33_back_to_sol.png") },
 	};
 	const FString CsvPath = FPaths::Combine(Folder, TEXT("gallery_fps.csv"));
 	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);

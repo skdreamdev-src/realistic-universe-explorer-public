@@ -10,7 +10,7 @@ single scene light cannot light every body from the true direction of the Sun (A
 """
 import unreal
 
-SCRIPT_VERSION = "1.2.1"  # 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse
+SCRIPT_VERSION = "1.2.2"  # 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse; 1.2.2: one VS node, dust
 FOLDER = "/Game/Generated/Materials"
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 MEL = unreal.MaterialEditingLibrary
@@ -253,12 +253,21 @@ def build_clouds():
     finish(material, path, "translucent cloud shell from 3D noise, Lambert lit")
 
 
-def custom(g, code, output_type, inputs, description):
-    """HLSL Custom node; inputs maps input name -> source expression (connected by name)."""
+def custom(g, code, output_type, inputs, description, extra_outputs=()):
+    """HLSL Custom node; inputs maps input name -> source expression (connected by name).
+    extra_outputs: (name, CustomMaterialOutputType) pairs written as out-parameters by the code."""
     expression = g.node(unreal.MaterialExpressionCustom)
     expression.set_editor_property("code", code)
     expression.set_editor_property("output_type", output_type)
     expression.set_editor_property("description", description)
+    outputs = []
+    for name, kind in extra_outputs:
+        out = unreal.CustomOutput()
+        out.set_editor_property("output_name", name)
+        out.set_editor_property("output_type", kind)
+        outputs.append(out)
+    if outputs:
+        expression.set_editor_property("additional_outputs", outputs)
     pins = []
     for name in inputs:
         pin = unreal.CustomInput()
@@ -286,11 +295,15 @@ float Angle = clamp(max(Radius / D, MinAngle), 1e-9, 1.0);
 float AreaRatio = (MinAngle * MinAngle) / (Angle * Angle);
 float NearFade = Radius > 0.0 ? saturate(D / (3.0 * Radius) - 1.0) : 1.0;
 float LayerFade = FadeNearPc > 0.0 ? saturate(D / FadeNearPc - 1.0) : 1.0;
-float Intensity = Exposure * Flux * AreaRatio * NearFade * LayerFade;
+float Dust = exp(-D * DustPerPc);
+Intensity = Exposure * Flux * AreaRatio * NearFade * LayerFade * Dust;
 """
 
-# Invisible sprites (faded or far below the display floor) collapse to a point: no overdraw. Large
-# sprites are truncated at MaxAngle; their per-pixel brightness keeps the true surface brightness.
+# One vertex-shader node computes both outputs: the offset (return value) and the per-sprite
+# intensity (additional output "Intensity"). Invisible sprites (faded, dimmed or far below the display
+# floor) collapse to a point: no overdraw. Large sprites are truncated at MaxAngle; their per-pixel
+# brightness keeps the true surface brightness. DustPerPc dims the Milky Way's own light seen from
+# inside its disc (interstellar extinction, set per frame).
 GALAXY_WPO = GALAXY_COMMON + """
 float3 Dir = Rel / D;
 float DistanceM = D * 3.0856775814913673e16;
@@ -303,10 +316,6 @@ float3 Right = normalize(cross(Up0, Dir));
 float3 Up = cross(Dir, Right);
 float3 Target = Dir * DistanceUU + (Right * Corner.x + Up * Corner.y) * SpriteUU;
 return Target - LocalPos;
-"""
-
-GALAXY_INTENSITY = GALAXY_COMMON + """
-return Intensity;
 """
 
 GALAXY_PIXEL = """
@@ -345,15 +354,16 @@ def build_galaxy_points():
         "MaxPixels": g.scalar("MaxPixels", 5.0),
         "Exposure": g.scalar("Exposure", 20.0),
         "FadeNearPc": g.scalar("FadeNearPc", 0.0),
+        "DustPerPc": g.scalar("DustPerPc", 0.0),
     }
     common = {"Anchor": anchor, "Offset": offset, "LogL": log_l, "Radius": radius}
     wpo = custom(g, GALAXY_WPO, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
-                 {**common, **params, "Corner": corner, "LocalPos": local, "MaxAngle": g.scalar("MaxAngle", 0.03)}, "RueGalaxyWPO")
+                 {**common, **params, "Corner": corner, "LocalPos": local, "MaxAngle": g.scalar("MaxAngle", 0.03)}, "RueGalaxyWPO",
+                 extra_outputs=(("Intensity", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
     g.output(wpo, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
-    intensity_vs = custom(g, GALAXY_INTENSITY, unreal.CustomMaterialOutputType.CMOT_FLOAT1,
-                          {**common, **params}, "RueGalaxyIntensity")
     # Vertex-shader values reach the pixel shader through interpolators.
-    intensity = g.unary(unreal.MaterialExpressionVertexInterpolator, intensity_vs)
+    intensity = g.node(unreal.MaterialExpressionVertexInterpolator)
+    g.link(wpo, intensity, "", "Intensity")
     color_ps = g.unary(unreal.MaterialExpressionVertexInterpolator, color)
     emissive = custom(g, GALAXY_PIXEL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
                       {"UV": g.node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=0), "Intensity": intensity,
