@@ -151,11 +151,16 @@ private:
 	FVector3d FreeCameraUp(const FVector3d& PositionM) const;
 	/**
 	 * M15: the free camera travels with the nearest body, as if standing on it: it follows that body's motion since the
-	 * last frame, and within 0.2 radii of its surface also its rotation (position and view). Without this the camera was
-	 * left behind at orbital speed (the Moon moves about 1 km/s around the Earth) right after stepping out of a parked ship.
+	 * camera was last placed, and within 0.2 radii of its surface also its rotation (position and view). Without this the
+	 * camera was left behind at orbital speed (the Moon moves about 30 km/s with the Earth) after stepping out of a ship.
 	 */
-	void FollowFreeAnchor();
-	/** Anchor of the free camera (none outside free flight, after a frame shift or a restored view). */
+	void CarryWithFreeAnchor();
+	/**
+	 * Records the nearest body's state with the camera position of this frame, in every mode: the clock advances after
+	 * the actors tick, so a switch to free flight (V, Tab) happens with the camera placed at the previous clock time.
+	 */
+	void RecordFreeAnchor();
+	/** Body the camera position was last placed with (none after a frame shift, until the next tick). */
 	FRueObjectId FreeAnchorId;
 	FVector3d FreeAnchorPositionM = FVector3d::ZeroVector;
 	FQuat4d FreeAnchorOrientation = FQuat4d::Identity;

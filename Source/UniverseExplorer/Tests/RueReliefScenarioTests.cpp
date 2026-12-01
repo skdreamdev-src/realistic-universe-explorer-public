@@ -252,7 +252,9 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
-	// 4) M15: stepping out (V), the free camera stays beside the parked ship while time runs (it travels and turns with the Moon).
+	// 4) M15: stepping out (V) while time runs, the free camera starts where the chase camera was and stays beside the
+	// parked ship (it travels and turns with the Moon). The clock advances after the actors tick, so V comes with the
+	// camera placed at the previous clock time: at 3600x that was a 400 km jump before the anchor was kept in every mode.
 	struct FParkedView
 	{
 		double DistanceM = 0.0;
@@ -260,12 +262,10 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 		FVector3d MoonM = FVector3d::ZeroVector;
 	};
 	TSharedRef<FParkedView> Parked = MakeShared<FParkedView>();
-	auto MeasureParked = [](const FReliefContext& C, FParkedView& Out) -> bool
+	auto Measure = [](const FReliefContext& C, const FVector3d& ShipM, FParkedView& Out) -> bool
 	{
-		FVector3d ShipM;
-		FQuat4d Orientation;
 		const FRueBodyState* Moon = C.Simulation->FindState(ReliefId(TEXT("moon")));
-		if (!Moon || !C.Pawn->GetParkedShip(ShipM, Orientation))
+		if (!Moon)
 		{
 			return false;
 		}
@@ -275,20 +275,20 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 		Out.MoonM = Moon->PositionM;
 		return true;
 	};
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Parked, Measure]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		Test->TestTrue(TEXT("chase view of the landed ship measured"), C.Pawn->IsShipActive() && Measure(C, C.Pawn->GetShipPositionM(), *Parked));
+		Test->AddInfo(FString::Printf(TEXT("chase camera %.2f m from the landed ship (cos %.4f to the view)"), Parked->DistanceM, Parked->CosAngle));
+		C.Clock->ApplyControl(TEXT("ReliefScenarioFreeWalk"), [](FRueSimulationClock& Clock) { Clock.Resume(); return Clock.SetRate(3600.0); });
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.3f));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test]()
 	{
 		const FReliefContext C = FReliefContext::Get();
-		C.Controller->ToggleShip(); // V: step out with the free camera
+		C.Controller->ToggleShip(); // V: step out with the free camera, time running
 		Test->TestTrue(TEXT("stepped out into the free camera"), C.Pawn->GetCameraMode() == ERueCameraMode::Free);
-		return true;
-	}));
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.2f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Parked, MeasureParked]()
-	{
-		const FReliefContext C = FReliefContext::Get();
-		Test->TestTrue(TEXT("the landed ship is parked on the Moon"), MeasureParked(C, *Parked));
-		Test->AddInfo(FString::Printf(TEXT("free camera %.1f m from the parked ship (cos %.3f to the view)"), Parked->DistanceM, Parked->CosAngle));
-		C.Clock->ApplyControl(TEXT("ReliefScenarioFreeWalk"), [](FRueSimulationClock& Clock) { Clock.Resume(); return Clock.SetRate(3600.0); });
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
@@ -300,11 +300,13 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 	// The clock advances after the actors have ticked (the pawn and the views see the same time each frame): measure once
 	// the pawn has seen the paused time, or the last clock step (13 s of Earth's orbit at 3600x and 270 frames/s) shows as a gap.
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.2f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Parked, MeasureParked]()
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Parked, Measure]()
 	{
 		const FReliefContext C = FReliefContext::Get();
+		FVector3d ShipM;
+		FQuat4d Orientation;
 		FParkedView After;
-		if (!Test->TestTrue(TEXT("the ship is still parked after time ran"), MeasureParked(C, After)))
+		if (!Test->TestTrue(TEXT("the ship is parked on the Moon after time ran"), C.Pawn->GetParkedShip(ShipM, Orientation) && Measure(C, ShipM, After)))
 		{
 			return true;
 		}

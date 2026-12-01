@@ -218,19 +218,18 @@ double ARueExplorerPawn::NearestSurfaceDistanceM(const FVector3d& FromM) const
 	return Nearest;
 }
 
-void ARueExplorerPawn::FollowFreeAnchor()
+void ARueExplorerPawn::CarryWithFreeAnchor()
 {
 	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
-	if (!Simulation)
+	if (!Simulation || !FreeAnchorId.IsValid())
 	{
-		FreeAnchorId = FRueObjectId();
 		return;
 	}
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
 
-	// Carry the camera with its anchor's motion since the last frame (and its spin, close to the surface).
-	const int32 Previous = FreeAnchorId.IsValid() ? Ephemeris.FindIndex(FreeAnchorId) : INDEX_NONE;
+	// Carry the camera with its anchor's motion since the camera was placed (and its spin, close to the surface).
+	const int32 Previous = Ephemeris.FindIndex(FreeAnchorId);
 	if (States.IsValidIndex(Previous))
 	{
 		const FRueBodyState& State = States[Previous];
@@ -248,8 +247,19 @@ void ARueExplorerPawn::FollowFreeAnchor()
 			CameraPositionM = Carried;
 		}
 	}
+}
 
-	// The anchor for the next frame: the body whose surface is nearest (stars of the galaxy scale do not move).
+void ARueExplorerPawn::RecordFreeAnchor()
+{
+	FreeAnchorId = FRueObjectId();
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	if (!Simulation)
+	{
+		return;
+	}
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	// The body whose surface is nearest (stars of the galaxy scale do not move).
 	int32 Nearest = INDEX_NONE;
 	double Best = TNumericLimits<double>::Max();
 	for (int32 Index = 0; Index < States.Num(); ++Index)
@@ -263,7 +273,6 @@ void ARueExplorerPawn::FollowFreeAnchor()
 	}
 	if (Nearest == INDEX_NONE)
 	{
-		FreeAnchorId = FRueObjectId();
 		return;
 	}
 	FreeAnchorId = Ephemeris.GetRecord(Nearest).Id;
@@ -787,7 +796,6 @@ bool ARueExplorerPawn::ApplyView(const FRueSavedView& View, FString* OutError)
 		return false;
 	}
 	bTransitioning = false;
-	FreeAnchorId = FRueObjectId(); // the restored pose is current: no motion to carry over
 	MoveSpeedMultiplier = static_cast<float>(FMath::Clamp(View.SpeedMultiplier, 0.01, 100.0));
 	PendingMove = FVector::ZeroVector;
 	PendingShipRotation = FVector3d::ZeroVector;
@@ -820,6 +828,7 @@ bool ARueExplorerPawn::ApplyView(const FRueSavedView& View, FString* OutError)
 		UpdateShipCamera();
 		break;
 	}
+	RecordFreeAnchor(); // the pose was placed with the current states
 	return true;
 }
 
@@ -829,10 +838,6 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	SetActorLocation(FVector::ZeroVector); // camera-relative rendering: the pawn never leaves the origin
-	if (bTransitioning || CameraMode != ERueCameraMode::Free)
-	{
-		FreeAnchorId = FRueObjectId();
-	}
 
 	if (bTransitioning)
 	{
@@ -871,6 +876,7 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 			OrbitAzimuthRad = FMath::Atan2(ApproachDir.Y, ApproachDir.X);
 			OrbitElevationRad = FMath::Clamp(FMath::Asin(FMath::Clamp(ApproachDir.Z, -1.0, 1.0)), MinElevationRad, MaxElevationRad);
 		}
+		RecordFreeAnchor();
 		return;
 	}
 
@@ -884,7 +890,7 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 	}
 	else
 	{
-		FollowFreeAnchor();
+		CarryWithFreeAnchor();
 		// Near a surface the free camera keeps a level horizon (local vertical); elsewhere ecliptic north is up.
 		const FVector3d Up = FreeCameraUp(CameraPositionM);
 		const FVector3d Forward = FreeLookDirection.GetSafeNormal();
@@ -895,6 +901,7 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 		CameraPositionM += Move * Speed * DeltaSeconds;
 		ApplyViewRotation(Forward, Up);
 	}
+	RecordFreeAnchor();
 	PendingMove = FVector::ZeroVector;
 	PendingShipRotation = FVector3d::ZeroVector;
 }

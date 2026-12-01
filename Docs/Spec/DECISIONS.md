@@ -678,9 +678,11 @@
   - **Re-entering a parked ship:** near a parked ship (within 100 km), V gets back into it. Before, V launched a new ship at the camera and abandoned the parked one.
   - **Braking:** assisted flight brakes with a 0.25 s response (`BrakeTimeS`) and still accelerates with 0.6 s. The target speed falls with the altitude, so with the old 0.6 s lag a head-on approach was underdamped. Holding W towards the Moon hit the ground from 95 km at 248 km/s (seen in the tour's HUD). It now slows to a gentle touchdown, which `RUE.Exploration.Flight` checks. Boost can still make a hard contact, as before.
   - **Free-camera speed:** the free camera and assisted flight take their speed from the distance to the terrain where a body has relief, not to the mean sphere. Near a high site the camera no longer rushes away.
-  - **Walking around a parked ship:** the free camera now travels with the nearest body, and within 0.2 radii of its surface it also turns with it, as if standing on it (`FollowFreeAnchor`).
+  - **Walking around a parked ship:** the free camera now travels with the nearest body, and within 0.2 radii of its surface it also turns with it, as if standing on it (`CarryWithFreeAnchor`).
     - Before, the free camera stayed fixed in space. Stepping out of a landed ship (V) left it behind at the Moon's orbital speed, and within seconds the screen showed only stars (seen in the tour).
-    - `RUE.Runtime.ReliefScenario` steps out at Tycho and runs time at 3600×. The Moon moves 110,090 km, and the camera stays 34.93 m from the ship with the same bearing.
+    - The clock advances after the actors tick. A switch to free flight (V, Tab) therefore comes with the camera placed at the previous clock time.
+    - The anchor (`RecordFreeAnchor`) is recorded every frame in every mode, from the states the camera was placed with. When it was taken only once free flight began, the first free frame started 1.5 km behind at 1 s/s (20 fps), inside the Moon.
+    - `RUE.Runtime.ReliefScenario` steps out at Tycho while time runs at 3600×. The Moon moves 143,145 km, and the camera stays 34.93 m from the ship with the same bearing, as in the chase view.
     - The step-out message now says how to get back in.
   - **Building beside another project:** `Tools\build.ps1` passes `-NoHotReloadFromIDE` when only another project's Live Coding session runs. UBT refuses to build during any Live Coding session for the same executable, and every launcher-engine project shares `UnrealEditor.exe`. The guard is kept when this project's own session runs.
 - **Not done:** the narration is a synthetic voice in English only, and there is no interactive in-app tutorial.
