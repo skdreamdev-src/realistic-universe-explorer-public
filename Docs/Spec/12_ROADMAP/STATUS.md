@@ -1,6 +1,6 @@
 # Project Status
 
-Status: RELEASE 1.0 built, verified and tagged (ADR-029; the GitHub release upload is pending the owner); M11 stellar populations and M12 mapped planetary imagery completed after it (ADR-030, ADR-031)  
+Status: RELEASE 1.1 built and verified (M11 stellar populations, M12 mapped planetary imagery; `Docs/RELEASE_AUDIT_1.1.md`); GitHub release uploads are pending the owner  
 Current milestone: M12 — Mapped planetary imagery (post-release)  
 Last updated: 2026-12-01
 
@@ -41,6 +41,8 @@ Scope: ADR-031. Public-domain global maps for Mercury, Earth, the Moon, Mars and
 | Runtime | `Tools\test.ps1 -Runtime` | **10 / 10 passed**. New `RUE.Runtime.ImageryScenario`: all five maps drawn at Sol; Earth's inspector names the NASA imagery, Venus stays illustrative |
 | Visual review | `Tools\test.ps1 -Gallery` (57 framings) | Passed. `Docs/Evidence/M12/`:<br>• the 2024-04-08 central line over Mexico, the US and New England on the Blue Marble map<br>• the Moon's near side from the Earth side at full moon<br>• Mars, Jupiter and Mercury<br>The illustrative cloud shell is no longer drawn over mapped bodies |
 | Performance | same run, `Docs/Evidence/M12/gallery_fps.csv` | Within a few per cent of M11 for the same framings: Moon 33.3 vs 34.4, Jupiter 33.1 vs 35.0, Mars 32.3 vs 34.3, Earth close 29.2 vs 26.6. Another project's editor session ran at the same time. The new framings 55 (Moon) and 56 (Mercury) run at about 15 FPS: they look towards the Galactic centre, like M9's shot 46 (16.0), with the same 187,026 sprites |
+| Packaged Development | `Tools\package.ps1 -Smoke` | BUILD SUCCESSFUL (998 MB); **10 / 10 runtime scenarios passed inside the packaged game** (including the imagery scenario: textures cooked, map file staged) |
+| Packaged Shipping 1.1.0 | `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version 1.1.0`, built from a neutral drive letter | BUILD SUCCESSFUL. Launch check passed (rendered 40 s, no crash report; `Docs/Evidence/M12/shipping_launch_1.1.0.png`). Zip 296 MB, SHA-256 `0a89fc63…dcb07e2`. Every file was scanned: **no local paths** (the executable's source paths are `R:\Source\...`). `Docs/RELEASE_AUDIT_1.1.md` |
 
 ## M11 evidence (2026-12-01)
 

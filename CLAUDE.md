@@ -16,6 +16,7 @@ This repository is the Unreal Engine project for Realistic Universe Explorer.
 - Packaging (M9): `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\package.ps1 -Smoke` builds a local Win64 Development package in `Saved\Packaged` and runs the runtime scenarios inside it. Publishing a release needs the owner's approval.
 - User settings (M9): `Saved/rue_user_settings.json` (settings panel: F10). Tests and the gallery use scratch files, never the user's.
 - Release (M10): `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version <x.y.z>` (Shipping has no automation: the launch check runs it rendered, screenshots it and checks for crash reports). Keys can be rebound in the settings panel. Eclipse ground tracks and star proper motions are validated by `RUE.Completion` (NASA Five Millennium Catalog, SIMBAD).
+- Release 1.1 (M12): build binaries meant for anyone else from a neutral drive, so the executable names no local folders: `subst R: <project>`; `$env:uebp_LogFolder='R:\Saved\Logs\UAT'`; `R:\Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version <x.y.z>`; `subst R: /D`. Then scan the zip (`Docs/RELEASE_AUDIT_1.1.md` §3). `package.ps1` waits for another project's AutomationTool (`-WaitForUATMutex`).
 - Environment audit and its constraints are in `Docs/AUDIT_M0.md`. The dev machine's GPU is not suitable for visual review.
 - Source code: `Source/UniverseExplorer/`. Runtime data: `Content/Data/Catalogs/`.
 
