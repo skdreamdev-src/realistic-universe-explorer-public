@@ -783,6 +783,12 @@ void SRueMainOverlay::Tick(const FGeometry& AllottedGeometry, const double InCur
 	{
 		RebuildInspector();
 		InspectorRefreshAt = InCurrentTime + 0.25; // live values (distance, speed) change with time
+		// The rows are rebuilt during Tick, after this frame's layout prepass: measure them now, or this frame would
+		// arrange them with zero desired sizes (all rows drawn on top of each other, a flicker four times a second).
+		if (Inspector.IsValid())
+		{
+			Inspector->SlatePrepass(GetPrepassLayoutScaleMultiplier());
+		}
 	}
 }
 

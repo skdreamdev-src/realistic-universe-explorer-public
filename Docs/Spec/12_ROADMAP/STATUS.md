@@ -1,6 +1,6 @@
 # Project Status
 
-Status: RELEASE 1.2 built and verified (M13 terrain relief; `Docs/RELEASE_AUDIT_1.2.md`); GitHub release uploads are pending the owner  
+Status: RELEASE 1.3 built and verified (M14 production models; `Docs/RELEASE_AUDIT_1.3.md`); GitHub release uploads are pending the owner  
 Current milestone: M14 — Production models (post-release)  
 Last updated: 2026-12-01
 
@@ -43,6 +43,8 @@ Scope: ADR-033. The owner found the models unrealistic. The M3–M9 blockouts (p
 | Runtime | `Tools\test.ps1 -Runtime` | **11 / 11 passed**. `RUE.Runtime.ReliefScenario` now checks the crew on the Olympus Mons summit: the astronaut and the rover stand at 19,723.83 m, exactly on the terrain, 11.5 m and 13.6 m from the ship |
 | Visual review | `Tools\test.ps1 -Gallery` (68 framings) | Passed. `Docs/Evidence/M14/`:<br>• the ship sunlit over Earth (64) and in orbit (13)<br>• the station (37) and close up (63)<br>• landed on the Moon with the astronaut and the rover (14, 66)<br>• the parked ship, the astronaut and the rover at eye height on the Martian terrain (67), from a free camera with a level horizon<br>Model previews: `Art/Previews/SM_*.png`.<br>The review found and fixed:<br>• engine glows and windows blown out to white (emissive strengths)<br>• a parked ship and its crew floating 4 km above a low site (now settled on the terrain)<br>• a tilted horizon in the free camera (now the local vertical) |
 | Performance | gallery runs | A clean run (the other projects' sessions idle) matched or beat M12 on every comparable framing: Moon 35.2 (M12 33.3), Mars 35.4 (32.3), ship over Earth 30.4 (27.3), ship landed on the Moon 30.4 (30.0), station 27.4 (25.2); the new framings ran at 29–32 FPS. That run's CSV was overwritten by the later runs. The stored `Docs/Evidence/M14/gallery_fps.csv` is from the final run (after the parked-ship and free-camera fixes), when other projects' sessions shared the iGPU again (about 20 FPS throughout) |
+| Packaged Development | `Tools\package.ps1 -Smoke` | BUILD SUCCESSFUL (1,062 MB); **11 / 11 runtime scenarios passed inside the packaged game** |
+| Packaged Shipping 1.3.0 | `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version 1.3.0`, built from a neutral drive letter | BUILD SUCCESSFUL. Launch check passed (rendered 40 s, no crash report; `Docs/Evidence/M14/shipping_launch_1.3.0.png`). The first build's launch screenshot caught the inspector's rows drawn on top of each other: a one-frame glitch at each 0.25 s refresh, present since M2. It was fixed, and everything was rebuilt and re-run. Zip 360 MB, SHA-256 `6765f1e7…a896081f`. Every file was scanned: **no local paths**. `Docs/RELEASE_AUDIT_1.3.md` |
 
 ## M13 evidence (2026-12-01)
 
@@ -269,7 +271,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 
 ## Current blockers
 
-- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only), and whether any binary should be published publicly. Planetary imagery was settled in M12. The GitHub release uploads (1.0.0, 1.1.0, 1.2.0) need the owner: Claude Code's permission check refused them three times.
+- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only), and whether any binary should be published publicly. Planetary imagery was settled in M12. The GitHub release uploads (1.0.0 to 1.3.0) need the owner: Claude Code's permission check refused them three times.
 
 ## Update rules
 
