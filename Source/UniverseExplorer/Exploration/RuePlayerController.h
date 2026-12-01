@@ -88,6 +88,15 @@ public:
 	/** Returns to the solar system (startup catalogs). */
 	bool ReturnToSol();
 
+	// --- M9 settings and accessibility ---
+	/** Shows or hides the settings panel (F10 / the Settings button). */
+	void ToggleSettingsPanel() { bSettingsPanelVisible = !bSettingsPanelVisible; }
+	bool IsSettingsPanelVisible() const { return bSettingsPanelVisible; }
+	/** Applies the stored user settings when they changed (or always with bForce). */
+	void ApplyUserSettings(bool bForce = false);
+	/** Base look rate (rad per pixel) that the user's sensitivity multiplies. */
+	static constexpr float BaseLookSensitivity = 0.0035f;
+
 	// --- M8 advanced simulation ---
 	/** Switches between Kepler orbits and the selective N-body mode (when the loaded system supports it). */
 	void ToggleGravityMode();
@@ -174,4 +183,15 @@ private:
 	bool bGalaxyMap = false;
 	FRueSavedView PreGalaxyMapView;
 	double NextSystemEntryCheckS = 0.0;
+	// M9 settings state.
+	void RebuildOverlay();
+	void OnSettings(const FInputActionValue& Value);
+	bool bSettingsPanelVisible = false;
+	bool bInvertLookY = false;
+	uint32 AppliedSettingsRevision = 0;
+	float AppliedUiScale = -1.0f;
+	bool bAppliedHighContrast = false;
+	float AppliedMoveSpeed = -1.0f;
+	int32 AppliedQuality = -1;
+	int32 AppliedDisplayMode = -1;
 };

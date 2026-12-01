@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "Astronomy/RueCelestialTypes.h"
 #include "Core/RueObjectId.h"
+#include "Core/RueUserSettings.h"
 #include "Procedural/RueGalaxyModel.h"
 #include "Tasks/Task.h"
 #include "RueGalaxyView.generated.h"
@@ -72,6 +73,16 @@ public:
 	double GetNearestStarDistancePc() const { return NearestStarDistancePc; }
 	const FRueObjectId& GetNearestStarId() const { return NearestStarId; }
 
+	/**
+	 * M9 quality preset (ADR-028): High draws everything; Medium keeps band stars within 75% of each
+	 * band's generation radius (~42% of the sprites) and switches deep-sky objects to their reduced
+	 * layer below 48 px; Low keeps 50% (~13%), draws half the Milky Way light particles (each twice as
+	 * bright: same total light) and always uses the reduced deep-sky layer. The real-sky layer is
+	 * always complete.
+	 */
+	void SetQualityLevel(ERueQualityLevel Level);
+	ERueQualityLevel GetQualityLevel() const { return QualityLevel; }
+
 	/** Display gains (presentation only, disclosed in the UI): stars and nebulae vs galaxy-scale integrated light. */
 	float StarExposure = 25.0f;
 	float GalaxyLightExposure = 3000.0f;
@@ -111,6 +122,8 @@ private:
 		/** Deep-sky LOD: the object's visual radius (pc), and whether this is its reduced (1/8) layer. 0 = no LOD. */
 		double VisualRadiusPc = 0.0;
 		bool bReducedLod = false;
+		/** M8: the real-sky (catalogue) layer counts as star instances. */
+		bool bCatalogStars = false;
 	};
 
 	/** Light-weight reference to a generated band star (for markers). */
@@ -155,6 +168,12 @@ private:
 
 	TArray<FLayer> Layers;
 	int32 SunLayer = INDEX_NONE;
+	/** M9: the Milky Way light layer and its full packed data (rebuilt with a stride at Low quality). */
+	int32 MilkyWayLayer = INDEX_NONE;
+	TArray<float> MilkyWayData;
+	ERueQualityLevel QualityLevel = ERueQualityLevel::High;
+	void ApplyQualityToLayers();
+	double BandRadiusScale() const { return QualityLevel == ERueQualityLevel::Low ? 0.5 : (QualityLevel == ERueQualityLevel::Medium ? 0.75 : 1.0); }
 	/** Per band: index into Layers, the camera cell it was built for, and its stars. */
 	TArray<int32> BandLayers;
 	TArray<FIntVector> BuiltCameraCells;

@@ -200,6 +200,8 @@ bool ARueGalaxyView::CreateLayers()
 	FRueObjectId::TryParse(Rue::Galaxy::HomeGalaxyId, Light.ObjectId);
 	FillLayer(Light, Data);
 	Stats.ParticleInstances += Light.Instances;
+	MilkyWayLayer = Layers.Num() - 1;
+	MilkyWayData = Data;
 
 	// 2) Real deep-sky objects: illustrative particles inside their sourced envelope, at their sourced position.
 	for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
@@ -257,6 +259,7 @@ bool ARueGalaxyView::CreateLayers()
 		FLayer& Catalog = AddLayer(ELayerKind::DeepSky, TEXT("CatalogStars"), StarExposure, 1.3f, StarMaxPixels);
 		Catalog.Material->SetScalarParameterValue(TEXT("BoostSlope"), StarBoostSlope);
 		Catalog.AnchorPc = Frame.GetSunPositionPc();
+		Catalog.bCatalogStars = true;
 		FillLayer(Catalog, Data);
 		Stats.StarInstances += Catalog.Instances;
 	}
@@ -287,6 +290,8 @@ bool ARueGalaxyView::CreateLayers()
 		Layer.Band = Band;
 	}
 
+	ApplyQualityToLayers();
+
 	// The 3D galaxy replaces the star-system view's fixed background sky.
 	for (TActorIterator<ARueSystemView> It(GetWorld()); It; ++It)
 	{
@@ -294,6 +299,46 @@ bool ARueGalaxyView::CreateLayers()
 	}
 	UE_LOG(LogRue, Log, TEXT("Galaxy view built: %d layers, %d particle instances in %.2f s"), Layers.Num(), Stats.ParticleInstances, FPlatformTime::Seconds() - StartS);
 	return true;
+}
+
+void ARueGalaxyView::SetQualityLevel(ERueQualityLevel Level)
+{
+	if (Level == QualityLevel)
+	{
+		return;
+	}
+	QualityLevel = Level;
+	if (bReady)
+	{
+		ApplyQualityToLayers();
+	}
+}
+
+void ARueGalaxyView::ApplyQualityToLayers()
+{
+	ReducedBelowPixels = QualityLevel == ERueQualityLevel::Low ? 1.0e9 : (QualityLevel == ERueQualityLevel::Medium ? 48.0 : 24.0);
+	if (Layers.IsValidIndex(MilkyWayLayer) && !MilkyWayData.IsEmpty())
+	{
+		const int32 Stride = QualityLevel == ERueQualityLevel::Low ? 2 : 1;
+		TArray<float> Data;
+		Data.Reserve(MilkyWayData.Num() / Stride);
+		const int32 Count = MilkyWayData.Num() / FloatsPerInstance;
+		const float LogStride = static_cast<float>(FMath::LogX(10.0, static_cast<double>(Stride)));
+		for (int32 Index = 0; Index < Count; Index += Stride)
+		{
+			const float* Instance = &MilkyWayData[Index * FloatsPerInstance];
+			for (int32 Float = 0; Float < FloatsPerInstance; ++Float)
+			{
+				Data.Add(Float == 3 ? Instance[Float] + LogStride : Instance[Float]); // [3] = log10 L: same total light
+			}
+		}
+		FillLayer(Layers[MilkyWayLayer], Data);
+	}
+	// Band stars are filtered by radius when they are rebuilt.
+	for (bool& bBuilt : BandBuilt)
+	{
+		bBuilt = false;
+	}
 }
 
 void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
@@ -339,7 +384,9 @@ void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
 			continue;
 		}
 		PendingBands.Add(Band);
-		PendingBuilds.Add(UE::Tasks::Launch(UE_SOURCE_LOCATION, [Model, Band, CameraPc, CameraCell, Excluded, EclipticToGc]()
+		// Quality below High keeps a fraction of each band radius; High keeps every generated star (as in M7/M8).
+		const double KeepRadiusPc = BandRadiusScale() < 1.0 ? Model->GetBands()[Band].GenerationRadiusPc * BandRadiusScale() : TNumericLimits<double>::Max();
+		PendingBuilds.Add(UE::Tasks::Launch(UE_SOURCE_LOCATION, [Model, Band, CameraPc, CameraCell, Excluded, EclipticToGc, KeepRadiusPc]()
 		{
 			TSharedPtr<FBandBuild> Build = MakeShared<FBandBuild>();
 			Build->Band = Band;
@@ -354,7 +401,8 @@ void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
 				Model->GenerateCell(Key, Stars, false);
 				for (const FRueGalaxyStar& Star : Stars)
 				{
-					if ((Excluded.IsSet() && Excluded->Cell == Key && Excluded->Index == Star.Index) || Model->IsReplacedByRealSky(Star))
+					if ((Excluded.IsSet() && Excluded->Cell == Key && Excluded->Index == Star.Index) || Model->IsReplacedByRealSky(Star)
+						|| (KeepRadiusPc < TNumericLimits<double>::Max() && (Star.PositionPc - CameraPc).SizeSquared() > KeepRadiusPc * KeepRadiusPc))
 					{
 						continue; // the visited star is drawn by the system view; naked-eye ones by the real catalog (M8)
 					}
@@ -613,7 +661,7 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 		const FVector3d Anchor = ToUnrealPc(Layer.AnchorPc - CameraPc);
 		Layer.Material->SetVectorParameterValue(TEXT("Anchor"), FLinearColor(static_cast<float>(Anchor.X), static_cast<float>(Anchor.Y), static_cast<float>(Anchor.Z), 0.0f));
 		Layer.Material->SetScalarParameterValue(TEXT("PixelAngle"), PixelAngle);
-		Stats.StarInstances += Layer.Kind == ELayerKind::StarBand ? Layer.Instances : 0;
+		Stats.StarInstances += (Layer.Kind == ELayerKind::StarBand || Layer.bCatalogStars) ? Layer.Instances : 0;
 	}
 
 	const double Now = FPlatformTime::Seconds();

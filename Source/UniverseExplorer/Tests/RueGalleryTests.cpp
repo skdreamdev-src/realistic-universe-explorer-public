@@ -224,7 +224,7 @@ bool FRueGallerySnap::Update()
 		FRueSavedView View;
 		View.Mode = ERueSavedViewMode::Ship;
 		View.AnchorId = Id;
-		View.OffsetFromAnchorM = Up * (Radius + (Stop.bShipLanded ? 3.0 : Stop.ShipAltitudeM));
+		View.OffsetFromAnchorM = Up * (Radius + (Stop.bShipLanded ? FRueFlightTuning().ClearanceM : Stop.ShipAltitudeM));
 		View.ShipOrientation = Orientation;
 		if (Stop.bShipLanded)
 		{

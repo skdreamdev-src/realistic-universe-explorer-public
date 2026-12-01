@@ -74,14 +74,14 @@ struct FRueFlightTuning
 	double SpeedPerDistancePerS = 0.6;
 	/** Low enough that a manual descent at the gear height (2 m/s) still counts as a touchdown. */
 	double MinCruiseSpeedMPerS = 2.0;
-	/** Presentation cap (0.5 c); assisted flight is not a physical propulsion model. */
-	double MaxCruiseSpeedMPerS = 1.5e8;
+	/** Presentation cap: 0.35 c, the design boards' ship specification (ADR-023/028); assisted flight is not a propulsion model. */
+	double MaxCruiseSpeedMPerS = 0.35 * 299792458.0;
 	double BoostFactor = 10.0;
 	/** Velocity response time constant (s). */
 	double ResponseTimeS = 0.6;
 	double TurnRateRadPerS = 1.2;
-	/** Height of the ship's reference point above the surface when landed (landing gear). */
-	double ClearanceM = 3.0;
+	/** Height of the ship's reference point (the v002 mesh pivot) above the surface when landed: its pad soles are 4.14 m below it. */
+	double ClearanceM = 4.15;
 	/** Landing autopilot: descent speed = height above the gear / this (s). */
 	double DescentTimeConstantS = 4.0;
 	double MinDescentSpeedMPerS = 1.5;

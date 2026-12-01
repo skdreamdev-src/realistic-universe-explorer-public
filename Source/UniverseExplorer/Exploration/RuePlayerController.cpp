@@ -3,6 +3,10 @@
 #include "Core/RueClockSubsystem.h"
 #include "Core/RueSelectionSubsystem.h"
 #include "Core/RueUniverseSubsystem.h"
+#include "Core/RueUserSettings.h"
+#include "GameFramework/GameUserSettings.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
 #include "Engine/GameInstance.h"
 #include "Procedural/RueRandom.h"
 #include "Procedural/RueStarSystemGenerator.h"
@@ -34,7 +38,7 @@ namespace
 		ToggleUiName(TEXT("ToggleUi")), ToggleOrbitsName(TEXT("ToggleOrbits")), ToggleLabelsName(TEXT("ToggleLabels")),
 		ToggleModeName(TEXT("ToggleMode")), ToggleDebugName(TEXT("ToggleDebug")), RollName(TEXT("Roll")), ToggleShipName(TEXT("ToggleShip")),
 		LandName(TEXT("Land")), BookmarkName(TEXT("Bookmark")), MapName(TEXT("Map")), QuickSaveName(TEXT("QuickSave")), QuickLoadName(TEXT("QuickLoad")),
-		NewSystemName(TEXT("NewSystem")), HomeSystemName(TEXT("HomeSystem")), GalaxyMapName(TEXT("GalaxyMap"));
+		NewSystemName(TEXT("NewSystem")), HomeSystemName(TEXT("HomeSystem")), GalaxyMapName(TEXT("GalaxyMap")), SettingsName(TEXT("Settings"));
 
 	/** Galaxy map: the Milky Way seen from this far above its north pole (pc). */
 	constexpr double GalaxyMapDistancePc = 45000.0;
@@ -68,8 +72,23 @@ void ARuePlayerController::CreateInputActions()
 	const int32 Axis2D = static_cast<int32>(EInputActionValueType::Axis2D);
 	const int32 Axis3D = static_cast<int32>(EInputActionValueType::Axis3D);
 
-	auto Map = [this](UInputAction* Action, const FKey& Key, bool bNegate = false, EInputAxisSwizzle Swizzle = EInputAxisSwizzle::YXZ, bool bSwizzle = false)
+	// M9: the user's keyboard remapping (single-key actions; gamepad and mouse bindings stay).
+	TMap<FName, FKey> Remap;
+	if (const UGameInstance* GameInstance = GetGameInstance())
 	{
+		if (const URueUserSettingsSubsystem* Settings = GameInstance->GetSubsystem<URueUserSettingsSubsystem>())
+		{
+			Remap = Settings->Get().KeyBindings;
+		}
+	}
+	auto Map = [this, &Remap](UInputAction* Action, const FKey& DefaultKey, bool bNegate = false, EInputAxisSwizzle Swizzle = EInputAxisSwizzle::YXZ, bool bSwizzle = false)
+	{
+		FKey Key = DefaultKey;
+		const FString ActionName = Action->GetName().RightChop(3); // "IA_<name>"
+		if (const FKey* Bound = Remap.Find(FName(*ActionName)); Bound && !DefaultKey.IsGamepadKey() && !DefaultKey.IsMouseButton() && !DefaultKey.IsAxis1D() && !DefaultKey.IsAxis2D())
+		{
+			Key = *Bound;
+		}
 		FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(Action, Key);
 		if (bSwizzle)
 		{
@@ -147,6 +166,8 @@ void ARuePlayerController::CreateInputActions()
 	Map(MakeAction(TEXT("HomeSystem"), Bool), EKeys::Home);
 	// M7: galaxy map.
 	Map(MakeAction(TEXT("GalaxyMap"), Bool), EKeys::N);
+	// M9: settings panel.
+	Map(MakeAction(TEXT("Settings"), Bool), EKeys::F10);
 }
 
 void ARuePlayerController::SetupInputComponent()
@@ -187,6 +208,7 @@ void ARuePlayerController::SetupInputComponent()
 	Input->BindAction(Actions[NewSystemName], ETriggerEvent::Started, this, &ARuePlayerController::OnNewSystem);
 	Input->BindAction(Actions[HomeSystemName], ETriggerEvent::Started, this, &ARuePlayerController::OnHomeSystem);
 	Input->BindAction(Actions[GalaxyMapName], ETriggerEvent::Started, this, &ARuePlayerController::OnGalaxyMap);
+	Input->BindAction(Actions[SettingsName], ETriggerEvent::Started, this, &ARuePlayerController::OnSettings);
 }
 
 void ARuePlayerController::BeginPlay()
@@ -206,11 +228,86 @@ void ARuePlayerController::BeginPlay()
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
 
-	if (GEngine && GEngine->GameViewport)
+	ApplyUserSettings(true); // builds the overlay with the user's text scale and contrast
+}
+
+void ARuePlayerController::RebuildOverlay()
+{
+	if (!GEngine || !GEngine->GameViewport)
 	{
-		Overlay = SNew(SRueMainOverlay).Controller(this);
-		GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
+		return;
 	}
+	if (Overlay.IsValid())
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+	}
+	const URueUserSettingsSubsystem* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
+	Overlay = SNew(SRueMainOverlay).Controller(this)
+		.TextScale(Settings ? Settings->Get().UiScale : 1.0f)
+		.HighContrast(Settings && Settings->Get().bHighContrast);
+	GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
+	Overlay->SetVisibility(bUiVisible ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
+}
+
+void ARuePlayerController::ApplyUserSettings(bool bForce)
+{
+	URueUserSettingsSubsystem* Subsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
+	if (!Subsystem || (!bForce && Subsystem->GetRevision() == AppliedSettingsRevision))
+	{
+		return;
+	}
+	AppliedSettingsRevision = Subsystem->GetRevision();
+	const FRueUserSettings& S = Subsystem->Get();
+	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
+	{
+		Explorer->LookSensitivity = BaseLookSensitivity * S.LookSensitivity;
+		if (S.MovementSpeed != AppliedMoveSpeed)
+		{
+			Explorer->MoveSpeedMultiplier = S.MovementSpeed; // the mouse wheel changes it further during play
+			AppliedMoveSpeed = S.MovementSpeed;
+		}
+	}
+	bInvertLookY = S.bInvertLookY;
+	if (bForce || S.UiScale != AppliedUiScale || S.bHighContrast != bAppliedHighContrast)
+	{
+		AppliedUiScale = S.UiScale;
+		bAppliedHighContrast = S.bHighContrast;
+		RebuildOverlay();
+	}
+	if (URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>())
+	{
+		Simulation->SetGravityMode(S.bNBodyGravity ? ERueGravityMode::NBody : ERueGravityMode::Kepler);
+	}
+	if (AppliedQuality != static_cast<int32>(S.Quality))
+	{
+		AppliedQuality = static_cast<int32>(S.Quality);
+		if (ARueGalaxyView* Galaxy = GetGalaxyView())
+		{
+			Galaxy->SetQualityLevel(S.Quality);
+		}
+		// Rendering resolution per preset (the UI stays sharp: Slate is not scaled).
+		if (IConsoleVariable* ScreenPercentage = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+		{
+			ScreenPercentage->Set(S.Quality == ERueQualityLevel::Low ? 70.0f : (S.Quality == ERueQualityLevel::Medium ? 85.0f : 100.0f), ECVF_SetByCode);
+		}
+	}
+	if (AppliedDisplayMode != static_cast<int32>(S.DisplayMode))
+	{
+		AppliedDisplayMode = static_cast<int32>(S.DisplayMode);
+		UGameUserSettings* GameSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+		const EWindowMode::Type Mode = S.DisplayMode == ERueDisplayMode::Fullscreen ? EWindowMode::Fullscreen
+			: (S.DisplayMode == ERueDisplayMode::Borderless ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+		if (GameSettings && FApp::CanEverRender() && GEngine->GameViewport && GameSettings->GetFullscreenMode() != Mode)
+		{
+			GameSettings->SetFullscreenMode(Mode);
+			GameSettings->ApplyResolutionSettings(false);
+		}
+	}
+}
+
+void ARuePlayerController::OnSettings(const FInputActionValue&)
+{
+	ToggleSettingsPanel();
 }
 
 void ARuePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -226,6 +323,7 @@ void ARuePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ARuePlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	ApplyUserSettings();
 	if (bInitialViewSet)
 	{
 		const double Now = FPlatformTime::Seconds();
@@ -461,7 +559,9 @@ void ARuePlayerController::OnLook(const FInputActionValue& Value)
 	{
 		if (ARueExplorerPawn* Explorer = GetExplorerPawn())
 		{
-			Explorer->AddLookInput(Value.Get<FVector2D>());
+			FVector2D Delta = Value.Get<FVector2D>();
+			Delta.Y *= bInvertLookY ? -1.0 : 1.0; // M9 accessibility
+			Explorer->AddLookInput(Delta);
 		}
 	}
 }
@@ -908,9 +1008,25 @@ void ARuePlayerController::ToggleGravityMode()
 	{
 		return;
 	}
+	// The mode is a user setting (M9): it persists and is applied through ApplyUserSettings.
+	URueUserSettingsSubsystem* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
+	auto Store = [this, Settings, Simulation](bool bNBody)
+	{
+		if (Settings)
+		{
+			FRueUserSettings Copy = Settings->Get();
+			Copy.bNBodyGravity = bNBody;
+			Settings->Set(Copy);
+			ApplyUserSettings();
+		}
+		else
+		{
+			Simulation->SetGravityMode(bNBody ? ERueGravityMode::NBody : ERueGravityMode::Kepler);
+		}
+	};
 	if (Simulation->GetGravityMode() == ERueGravityMode::NBody)
 	{
-		Simulation->SetGravityMode(ERueGravityMode::Kepler);
+		Store(false);
 		Exploration->PostMessage(TEXT("Gravity: Kepler orbits (two-body, from the catalog elements)."));
 		return;
 	}
@@ -919,7 +1035,7 @@ void ARuePlayerController::ToggleGravityMode()
 		Exploration->PostMessage(TEXT("N-body needs sourced state vectors; this system has none (procedural systems use Kepler orbits)."), true);
 		return;
 	}
-	Simulation->SetGravityMode(ERueGravityMode::NBody);
+	Store(true);
 	Exploration->PostMessage(FString::Printf(TEXT("Gravity: N-body (%d bodies integrated together, 1500-2500 AD)."), Simulation->GetNBody().GetGravitationalParameters().Num()));
 }
 

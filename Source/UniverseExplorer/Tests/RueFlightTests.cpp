@@ -176,8 +176,8 @@ void FRueFlightSpec::Define()
 
 		Body.BodyToEcliptic = FQuat4d(FVector3d(0.0, 0.0, 1.0), UE_DOUBLE_HALF_PI); // body turned 90 degrees
 		Rue::Flight::Step(Ship, FRueShipInput(), Body, StepS);
-		TestTrue(ValueMessage(TEXT("co-rotated position"), Ship.PositionM, FVector3d(0.0, MoonRadiusM + 3.0, 0.0)),
-			Rue::Tests::VectorNearlyEqual(Ship.PositionM, FVector3d(0.0, MoonRadiusM + 3.0, 0.0), 1.0e-6));
+		TestTrue(ValueMessage(TEXT("co-rotated position"), Ship.PositionM, FVector3d(0.0, MoonRadiusM + FRueFlightTuning().ClearanceM, 0.0)),
+			Rue::Tests::VectorNearlyEqual(Ship.PositionM, FVector3d(0.0, MoonRadiusM + FRueFlightTuning().ClearanceM, 0.0), 1.0e-6));
 
 		FRueShipInput Up;
 		Up.Translation = FVector3d(0.0, 0.0, 1.0);

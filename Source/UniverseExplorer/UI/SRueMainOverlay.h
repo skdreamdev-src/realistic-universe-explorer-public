@@ -6,6 +6,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 class ARuePlayerController;
+struct FRueUserSettings;
 class SEditableTextBox;
 class SVerticalBox;
 class SWidgetSwitcher;
@@ -22,6 +23,9 @@ class UNIVERSEEXPLORER_API SRueMainOverlay : public SCompoundWidget
 public:
 	SLATE_BEGIN_ARGS(SRueMainOverlay) {}
 		SLATE_ARGUMENT(TWeakObjectPtr<ARuePlayerController>, Controller)
+		/** M9 accessibility: text scale and high-contrast palette (the controller rebuilds the overlay when they change). */
+		SLATE_ARGUMENT_DEFAULT(float, TextScale) = 1.0f;
+		SLATE_ARGUMENT_DEFAULT(bool, HighContrast) = false;
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -44,6 +48,12 @@ private:
 	/** M8: eclipses from a year before to three years after the simulation date. */
 	void RebuildEventList();
 	TSharedRef<SWidget> MakeTab(const FText& Label, int32 Index);
+	/** M9: the settings panel (accessibility, quality, display and gravity mode). */
+	TSharedRef<SWidget> MakeSettingsPanel();
+	/** Applies an edit to a copy of the user settings and stores it (validated, saved, re-applied by the controller). */
+	void ChangeSettings(TFunctionRef<void(FRueUserSettings&)> Edit);
+	FText GetSettingsText(int32 Row) const;
+	EVisibility GetSettingsVisibility() const;
 	FText GetMessageText() const;
 	FSlateColor GetMessageColor() const;
 	EVisibility GetMessageVisibility() const;

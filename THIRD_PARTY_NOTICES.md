@@ -1,0 +1,32 @@
+# Third-party notices
+
+Realistic Universe Explorer's own code, scripts, generated meshes and materials are original work of this project. This file lists the third-party software it is built with and the data it uses. Every catalog value carries its own source, licence and retrieval date (`source` blocks in `Content/Data/**`). The raw downloads are listed with URL, time and SHA-256 in `Data/Sources/**/manifest.json`, and summarised in `Data/Reports/*_import_report.md`.
+
+## Software
+
+| Component | Use | Terms |
+|---|---|---|
+| Unreal Engine 5.8.3 (Epic Games) | Engine, editor, build and packaging tools | Unreal Engine EULA. The packaged game includes engine binaries and content under that licence, including its default UI font (Roboto, Apache License 2.0) |
+| Blender 5.2.2 LTS | Headless authoring tool for the project's meshes (`Tools/Blender/scripts`) | GPL v2 or later for Blender itself. Output created with it (the project's meshes) is the project's own work; no Blender code ships with the game |
+| Python 3 (standard library only) | Offline data builders (`Tools/Data`) and editor scripts | PSF License; not shipped with the game |
+
+## Astronomical data
+
+| Source | What the project uses | Credit / terms (as recorded with the data) |
+|---|---|---|
+| NASA/JPL Solar System Dynamics: JPL Horizons (DE441) | Planet and Moon state vectors (test vectors, N-body initial conditions), Moon osculating elements, daily geocentric Moon table 1950–2050 | Factual data published by NASA/JPL (US Government); no usage restrictions stated for factual values. Credit the source |
+| NASA/JPL SSD, "Approximate Positions of the Planets" (E. M. Standish) | Planetary Kepler elements | As above |
+| NASA/JPL NAIF generic kernels (pck00011.tpc, gm_de440.tpc) | Radii, IAU rotation models, GM values | As above |
+| NASA NSSDCA fact sheets (D. R. Williams) | Mean temperatures, Saturn's rings, Moon facts | As above |
+| NASA/GSFC eclipse predictions (F. Espenak) | 2021–2030 eclipse list used only as test vectors | US Government work; credit the source |
+| IERS Earth Orientation Center, Bulletin C (Leap_Second.dat) | Leap-second table (UTC display) | IERS products are free to use; credit the IERS |
+| IAU 2015 Resolution B3 | Nominal solar effective temperature | IAU resolution (factual value); credit the IAU |
+| Hipparcos Catalogue, ESA 1997 (ESA SP-1200), via VizieR (CDS, Strasbourg; Ochsenbein et al. 2000) | Stars brighter than V 6.5: positions, V, parallax, B−V | Free use with acknowledgement. This research has made use of the VizieR catalogue access tool, CDS, Strasbourg, France |
+| IAU Catalog of Star Names (IAU WGSN; compiled by E. Mamajek) | Names of 338 bright stars | IAU WGSN names (factual); credit the IAU WGSN |
+| SIMBAD database, CDS, Strasbourg (Wenger et al. 2000, A&AS 143, 9) | Deep-sky positions, published distances, angular sizes, V magnitudes (each with its bibcode) | Free use with acknowledgement. This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France |
+| GRAVITY Collaboration 2019 (A&A 625, L10); Bennett & Bovy 2019 (MNRAS 482, 1417); Reylé et al. 2021 (A&A 650, A201); Bland-Hawthorn & Gerhard 2016 (ARA&A 54, 529) | Milky Way structure parameters (R0, z☉, local density, scale lengths and heights, bulge share) | Published measurements (factual values) credited to the authors. Only short quoted excerpts of the review are kept (`Data/Sources/deep_sky/bhg2016_excerpts.json`) |
+
+## Not third-party
+
+- The design boards in the repository root are the owner's concept art (ADR-023). They are a design reference, not shipped content.
+- Values classified `fictional` (presentation colours, the Tessera Station and its orbit, procedural systems and stars) are invented by this project and labelled as such in the app.

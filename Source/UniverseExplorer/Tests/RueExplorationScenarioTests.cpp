@@ -275,7 +275,7 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 		}
 		Test->TestTrue(FString::Printf(TEXT("landed on the Moon after %.1f s"), Elapsed), bLanded);
 		Test->TestTrue(FString::Printf(TEXT("gentle touchdown (%.2f m/s)"), C.Pawn->GetShipState().LastTouchdownSpeedMPerS), C.Pawn->GetShipState().LastTouchdownSpeedMPerS <= 3.0);
-		Test->TestTrue(FString::Printf(TEXT("resting on the gear (%.3f m)"), C.Pawn->GetShipAltitudeM()), FMath::Abs(C.Pawn->GetShipAltitudeM() - 3.0) < 0.01);
+		Test->TestTrue(FString::Printf(TEXT("resting on the gear (%.3f m)"), C.Pawn->GetShipAltitudeM()), FMath::Abs(C.Pawn->GetShipAltitudeM() - FRueFlightTuning().ClearanceM) < 0.01);
 		const ARueGameMode* Mode = Cast<ARueGameMode>(C.World->GetAuthGameMode());
 		Test->TestTrue(TEXT("ship mesh shown"), Mode && Mode->GetSpacecraftView() && Mode->GetSpacecraftView()->IsShipVisible());
 		Test->TestTrue(TEXT("Moon added to the discovery log"), C.Exploration->GetLog().HasDiscovered(ScenarioId(TEXT("moon"))));

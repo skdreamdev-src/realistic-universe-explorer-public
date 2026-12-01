@@ -270,26 +270,26 @@
       "staticMesh": "/Game/Generated/Meshes/SM_Spacecraft_Explorer_Collision/SM_Spacecraft_Explorer_Collision/StaticMeshes/SM_Spacecraft_Explorer_Collision.SM_Spacecraft_Explorer_Collision",
       "boundsCm": {
         "min": [
-          -1085.788,
-          -564.0,
-          -354.822
+          -1428.188,
+          -910.0,
+          -413.75
         ],
         "max": [
-          1074.212,
-          564.0,
-          234.178
+          1421.812,
+          910.0,
+          256.25
         ]
       },
       "expectedBoundsCm": {
         "min": [
-          -1085.788,
-          -564.0,
-          -354.822
+          -1428.188,
+          -910.0,
+          -413.75
         ],
         "max": [
-          1074.212,
-          564.0,
-          234.178
+          1421.812,
+          910.0,
+          256.25
         ]
       },
       "trianglesAtImport": 12,
@@ -315,29 +315,29 @@
       "staticMesh": "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/StaticMeshes/SM_Spacecraft_Explorer_LOD0.SM_Spacecraft_Explorer_LOD0",
       "boundsCm": {
         "min": [
-          -1085.788,
-          -564.0,
-          -354.822
+          -1428.188,
+          -910.0,
+          -413.75
         ],
         "max": [
-          1074.212,
-          564.0,
-          234.178
+          1421.812,
+          910.0,
+          256.25
         ]
       },
       "expectedBoundsCm": {
         "min": [
-          -1085.788,
-          -564.0,
-          -354.822
+          -1428.188,
+          -910.0,
+          -413.75
         ],
         "max": [
-          1074.212,
-          564.0,
-          234.178
+          1421.812,
+          910.0,
+          256.25
         ]
       },
-      "trianglesAtImport": 3112,
+      "trianglesAtImport": 2946,
       "passed": true
     }
   ]

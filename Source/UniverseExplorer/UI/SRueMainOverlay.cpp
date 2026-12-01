@@ -1,6 +1,7 @@
 #include "UI/SRueMainOverlay.h"
 
 #include "Core/RueClockSubsystem.h"
+#include "Core/RueUserSettings.h"
 #include "Core/RueUniverseSubsystem.h"
 #include "Developer/RueDebugOverlay.h"
 #include "Engine/GameInstance.h"
@@ -29,10 +30,28 @@
 
 namespace
 {
-	const FLinearColor TextColor = FLinearColor(FColor(0xE8, 0xF0, 0xFA));
-	const FLinearColor SecondaryText = FLinearColor(FColor(0x9E, 0xAD, 0xC2));
-	const FLinearColor NebulaCyan = FLinearColor(FColor(0x4C, 0xC9, 0xF0));
-	const FLinearColor AlertAmber = FLinearColor(FColor(0xF2, 0xB8, 0x4B));
+	// Palette (UX_SPECIFICATION.md); Construct switches to the high-contrast set (M9 accessibility).
+	FLinearColor TextColor = FLinearColor(FColor(0xE8, 0xF0, 0xFA));
+	FLinearColor SecondaryText = FLinearColor(FColor(0x9E, 0xAD, 0xC2));
+	FLinearColor NebulaCyan = FLinearColor(FColor(0x4C, 0xC9, 0xF0));
+	FLinearColor AlertAmber = FLinearColor(FColor(0xF2, 0xB8, 0x4B));
+	FLinearColor ButtonColor = FLinearColor(0.06f, 0.14f, 0.28f, 0.95f);
+
+	void UsePalette(bool bHighContrast)
+	{
+		TextColor = bHighContrast ? FLinearColor::White : FLinearColor(FColor(0xE8, 0xF0, 0xFA));
+		SecondaryText = bHighContrast ? FLinearColor(FColor(0xDD, 0xE3, 0xEA)) : FLinearColor(FColor(0x9E, 0xAD, 0xC2));
+		NebulaCyan = bHighContrast ? FLinearColor(FColor(0x7F, 0xE6, 0xFF)) : FLinearColor(FColor(0x4C, 0xC9, 0xF0));
+		AlertAmber = bHighContrast ? FLinearColor(FColor(0xFF, 0xD0, 0x5C)) : FLinearColor(FColor(0xF2, 0xB8, 0x4B));
+		ButtonColor = bHighContrast ? FLinearColor(0.0f, 0.22f, 0.45f, 1.0f) : FLinearColor(0.06f, 0.14f, 0.28f, 0.95f);
+	}
+
+	URueUserSettingsSubsystem* UserSettingsOf(const TWeakObjectPtr<ARuePlayerController>& Controller)
+	{
+		UWorld* World = Controller.IsValid() ? Controller->GetWorld() : nullptr;
+		UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+		return GameInstance ? GameInstance->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
+	}
 
 	UWorld* WorldOf(const TWeakObjectPtr<ARuePlayerController>& Controller)
 	{
@@ -76,7 +95,7 @@ TSharedRef<SWidget> SRueMainOverlay::MakeButton(const FText& Label, TFunction<vo
 {
 	return SNew(SButton)
 		.IsFocusable(false)
-		.ButtonColorAndOpacity(FLinearColor(0.06f, 0.14f, 0.28f, 0.95f))
+		.ButtonColorAndOpacity(ButtonColor)
 		.ToolTipText(ToolTip)
 		.ContentPadding(FMargin(8.0f, 3.0f))
 		.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
@@ -88,6 +107,9 @@ TSharedRef<SWidget> SRueMainOverlay::MakeButton(const FText& Label, TFunction<vo
 void SRueMainOverlay::Construct(const FArguments& InArgs)
 {
 	Controller = InArgs._Controller;
+	TextScale = FMath::Clamp(InArgs._TextScale, FRueUserSettings::MinUiScale, FRueUserSettings::MaxUiScale);
+	UsePalette(InArgs._HighContrast);
+	PanelBrush = FSlateColorBrush(InArgs._HighContrast ? FLinearColor(0.0f, 0.0f, 0.0f, 0.97f) : FLinearColor(0.008f, 0.016f, 0.04f, 0.80f));
 	TWeakObjectPtr<ARuePlayerController> Weak = Controller;
 	auto Time = [Weak](ERueTimeControl Control) { return [Weak, Control]() { if (Weak.IsValid()) { Weak->ApplyTimeControl(Control); } }; };
 
@@ -182,6 +204,11 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 					])
 			]
 		]
+		// M9: settings panel (centre).
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(SBox).WidthOverride(560.0f * TextScale).Visibility(this, &SRueMainOverlay::GetSettingsVisibility)[MakeSettingsPanel()]
+		]
 		// Right: inspector.
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.0f, 92.0f, 10.0f, 0.0f))
 		[
@@ -209,6 +236,8 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0).VAlign(VAlign_Center)
 					[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Text(this, &SRueMainOverlay::GetRateText)]
 					+ SHorizontalBox::Slot().FillWidth(1.0f)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("SettingsBtn", "Settings"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleSettingsPanel(); } },
+						LOCTEXT("SettingsTip", "F10: text size, contrast, sensitivity, speed, quality, display and gravity mode"))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Gravity", "Gravity mode"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleGravityMode(); } },
 						LOCTEXT("GravityTip", "Kepler orbits or selective N-body (Sun, planets and the Moon integrated together)"))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Orbits", "Orbits"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleOrbits(); } }, LOCTEXT("OrbitsTip", "O"))]
@@ -239,6 +268,144 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 	RebuildObjectList();
 	RebuildInspector();
 	RebuildLogLists();
+}
+
+EVisibility SRueMainOverlay::GetSettingsVisibility() const
+{
+	return Controller.IsValid() && Controller->IsSettingsPanelVisible() ? EVisibility::Visible : EVisibility::Collapsed;
+}
+
+void SRueMainOverlay::ChangeSettings(TFunctionRef<void(FRueUserSettings&)> Edit)
+{
+	if (URueUserSettingsSubsystem* Settings = UserSettingsOf(Controller))
+	{
+		FRueUserSettings Copy = Settings->Get();
+		Edit(Copy);
+		Settings->Set(Copy);
+	}
+}
+
+FText SRueMainOverlay::GetSettingsText(int32 Row) const
+{
+	const URueUserSettingsSubsystem* Subsystem = UserSettingsOf(Controller);
+	if (!Subsystem)
+	{
+		return FText::GetEmpty();
+	}
+	const FRueUserSettings& S = Subsystem->Get();
+	switch (Row)
+	{
+	case 0: return FText::FromString(FString::Printf(TEXT("%.0f %%"), S.UiScale * 100.0f));
+	case 1: return FText::FromString(S.bHighContrast ? TEXT("On") : TEXT("Off"));
+	case 2: return FText::FromString(FString::Printf(TEXT("%.2f x"), S.LookSensitivity));
+	case 3: return FText::FromString(S.bInvertLookY ? TEXT("On") : TEXT("Off"));
+	case 4: return FText::FromString(FString::Printf(TEXT("%.2f x"), S.MovementSpeed));
+	default: return FText::GetEmpty();
+	}
+}
+
+TSharedRef<SWidget> SRueMainOverlay::MakeSettingsPanel()
+{
+	TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+	auto Header = [this](const FText& Text) { return SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(NebulaCyan).Text(Text); };
+	auto Row = [this, &Rows](const FText& Label, TSharedRef<SWidget> Controls)
+	{
+		Rows->AddSlot().AutoHeight().Padding(0, 3)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(TextColor).Text(Label)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Controls]
+		];
+	};
+	auto Stepper = [this](int32 TextRow, TFunction<void()> Down, TFunction<void()> Up)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[MakeButton(FText::FromString(TEXT("-")), Down)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0)
+			[
+				SNew(SBox).MinDesiredWidth(70.0f * TextScale)
+				[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Justification(ETextJustify::Center).Text_Lambda([this, TextRow]() { return GetSettingsText(TextRow); })]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[MakeButton(FText::FromString(TEXT("+")), Up)];
+	};
+	auto Toggle = [this](int32 TextRow, TFunction<void()> Flip)
+	{
+		// The state is spelled out ("On" / "Off"), never shown by colour alone.
+		return SNew(SButton).IsFocusable(false).ButtonColorAndOpacity(ButtonColor).ContentPadding(FMargin(10.0f, 3.0f))
+			.OnClicked_Lambda([Flip]() { Flip(); return FReply::Handled(); })
+			[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Text_Lambda([this, TextRow]() { return GetSettingsText(TextRow); })];
+	};
+	auto Choice = [this](const FText& Label, TFunction<bool()> IsActive, TFunction<void()> Pick)
+	{
+		return SNew(SButton).IsFocusable(false).ButtonColorAndOpacity(ButtonColor).ContentPadding(FMargin(8.0f, 3.0f))
+			.OnClicked_Lambda([Pick]() { Pick(); return FReply::Handled(); })
+			[
+				SNew(STextBlock).Font(Font(10, true))
+				.Text_Lambda([IsActive, Label]() { return IsActive() ? FText::Format(LOCTEXT("ActiveChoice", "› {0}"), Label) : Label; })
+				.ColorAndOpacity_Lambda([this, IsActive]() { return FSlateColor(IsActive() ? NebulaCyan : TextColor); })
+			];
+	};
+	auto Current = [this]() -> FRueUserSettings
+	{
+		const URueUserSettingsSubsystem* Subsystem = UserSettingsOf(Controller);
+		return Subsystem ? Subsystem->Get() : FRueUserSettings();
+	};
+	auto Clamp = [](float Value, float Min, float Max) { return FMath::Clamp(Value, Min, Max); };
+
+	Rows->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[SNew(STextBlock).Font(Font(13, true)).ColorAndOpacity(TextColor).Text(LOCTEXT("SettingsTitle", "SETTINGS"))]
+		+ SHorizontalBox::Slot().AutoWidth()[MakeButton(LOCTEXT("CloseSettings", "Close (F10)"), [this]() { if (Controller.IsValid()) { Controller->ToggleSettingsPanel(); } })]
+	];
+	Rows->AddSlot().AutoHeight().Padding(0, 4, 0, 2)[Header(LOCTEXT("Accessibility", "ACCESSIBILITY"))];
+	Row(LOCTEXT("TextSize", "Text size"), Stepper(0,
+		[this, Clamp]() { ChangeSettings([&](FRueUserSettings& S) { S.UiScale = Clamp(S.UiScale - 0.125f, FRueUserSettings::MinUiScale, FRueUserSettings::MaxUiScale); }); },
+		[this, Clamp]() { ChangeSettings([&](FRueUserSettings& S) { S.UiScale = Clamp(S.UiScale + 0.125f, FRueUserSettings::MinUiScale, FRueUserSettings::MaxUiScale); }); }));
+	Row(LOCTEXT("Contrast", "High contrast"), Toggle(1, [this]() { ChangeSettings([](FRueUserSettings& S) { S.bHighContrast = !S.bHighContrast; }); }));
+	Row(LOCTEXT("LookSensitivity", "Look sensitivity"), Stepper(2,
+		[this, Clamp]() { ChangeSettings([&](FRueUserSettings& S) { S.LookSensitivity = Clamp(S.LookSensitivity / 1.25f, FRueUserSettings::MinMultiplier, FRueUserSettings::MaxMultiplier); }); },
+		[this, Clamp]() { ChangeSettings([&](FRueUserSettings& S) { S.LookSensitivity = Clamp(S.LookSensitivity * 1.25f, FRueUserSettings::MinMultiplier, FRueUserSettings::MaxMultiplier); }); }));
+	Row(LOCTEXT("InvertY", "Invert vertical look"), Toggle(3, [this]() { ChangeSettings([](FRueUserSettings& S) { S.bInvertLookY = !S.bInvertLookY; }); }));
+	Row(LOCTEXT("MoveSpeed", "Movement speed"), Stepper(4,
+		[this, Clamp]() { ChangeSettings([&](FRueUserSettings& S) { S.MovementSpeed = Clamp(S.MovementSpeed / 1.25f, FRueUserSettings::MinMultiplier, FRueUserSettings::MaxMultiplier); }); },
+		[this, Clamp]() { ChangeSettings([&](FRueUserSettings& S) { S.MovementSpeed = Clamp(S.MovementSpeed * 1.25f, FRueUserSettings::MinMultiplier, FRueUserSettings::MaxMultiplier); }); }));
+	Rows->AddSlot().AutoHeight().Padding(0, 8, 0, 2)[Header(LOCTEXT("Display", "DISPLAY AND SIMULATION"))];
+	auto QualityChoice = [=, this](const FText& Label, ERueQualityLevel Level)
+	{
+		return Choice(Label, [Current, Level]() { return Current().Quality == Level; }, [this, Level]() { ChangeSettings([Level](FRueUserSettings& S) { S.Quality = Level; }); });
+	};
+	Row(LOCTEXT("Quality", "Quality"), SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[QualityChoice(LOCTEXT("QLow", "Low"), ERueQualityLevel::Low)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[QualityChoice(LOCTEXT("QMedium", "Medium"), ERueQualityLevel::Medium)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[QualityChoice(LOCTEXT("QHigh", "High"), ERueQualityLevel::High)]);
+	auto DisplayChoice = [=, this](const FText& Label, ERueDisplayMode Mode)
+	{
+		return Choice(Label, [Current, Mode]() { return Current().DisplayMode == Mode; }, [this, Mode]() { ChangeSettings([Mode](FRueUserSettings& S) { S.DisplayMode = Mode; }); });
+	};
+	Row(LOCTEXT("DisplayMode", "Display mode"), SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[DisplayChoice(LOCTEXT("DWindowed", "Windowed"), ERueDisplayMode::Windowed)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[DisplayChoice(LOCTEXT("DBorderless", "Borderless"), ERueDisplayMode::Borderless)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[DisplayChoice(LOCTEXT("DFullscreen", "Fullscreen"), ERueDisplayMode::Fullscreen)]);
+	Row(LOCTEXT("GravitySetting", "Gravity"), SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[Choice(LOCTEXT("GKepler", "Kepler"), [Current]() { return !Current().bNBodyGravity; },
+			[this]() { ChangeSettings([](FRueUserSettings& S) { S.bNBodyGravity = false; }); })]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[Choice(LOCTEXT("GNBody", "N-body"), [Current]() { return Current().bNBodyGravity; },
+			[this]() { ChangeSettings([](FRueUserSettings& S) { S.bNBodyGravity = true; }); })]);
+	FString Remappable;
+	for (const FName& Action : FRueUserSettings::RemappableActions())
+	{
+		Remappable += (Remappable.IsEmpty() ? TEXT("") : TEXT(", ")) + Action.ToString();
+	}
+	const URueUserSettingsSubsystem* Subsystem = UserSettingsOf(Controller);
+	FString Notes = FString::Printf(TEXT("Saved automatically to %s. Keys: add a \"keyBindings\" object there (for example \"Pause\": \"P\") to remap a keyboard key (applied at the next start). Remappable: %s."),
+		Subsystem ? *Subsystem->GetFilePath() : TEXT("Saved/rue_user_settings.json"), *Remappable);
+	if (Subsystem && !Subsystem->GetLoadWarnings().IsEmpty())
+	{
+		Notes += TEXT("\nProblems in the file (defaults used): ") + FString::Join(Subsystem->GetLoadWarnings(), TEXT("; "));
+	}
+	Rows->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true).Text(FText::FromString(Notes))];
+	return MakePanel(Rows);
 }
 
 TSharedRef<SWidget> SRueMainOverlay::MakeTab(const FText& Label, int32 Index)
@@ -755,7 +922,9 @@ FText SRueMainOverlay::GetRateText() const
 		if (Simulation->GetGravityMode() == ERueGravityMode::NBody)
 		{
 			Gravity = Simulation->AreStatesFromNBody() ? TEXT("  ·  Gravity: N-body")
-				: Simulation->IsNBodyCatchingUp() ? TEXT("  ·  Gravity: N-body (catching up, Kepler shown)") : TEXT("  ·  Gravity: N-body (out of range, Kepler shown)");
+				: Simulation->IsNBodyCatchingUp() ? TEXT("  ·  Gravity: N-body (catching up, Kepler shown)")
+				: !Simulation->IsNBodyAvailable() ? TEXT("  ·  Gravity: N-body (not available for this system, Kepler shown)")
+				: TEXT("  ·  Gravity: N-body (out of range, Kepler shown)");
 		}
 		else
 		{
@@ -782,7 +951,8 @@ FText SRueMainOverlay::GetSelectionText() const
 		const TCHAR* Phase = Ship.Phase == ERueShipPhase::Landed ? TEXT("LANDED") : (Ship.Phase == ERueShipPhase::Landing ? TEXT("LANDING AUTOPILOT") : TEXT("flying"));
 		return FText::FromString(FString::Printf(TEXT("Ship (assisted flight) · near %s · altitude %s · speed %s · %s"),
 			Reference != INDEX_NONE ? *Ephemeris.GetRecord(Reference).Name : TEXT("?"),
-			*Rue::Format::Distance(Pawn->GetShipAltitudeM()), *Rue::Format::Speed(Ship.VelocityMPerS.Size()), Phase));
+			*Rue::Format::Distance(Pawn->GetShipAltitudeM()), *(Rue::Format::Speed(Ship.VelocityMPerS.Size())
+				+ (Ship.VelocityMPerS.Size() > 2.99792458e5 ? FString::Printf(TEXT(" (%.3f c)"), Ship.VelocityMPerS.Size() / 299792458.0) : FString())), Phase));
 	}
 	const int32 FocusIndex = Ephemeris.FindIndex(Pawn->GetFocusId());
 	const FString Mode = Controller->IsGalaxyMap() ? TEXT("Galaxy map") : (Controller->IsMapView() ? TEXT("System map")
