@@ -25,21 +25,21 @@ Status: **Done** (implemented and tested), **Planned** (milestone), **Stretch** 
 | Planets & moons data cards (radius, mass, gravity, orbital and rotation periods) | Done | Inspector (M2) |
 | Data card "Avg Temp" | Done (M8) | Inspector row "Mean temperature" from the sourced `temperature` block (NSSDC fact sheet; Jupiter −110 °C at the 1-bar level, the Sun 5772 K effective), with classification and source (ADR-026) |
 | Spacecraft: free flight, planetary landing, real-time navigation | Done | M5 (assisted flight, landing autopilot, map, bookmarks) |
-| Spacecraft technical design (28.5 × 18.2 × 6.7 m, 120 t, crew 4–6, max 0.35 c) | Planned M9 | Blender ship v002 to these dimensions. The assisted-flight cap becomes 0.35 c and the mass is shown in a ship panel |
+| Spacecraft technical design (28.5 × 18.2 × 6.7 m, 120 t, crew 4–6, max 0.35 c) | Done (M9) | Ship v002 at exactly these dimensions (Blender-validated); assisted-flight cap 0.35 c; a ship panel shows size, mass and crew (design figures) and the speed in c (ADR-028) |
 | Procedural planets and star systems ("Planets & Moons: procedural generation") | Done | M6 (deterministic generator, profile, labels) |
 | Galaxies & nebulae (Milky Way, Andromeda, Triangulum, Whirlpool, Sombrero; Orion, Carina, Ring, Crab) | Done (M7) | All nine board objects plus the Magellanic Clouds, NGC 6822, M87, the Pleiades and Omega Centauri, at SIMBAD positions and published distances (ADR-025). The Milky Way is a procedural star population from published structure; the others are illustrative particle imagery inside their sourced size and orientation |
 | Galaxy types (spiral, elliptical, irregular, star cluster) | Done (M7) | Morphology models: barred spiral, spiral, lenticular, elliptical, irregular, emission / planetary nebula, supernova remnant, open and globular cluster (labelled illustrative) |
 | Universe map / control panel / object info / planet view UI | Done | M2/M5 UI. M7 adds the galaxy map (N), a deep-sky list, galaxy inspectors and scale bands |
 | Simulation settings: time scale | Done | Time controls (M1/M2) |
 | Simulation settings: gravity mode | Done (M8) | "Gravity mode" button and `rue.Gravity`: Kepler ("Normal") or N-body; the rate line says which model is shown (ADR-026) |
-| Simulation settings: display mode, quality level | Planned M9 | Quality presets and a display mode (realistic brightness vs enhanced visibility), with accessibility settings |
+| Simulation settings: display mode, quality level | Done (M9) | Settings panel (F10): Brightness = enhanced visibility or realistic; Quality Low / Medium / High (galaxy budgets; measured FPS in ADR-028); window mode; text size, high contrast, sensitivity, speed, gravity mode |
 | Orbital mechanics, time control | Done | M2 |
 | Gravity simulation | Done (M8) | Sun, planets and the Moon integrated (Yoshida 4th order, post-Newtonian Sun); ≤ 1.5″ from JPL Horizons over ±50 years; energy, momentum, reversibility and determinism tests (RUE-018, ADR-026) |
 | Atmospheric effects | Done (illustrative) | M4 shells. Scattering model is Stretch |
 | 3D assets: planet models, asteroids, spaceship | Done | M3 Blender pipeline |
 | 3D assets: space station | Done (M8) | `make_space_station_v001.py` (original design), "Tessera Station (fictional)" on an invented 600 km orbit, lit mesh in the system view (ADR-027) |
 | 3D assets: astronaut, rover | Out (first release) | No on-foot or rover gameplay in scope |
-| Materials: rock, metal, ice, sand, water, clouds | Partly done | Procedural styles (M4). Licence-reviewed real imagery (e.g. NASA public-domain maps) is Planned M9 |
+| Materials: rock, metal, ice, sand, water, clouds | Partly done | Procedural styles (M4). Real imagery (e.g. NASA public-domain maps) needs an asset download with licence implications: proposed for the owner's approval, not fetched (ADR-028) |
 | Planetary environments / realistic landscapes / terrain | Stretch | Tier 3 surface terrain. M5 has a smooth near-surface patch; procedural relief is a candidate for M9 polish |
 | Dynamic weather | Stretch | Clouds rotate with the body; no weather simulation |
 | HUD & gameplay UI (cockpit view) | Stretch | Chase camera exists. A cockpit interior needs a new Blender asset |
@@ -47,5 +47,5 @@ Status: **Done** (implemented and tested), **Planned** (milestone), **Stretch** 
 | Spacecraft customization | Out (first release) | Not in PRODUCT_REQUIREMENTS |
 | System architecture (Galaxy / Star / Planetary systems, Exploration, Physics, Rendering, UI, Database) | Done | Matches SYSTEM_ARCHITECTURE.md modules; the galaxy layer (frames, model, view) is M7 |
 | Development roadmap (7 phases / 6 steps) | Mapped | Phases 1–7 → M1, M2, M3–M4, M5, M6–M7, M8, M9 |
-| Technical highlights: UE5 C++, double precision, modular, scalable world, high-performance rendering | Done / Planned | Double-precision frames and scaled space (M1–M2). Scalable world: galactic frames, GPU-placed instanced sprites and brightness LOD (M7). Quality presets in M9 |
-| Cross-platform support | Planned M9 (Windows) | Windows desktop packaging verified in M9. Other platforms are future targets (PROJECT_VISION.md) |
+| Technical highlights: UE5 C++, double precision, modular, scalable world, high-performance rendering | Done | Double-precision frames and scaled space (M1–M2). Scalable world: galactic frames, GPU-placed instanced sprites and brightness LOD (M7). Quality presets (M9) |
+| Cross-platform support | Done (Windows) | Win64 Development package built and verified with all runtime scenarios in the packaged game; Shipping compiles. Other platforms are future targets (PROJECT_VISION.md) |

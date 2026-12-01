@@ -75,13 +75,16 @@ public:
 
 	/**
 	 * M9 quality preset (ADR-028): High draws everything; Medium keeps band stars within 75% of each
-	 * band's generation radius (~42% of the sprites) and switches deep-sky objects to their reduced
-	 * layer below 48 px; Low keeps 50% (~13%), draws half the Milky Way light particles (each twice as
-	 * bright: same total light) and always uses the reduced deep-sky layer. The real-sky layer is
-	 * always complete.
+	 * band's generation radius and switches deep-sky objects to their reduced layer below 48 px; Low
+	 * keeps 50%, draws half the Milky Way light particles (each twice as bright: same total light) and
+	 * always uses the reduced deep-sky layer. The real-sky layer is always complete. Render resolution
+	 * is not changed (the engine's automatic value measured faster than an explicit 85%).
 	 */
 	void SetQualityLevel(ERueQualityLevel Level);
 	ERueQualityLevel GetQualityLevel() const { return QualityLevel; }
+	/** M9: enhanced visibility (display gains for galaxy light and nebulae) or realistic brightness (star exposure for everything). */
+	void SetEnhancedVisibility(bool bEnhanced);
+	bool IsEnhancedVisibility() const { return bEnhancedVisibility; }
 
 	/** Display gains (presentation only, disclosed in the UI): stars and nebulae vs galaxy-scale integrated light. */
 	float StarExposure = 25.0f;
@@ -124,6 +127,8 @@ private:
 		bool bReducedLod = false;
 		/** M8: the real-sky (catalogue) layer counts as star instances. */
 		bool bCatalogStars = false;
+		/** M9: the layer's display-gain exposure; realistic brightness uses StarExposure instead when it is larger. */
+		float BaseExposure = 0.0f;
 	};
 
 	/** Light-weight reference to a generated band star (for markers). */
@@ -172,6 +177,8 @@ private:
 	int32 MilkyWayLayer = INDEX_NONE;
 	TArray<float> MilkyWayData;
 	ERueQualityLevel QualityLevel = ERueQualityLevel::High;
+	bool bEnhancedVisibility = true;
+	void ApplyExposures();
 	void ApplyQualityToLayers();
 	double BandRadiusScale() const { return QualityLevel == ERueQualityLevel::Low ? 0.5 : (QualityLevel == ERueQualityLevel::Medium ? 0.75 : 1.0); }
 	/** Per band: index into Layers, the camera cell it was built for, and its stars. */

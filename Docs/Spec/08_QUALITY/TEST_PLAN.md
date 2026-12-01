@@ -32,6 +32,9 @@
   - Eclipse "Go": time and framing, and the renderer's shadow occluder (Moon on Earth, Earth on the Moon).
   - Flying to the station: mesh drawn.
   - The real-sky layer.
+- Polish (M9, `RUE.Polish`): user-settings JSON round trip; bad values reported with defaults kept (no silent clamping; strict booleans); key-binding validation (keyboard keys only, remappable actions only); the 0.35 c flight cap and the v002 landing clearance.
+- Polish runtime (M9, `RUE.Runtime.PolishScenario`): settings applied in a live session (sensitivity, speed, realistic brightness, Low quality with far fewer star sprites), saved and reloaded from a scratch file, settings panel toggle.
+- Packaged build (M9): `Tools\package.ps1 -Smoke` runs every `RUE.Runtime` scenario inside the packaged Win64 Development game (headless).
 
 ## Runtime acceptance scenarios
 

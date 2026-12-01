@@ -399,6 +399,40 @@
   - Rendering: the system view draws spacecraft records with the imported lit mesh, arrays facing the Sun. A key light switches off in a body's umbra or while the player's ship lights the scene.
 - **Limitations:** catalogue stars are points (no sizes or systems), and there is no proper motion. The station's orbit is two-body (no drag, no J2 precession).
 
+## ADR-028 — Polish and release: user settings, accessibility, quality presets, ship v002, packaging
+
+- Date: 2026-11-30
+- Status: Accepted (M9). The release itself waits for the owner's approval (IMPLEMENTATION_ROADMAP.md gate; PROMPT_05).
+- **User settings:** `URueUserSettingsSubsystem` keeps per-user preferences in `Saved/rue_user_settings.json` (schema `rue.user-settings` v1), saved on every change.
+  - Malformed or out-of-range values keep their defaults and are reported (log and settings panel). Nothing is silently clamped, and booleans must be JSON booleans.
+  - The settings panel (F10 or the Settings button) covers: text size 75–200%, high contrast, look sensitivity 0.25–4×, invert vertical look, movement speed 0.25–4×, quality (Low, Medium, High), window mode (windowed, borderless, fullscreen) and gravity mode. The gravity button stores its choice there too.
+  - Brightness is the boards' "display mode": enhanced visibility (the M7 display gains for galaxy light and nebulae) or realistic (the stars' exposure for everything). The scale disclosure says which is active.
+- **Accessibility (UX_SPECIFICATION.md):**
+  - Text scale and contrast rebuild the Slate overlay with a scaled font and an opaque high-contrast palette.
+  - Every on/off state is spelled out, and the active choice carries a chevron, so colour is never the only indicator.
+  - Keyboard remapping: single-key actions can be rebound in the file (`"keyBindings": {"Pause": "P"}`), applied at the next start. Gamepad, mouse and the WASD/QE movement axes stay fixed. There is no in-app rebinding UI.
+  - The panel shows the file as `Saved/<name>`, never an absolute path: screenshots are published.
+- **Quality presets** (the boards' "quality level"):
+  - High is the M8 view.
+  - Medium keeps band stars within 75% of each band's generation radius, and draws deep-sky objects under 48 px with their reduced layer.
+  - Low keeps 50% of the radius and half the Milky Way light particles (each twice as bright: same total light), and always uses the reduced deep-sky layer.
+  - The real Hipparcos sky is always complete.
+  - Render resolution is not part of the presets: an explicit 85% screen percentage measured slower than the engine's automatic value at 1280×720.
+  - Sprites near Earth: High 167,991, Medium 86,352, Low 45,356 (galaxy instances drawn).
+- **Window mode:** the first apply only records the mode. Applying it at startup switched the window to the engine's stored 1920×1080 and overrode `-ResX/-ResY`; the benchmark caught this (frames looked 15–40% slower). A later change sets an explicit resolution (desktop for borderless or fullscreen, the current size for windowed) and saves GameUserSettings.
+- **Ship v002:** `make_spacecraft_explorer_v002.py` resizes the v001 design to the boards' 28.5 × 18.2 × 6.7 m. Blender validates it to ±2%; measured exact. The asset name is unchanged.
+  - The landed clearance becomes 4.15 m (the pad soles are 4.14 m below the pivot).
+  - The assisted-flight cap is the boards' 0.35 c.
+  - A ship panel in the inspector shows the design figures: size, 120 t and crew 4–6 (design figures; there is no mass model), the cap, and the speed in m/s and c.
+- **Packaging:** `Tools/package.ps1` runs BuildCookRun (Win64, Development or Shipping) into `Saved/Packaged/<config>`. With `-Smoke` it runs the packaged game headless with every runtime scenario and reads their report.
+  - Two cook defects were found this way and fixed. The generated meshes and materials are loaded by path, so they need `DirectoriesToAlwaysCook=/Game/Generated`. Non-Shipping game targets now compile the project's automation tests (`bForceCompileDevelopmentAutomationTests`); Shipping stays test-free.
+  - UBT is called with `-WaitMutex`, because another project on this machine shares the engine's build mutex.
+  - These are local verification builds. Publishing a release needs the owner's approval.
+- **Notices:** `THIRD_PARTY_NOTICES.md` lists the engine, the tools and every data source, with the credit recorded in the data.
+- **Not done (approval or scope):**
+  - Real planetary imagery would mean downloading assets with licence implications (CLAUDE.md approval gate): proposed, not fetched.
+  - Terrain relief, a cockpit interior and other platforms remain Stretch.
+
 ## ADR-007 — Blender executable location
 
 - Date: 2026-11-29

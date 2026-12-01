@@ -19,7 +19,7 @@ param(
     [string]$EngineDir = $(if ($env:RUE_ENGINE_DIR) { $env:RUE_ENGINE_DIR } else { 'C:\Program Files\Epic Games\UE_5.8' }),
     [switch]$SkipPackage,
     [switch]$Smoke,
-    [string]$SmokeFilter = 'StartsWith:RUE.Runtime.SolarSystemScenario'
+    [string]$SmokeFilter = 'StartsWith:RUE.Runtime'
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot

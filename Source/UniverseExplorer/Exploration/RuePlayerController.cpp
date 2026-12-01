@@ -278,6 +278,10 @@ void ARuePlayerController::ApplyUserSettings(bool bForce)
 	{
 		Simulation->SetGravityMode(S.bNBodyGravity ? ERueGravityMode::NBody : ERueGravityMode::Kepler);
 	}
+	if (ARueGalaxyView* Galaxy = GetGalaxyView())
+	{
+		Galaxy->SetEnhancedVisibility(S.bEnhancedVisibility);
+	}
 	if (AppliedQuality != static_cast<int32>(S.Quality))
 	{
 		AppliedQuality = static_cast<int32>(S.Quality);
@@ -285,22 +289,28 @@ void ARuePlayerController::ApplyUserSettings(bool bForce)
 		{
 			Galaxy->SetQualityLevel(S.Quality);
 		}
-		// Rendering resolution per preset (the UI stays sharp: Slate is not scaled).
-		if (IConsoleVariable* ScreenPercentage = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
-		{
-			ScreenPercentage->Set(S.Quality == ERueQualityLevel::Low ? 70.0f : (S.Quality == ERueQualityLevel::Medium ? 85.0f : 100.0f), ECVF_SetByCode);
-		}
+		// The presets scale the galaxy budgets only. Render resolution stays the engine's: an explicit
+		// 85% measured slower than its automatic default at 1280x720 on the audited iGPU (ADR-028).
 	}
 	if (AppliedDisplayMode != static_cast<int32>(S.DisplayMode))
 	{
+		// The first apply only records the mode: the window the game was launched with (command line,
+		// or the engine's saved GameUserSettings) is kept. Applying it at startup used to switch the
+		// window to the stored 1920x1080 and override -ResX/-ResY.
+		const bool bFirstApply = AppliedDisplayMode == -1;
 		AppliedDisplayMode = static_cast<int32>(S.DisplayMode);
 		UGameUserSettings* GameSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
 		const EWindowMode::Type Mode = S.DisplayMode == ERueDisplayMode::Fullscreen ? EWindowMode::Fullscreen
 			: (S.DisplayMode == ERueDisplayMode::Borderless ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
-		if (GameSettings && FApp::CanEverRender() && GEngine->GameViewport && GameSettings->GetFullscreenMode() != Mode)
+		if (!bFirstApply && GameSettings && FApp::CanEverRender() && GEngine->GameViewport)
 		{
+			FVector2D ViewportSize;
+			GEngine->GameViewport->GetViewportSize(ViewportSize);
+			const FIntPoint Resolution = Mode == EWindowMode::Windowed ? FIntPoint(FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y))
+				: GameSettings->GetDesktopResolution();
+			GameSettings->SetScreenResolution(Resolution);
 			GameSettings->SetFullscreenMode(Mode);
-			GameSettings->ApplyResolutionSettings(false);
+			GameSettings->ApplySettings(false); // also saves GameUserSettings.ini, so the next start uses this window
 		}
 	}
 }

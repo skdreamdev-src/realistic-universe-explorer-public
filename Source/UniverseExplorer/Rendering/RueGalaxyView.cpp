@@ -144,6 +144,7 @@ ARueGalaxyView::FLayer& ARueGalaxyView::AddLayer(ELayerKind Kind, const FString&
 	Layer.Kind = Kind;
 	Layer.Component = Component;
 	Layer.Material = Material;
+	Layer.BaseExposure = Exposure;
 	return Layer;
 }
 
@@ -291,6 +292,7 @@ bool ARueGalaxyView::CreateLayers()
 	}
 
 	ApplyQualityToLayers();
+	ApplyExposures();
 
 	// The 3D galaxy replaces the star-system view's fixed background sky.
 	for (TActorIterator<ARueSystemView> It(GetWorld()); It; ++It)
@@ -311,6 +313,30 @@ void ARueGalaxyView::SetQualityLevel(ERueQualityLevel Level)
 	if (bReady)
 	{
 		ApplyQualityToLayers();
+	}
+}
+
+void ARueGalaxyView::SetEnhancedVisibility(bool bEnhanced)
+{
+	if (bEnhanced == bEnhancedVisibility)
+	{
+		return;
+	}
+	bEnhancedVisibility = bEnhanced;
+	if (bReady)
+	{
+		ApplyExposures();
+	}
+}
+
+void ARueGalaxyView::ApplyExposures()
+{
+	for (FLayer& Layer : Layers)
+	{
+		if (Layer.Material && Layer.BaseExposure > StarExposure)
+		{
+			Layer.Material->SetScalarParameterValue(TEXT("Exposure"), bEnhancedVisibility ? Layer.BaseExposure : StarExposure);
+		}
 	}
 }
 

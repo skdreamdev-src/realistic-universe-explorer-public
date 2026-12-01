@@ -10,6 +10,7 @@
 #include "Exploration/RueExplorerPawn.h"
 #include "Exploration/RuePlayerController.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/Paths.h"
 #include "Simulation/RueEclipses.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Styling/CoreStyle.h"
@@ -387,6 +388,11 @@ TSharedRef<SWidget> SRueMainOverlay::MakeSettingsPanel()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[DisplayChoice(LOCTEXT("DWindowed", "Windowed"), ERueDisplayMode::Windowed)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[DisplayChoice(LOCTEXT("DBorderless", "Borderless"), ERueDisplayMode::Borderless)]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[DisplayChoice(LOCTEXT("DFullscreen", "Fullscreen"), ERueDisplayMode::Fullscreen)]);
+	Row(LOCTEXT("Brightness", "Brightness"), SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[Choice(LOCTEXT("BEnhanced", "Enhanced visibility"), [Current]() { return Current().bEnhancedVisibility; },
+			[this]() { ChangeSettings([](FRueUserSettings& S) { S.bEnhancedVisibility = true; }); })]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[Choice(LOCTEXT("BRealistic", "Realistic"), [Current]() { return !Current().bEnhancedVisibility; },
+			[this]() { ChangeSettings([](FRueUserSettings& S) { S.bEnhancedVisibility = false; }); })]);
 	Row(LOCTEXT("GravitySetting", "Gravity"), SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[Choice(LOCTEXT("GKepler", "Kepler"), [Current]() { return !Current().bNBodyGravity; },
 			[this]() { ChangeSettings([](FRueUserSettings& S) { S.bNBodyGravity = false; }); })]
@@ -399,7 +405,7 @@ TSharedRef<SWidget> SRueMainOverlay::MakeSettingsPanel()
 	}
 	const URueUserSettingsSubsystem* Subsystem = UserSettingsOf(Controller);
 	FString Notes = FString::Printf(TEXT("Saved automatically to %s. Keys: add a \"keyBindings\" object there (for example \"Pause\": \"P\") to remap a keyboard key (applied at the next start). Remappable: %s."),
-		Subsystem ? *Subsystem->GetFilePath() : TEXT("Saved/rue_user_settings.json"), *Remappable);
+		*(TEXT("Saved/") + FPaths::GetCleanFilename(Subsystem ? Subsystem->GetFilePath() : FString(TEXT("rue_user_settings.json")))), *Remappable);
 	if (Subsystem && !Subsystem->GetLoadWarnings().IsEmpty())
 	{
 		Notes += TEXT("\nProblems in the file (defaults used): ") + FString::Join(Subsystem->GetLoadWarnings(), TEXT("; "));
@@ -767,6 +773,29 @@ void SRueMainOverlay::RebuildInspector()
 		}
 	}
 
+	// M9: the ship panel (design boards' specification) while flying the spacecraft.
+	if (Pawn && Pawn->IsShipActive())
+	{
+		const double SpeedMPerS = Pawn->GetShipState().VelocityMPerS.Size();
+		Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 2)[SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(NebulaCyan).Text(LOCTEXT("ShipPanel", "YOUR SHIP · EXPLORER V002 (FICTIONAL)"))];
+		const TPair<FString, FString> ShipRows[] = {
+			{ TEXT("Size"), TEXT("28.5 × 18.2 × 6.7 m") },
+			{ TEXT("Mass (design figure)"), TEXT("120 t; assisted flight has no mass model") },
+			{ TEXT("Crew (design figure)"), TEXT("4–6") },
+			{ TEXT("Speed cap"), TEXT("0.35 c (assisted flight)") },
+			{ TEXT("Speed now"), FString::Printf(TEXT("%s (%.4f c)"), *Rue::Format::Speed(SpeedMPerS), SpeedMPerS / 299792458.0) },
+		};
+		for (const TPair<FString, FString>& Row : ShipRows)
+		{
+			Inspector->AddSlot().AutoHeight().Padding(0, 1)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(0.42f)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).Text(FText::FromString(Row.Key))]
+				+ SHorizontalBox::Slot().FillWidth(0.58f)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(TextColor).AutoWrapText(true).Text(FText::FromString(Row.Value))]
+			];
+		}
+		Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 10)[SNew(SBox).HeightOverride(1.0f)];
+	}
 	Inspector->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(16, true)).ColorAndOpacity(TextColor).Text(FText::FromString(Model.Title))];
 	Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(NebulaCyan).Text(FText::FromString(Model.Subtitle))];
 	if (!bKnown)
@@ -996,10 +1025,13 @@ FText SRueMainOverlay::GetSelectionText() const
 
 FText SRueMainOverlay::GetScaleText() const
 {
-	return LOCTEXT("ScaleDisclosure",
-		"Scale: sizes and screen positions are true; beyond 100,000 km distances are log-compressed for rendering (angular sizes preserved). "
-		"Orbit lines and markers are overlays. Surface colours are illustrative. Galaxy stars are a procedural model (not a star catalog); "
-		"galaxies, nebulae and clusters sit at catalog positions with illustrative imagery; galaxy light is brightened for visibility.");
+	const URueUserSettingsSubsystem* Settings = UserSettingsOf(Controller);
+	const bool bEnhanced = !Settings || Settings->Get().bEnhancedVisibility;
+	return FText::FromString(FString(TEXT("Scale: sizes and screen positions are true; beyond 100,000 km distances are log-compressed for rendering (angular sizes preserved). "
+		"Orbit lines and markers are overlays. Surface colours are illustrative. Stars brighter than V 6.5 are the Hipparcos catalogue; fainter galaxy stars are a procedural model; "
+		"galaxies, nebulae and clusters sit at catalog positions with illustrative imagery. "))
+		+ (bEnhanced ? TEXT("Enhanced visibility: galaxy light and nebulae are brightened (Settings > Brightness).")
+			: TEXT("Realistic brightness: galaxies and nebulae have the stars' exposure, as faint as they really are.")));
 }
 
 FText SRueMainOverlay::GetSystemText() const

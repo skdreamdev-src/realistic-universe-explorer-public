@@ -27,3 +27,6 @@ Tools/local.settings.json
 /Generated/
 __pycache__/
 *.pyc
+
+# Cooker file-open-order logs (written by packaging; contain absolute local paths).
+/Build/Windows/FileOpenOrder/

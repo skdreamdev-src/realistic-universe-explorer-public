@@ -5,6 +5,8 @@
 
 #include "Tests/RueTestHelpers.h"
 #include "Simulation/RueEclipses.h"
+#include "Core/RueUserSettings.h"
+#include "HAL/FileManager.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -64,10 +66,15 @@ namespace
 		/** M7: how the camera direction is chosen for galaxy-scale shots (angles then offset the direction). */
 		/** M8: Eclipse = the eclipse nearest AtSecondsSinceJ2000 (solar for "earth", lunar for "moon"), framed by GoToEclipse. */
 		/** OverParent = the camera beyond the target on the line from its parent (the parent behind the target), angles offset it. */
-		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent };
+		/** SettingsPanel = a Sun-relative shot with the settings panel open, high contrast and 125% text (M9 accessibility evidence). */
+		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent, SettingsPanel };
 		EView View = EView::SunRelative;
 		/** Benchmark (M7): the same framing with the galaxy layers hidden, to measure their frame cost. */
 		bool bGalaxyOff = false;
+		/** M9 benchmark: quality preset for the shot (-1 = High, the default). */
+		int8 Quality = -1;
+		/** M9: the shot in realistic brightness (no display gains for galaxy light and nebulae). */
+		bool bRealisticBrightness = false;
 	};
 
 	/** Camera direction (unit, the active system's ecliptic axes) from the target towards the camera for M7 shots. */
@@ -130,6 +137,22 @@ bool FRueGallerySnap::Update()
 	{
 		GalaxyEnable->Set(Stop.bGalaxyOff ? 0 : 1, ECVF_SetByCode);
 	}
+	// M9: quality preset through the user settings (the gallery uses a scratch settings file).
+	if (URueUserSettingsSubsystem* UserSettings = World->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>())
+	{
+		FRueUserSettings Settings = UserSettings->Get();
+		Settings.Quality = Stop.Quality >= 0 ? static_cast<ERueQualityLevel>(Stop.Quality) : ERueQualityLevel::High;
+		Settings.bEnhancedVisibility = !Stop.bRealisticBrightness;
+		const bool bPanel = Stop.View == FGalleryStop::EView::SettingsPanel;
+		Settings.UiScale = bPanel ? 1.25f : 1.0f;
+		Settings.bHighContrast = bPanel;
+		UserSettings->Set(Settings);
+		Controller->ApplyUserSettings();
+		if (Controller->IsSettingsPanelVisible() != bPanel)
+		{
+			Controller->ToggleSettingsPanel();
+		}
+	}
 	const double ShotTimeS = FMath::IsNaN(Stop.AtSecondsSinceJ2000) ? ScenarioStartS : Stop.AtSecondsSinceJ2000;
 	Clock->ApplyControl(TEXT("GalleryTime"), [ShotTimeS](FRueSimulationClock& C) { return C.SetSecondsSinceJ2000(ShotTimeS); });
 	// System for this shot: the solar system, or a procedural one by seed (M6).
@@ -177,7 +200,8 @@ bool FRueGallerySnap::Update()
 	{
 		Controller->ReturnToSol();
 	}
-	if (Stop.View != FGalleryStop::EView::SunRelative && Stop.View != FGalleryStop::EView::VisitNearestStar)
+	if (Stop.View != FGalleryStop::EView::SunRelative && Stop.View != FGalleryStop::EView::VisitNearestStar && Stop.View != FGalleryStop::EView::SettingsPanel
+		&& Stop.View != FGalleryStop::EView::OverParent)
 	{
 		FRueObjectId Target;
 		FRueObjectId::TryParse(Stop.BodyId, Target);
@@ -380,6 +404,18 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		// Orion as seen from the Solar System: the camera ~70 au from the Sun on the line to Alnitak (Hipparcos layer).
 		{ TEXT("hip.26727"), 250.62474554108695 * 3.0856775814913673e16 - 1.0e13, 0.0, 0.0, TEXT("39_orion_real_sky.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("40_back_to_sol.png") },
+		// M9: quality presets (A/B/C framings for the benchmark).
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("41_quality_low_earth.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, 0 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("42_quality_medium_earth.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, 1 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("43_quality_high_earth.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, 2 },
+		{ TEXT("milky-way"), 8178.05 * 3.0857e16, 0.0, 0.0, TEXT("44_quality_low_milky_way.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun, false, 0 },
+		{ TEXT("milky-way"), 8178.05 * 3.0857e16, 0.0, 0.0, TEXT("45_quality_medium_milky_way.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun, false, 1 },
+		{ TEXT("milky-way"), 8178.05 * 3.0857e16, 0.0, 0.0, TEXT("46_quality_high_milky_way.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun, false, 2 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("47_back_to_sol.png") },
+		// M9: accessibility (settings panel, high contrast, 125% text) and the boards' display mode (realistic brightness).
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("48_settings_panel_high_contrast.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SettingsPanel },
+		{ TEXT("m31"), 70000.0 * 3.0857e16, 0.0, 0.6, TEXT("49_andromeda_realistic_brightness.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::ObjectDisc, false, -1, true },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("50_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))
@@ -392,12 +428,19 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.0f));
 		return true;
 	}
+	// Quality changes go to a scratch settings file, never the user's.
+	const FString ScratchSettings = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("rue_user_settings_gallery.json"));
+	if (URueUserSettingsSubsystem* UserSettings = World->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>())
+	{
+		IFileManager::Get().Delete(*ScratchSettings, false, true, true);
+		UserSettings->SetFilePathForTesting(ScratchSettings);
+	}
 	const FString CsvPath = FPaths::Combine(Folder, TEXT("gallery_fps.csv"));
 	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames,galaxy_instances_drawn\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	for (const FGalleryStop& Stop : Stops)
 	{
 		ADD_LATENT_AUTOMATION_COMMAND(FRueGallerySnap(Stop, ScenarioStartS));
-		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(1.0f));
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(Stop.Quality >= 0 ? 4.0f : 1.0f)); // quality shots: let the star bands rebuild
 		// Freshly generated materials compile on first use; never capture placeholder shading.
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForShadersToFinishCompilingInGame());
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
@@ -405,6 +448,18 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
 		ADD_LATENT_AUTOMATION_COMMAND(FRueGalleryFpsSample(CsvPath, FPaths::GetBaseFilename(Stop.FileName), 2.0));
 	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([ScratchSettings]()
+	{
+		if (UWorld* GalleryWorldNow = GalleryWorld())
+		{
+			if (URueUserSettingsSubsystem* UserSettings = GalleryWorldNow->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>())
+			{
+				UserSettings->SetFilePathForTesting(FString());
+			}
+		}
+		IFileManager::Get().Delete(*ScratchSettings, false, true, true);
+		return true;
+	}));
 	return true;
 }
 

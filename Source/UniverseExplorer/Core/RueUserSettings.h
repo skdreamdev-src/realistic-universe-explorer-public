@@ -48,6 +48,11 @@ struct UNIVERSEEXPLORER_API FRueUserSettings
 	float MovementSpeed = 1.0f;
 	ERueQualityLevel Quality = ERueQualityLevel::High;
 	ERueDisplayMode DisplayMode = ERueDisplayMode::Windowed;
+	/**
+	 * The boards' display mode: true = enhanced visibility (galaxy light and nebulae brightened, as
+	 * disclosed in the UI); false = realistic brightness (the same exposure as the stars).
+	 */
+	bool bEnhancedVisibility = true;
 	bool bNBodyGravity = false;
 	/** Keyboard key per remappable action (see RemappableActions); applied at the next start. */
 	TMap<FName, FKey> KeyBindings;

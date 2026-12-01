@@ -36,7 +36,7 @@ namespace
 {
 	const TCHAR* const Schema = TEXT("rue.user-settings");
 	const TCHAR* const KnownKeys[] = { TEXT("schema"), TEXT("schemaVersion"), TEXT("uiScale"), TEXT("highContrast"), TEXT("lookSensitivity"),
-		TEXT("invertLookY"), TEXT("movementSpeed"), TEXT("quality"), TEXT("displayMode"), TEXT("nBodyGravity"), TEXT("keyBindings") };
+		TEXT("invertLookY"), TEXT("movementSpeed"), TEXT("quality"), TEXT("displayMode"), TEXT("enhancedVisibility"), TEXT("nBodyGravity"), TEXT("keyBindings") };
 
 	bool InRange(double Value, double Min, double Max)
 	{
@@ -81,7 +81,8 @@ bool FRueUserSettings::operator==(const FRueUserSettings& Other) const
 		}
 	}
 	return UiScale == Other.UiScale && bHighContrast == Other.bHighContrast && LookSensitivity == Other.LookSensitivity && bInvertLookY == Other.bInvertLookY
-		&& MovementSpeed == Other.MovementSpeed && Quality == Other.Quality && DisplayMode == Other.DisplayMode && bNBodyGravity == Other.bNBodyGravity;
+		&& MovementSpeed == Other.MovementSpeed && Quality == Other.Quality && DisplayMode == Other.DisplayMode && bEnhancedVisibility == Other.bEnhancedVisibility
+		&& bNBodyGravity == Other.bNBodyGravity;
 }
 
 FString FRueUserSettings::ToJson() const
@@ -96,6 +97,7 @@ FString FRueUserSettings::ToJson() const
 	Root->SetNumberField(TEXT("movementSpeed"), MovementSpeed);
 	Root->SetStringField(TEXT("quality"), LexToString(Quality));
 	Root->SetStringField(TEXT("displayMode"), LexToString(DisplayMode));
+	Root->SetBoolField(TEXT("enhancedVisibility"), bEnhancedVisibility);
 	Root->SetBoolField(TEXT("nBodyGravity"), bNBodyGravity);
 	const TSharedRef<FJsonObject> Bindings = MakeShared<FJsonObject>();
 	TArray<FName> Names;
@@ -171,6 +173,7 @@ bool FRueUserSettings::ParseJson(const FString& Text, FRueUserSettings& Out, TAr
 	Bool(TEXT("invertLookY"), Settings.bInvertLookY);
 	Number(TEXT("movementSpeed"), MinMultiplier, MaxMultiplier, Settings.MovementSpeed);
 	Bool(TEXT("nBodyGravity"), Settings.bNBodyGravity);
+	Bool(TEXT("enhancedVisibility"), Settings.bEnhancedVisibility);
 	FString EnumText;
 	if (Root->TryGetStringField(TEXT("quality"), EnumText)
 		&& !ParseEnum(EnumText, Settings.Quality, { ERueQualityLevel::Low, ERueQualityLevel::Medium, ERueQualityLevel::High }))

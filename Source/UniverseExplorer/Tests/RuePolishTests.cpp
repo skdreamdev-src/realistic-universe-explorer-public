@@ -39,6 +39,7 @@ void FRuePolishSpec::Define()
 			Settings.Quality = ERueQualityLevel::Low;
 			Settings.DisplayMode = ERueDisplayMode::Borderless;
 			Settings.bNBodyGravity = true;
+			Settings.bEnhancedVisibility = false;
 			Settings.KeyBindings.Add(TEXT("Pause"), EKeys::P);
 			Settings.KeyBindings.Add(TEXT("GalaxyMap"), EKeys::K);
 			FRueUserSettings Back;
@@ -153,14 +154,14 @@ bool FRuePolishScenarioTest::RunTest(const FString& Parameters)
 		Changed.LookSensitivity = 2.0f;
 		Changed.MovementSpeed = 3.0f;
 		Changed.Quality = ERueQualityLevel::Low;
+		Changed.bEnhancedVisibility = false;
 		Settings->Set(Changed);
 		Controller->ApplyUserSettings();
 		ARueExplorerPawn* Pawn = Controller->GetExplorerPawn();
 		Test->TestTrue(TEXT("look sensitivity applied"), Pawn && FMath::IsNearlyEqual(Pawn->LookSensitivity, ARuePlayerController::BaseLookSensitivity * 2.0f));
 		Test->TestTrue(TEXT("movement speed applied"), Pawn && FMath::IsNearlyEqual(Pawn->MoveSpeedMultiplier, 3.0f));
+		Test->TestFalse(TEXT("realistic brightness applied to the galaxy view"), Controller->GetGalaxyView()->IsEnhancedVisibility());
 		Test->TestEqual(TEXT("galaxy quality Low"), static_cast<int32>(Controller->GetGalaxyView()->GetQualityLevel()), static_cast<int32>(ERueQualityLevel::Low));
-		IConsoleVariable* ScreenPercentage = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
-		Test->TestTrue(TEXT("render resolution 70% at Low"), ScreenPercentage && FMath::IsNearlyEqual(ScreenPercentage->GetFloat(), 70.0f));
 		Test->TestTrue(TEXT("settings saved to the file"), IFileManager::Get().FileExists(*Settings->GetFilePath()));
 		Controller->ToggleSettingsPanel();
 		Test->TestTrue(TEXT("settings panel opens"), Controller->IsSettingsPanelVisible());

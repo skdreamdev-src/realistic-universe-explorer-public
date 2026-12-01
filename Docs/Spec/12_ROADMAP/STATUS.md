@@ -1,6 +1,6 @@
 # Project Status
 
-Status: IN PROGRESS  
+Status: RELEASE CANDIDATE (awaiting the owner's release approval)  
 Current milestone: M9 — Polish and release  
 Last updated: 2026-11-30
 
@@ -15,15 +15,30 @@ Last updated: 2026-11-30
 - [x] M6 Procedural star systems. Evidence: see "M6 evidence"; tag `m6`.
 - [x] M7 Galaxy-scale representation. Evidence: see "M7 evidence"; tag `m7`.
 - [x] M8 Advanced simulation. Evidence: see "M8 evidence"; tag `m8`.
-- [ ] M9 Polish and release
+- [ ] M9 Polish and release. Implementation complete and verified (see "M9 evidence"; tag `m9`); the gate's last item, the owner's release approval, is pending.
 
 ## Design boards (2026-11-30)
 
 The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIGN_BOARDS.md` (ADR-023). Every board element is marked Done, Planned (with a milestone), Stretch or Out. The adopted parameters are:
-- ship 28.5 × 18.2 × 6.7 m, 120 t, max 0.35 c (M9);
+- ship 28.5 × 18.2 × 6.7 m, 120 t, max 0.35 c (M9, done);
 - a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
-- simulation settings: gravity mode (M8, done), display mode and quality level (M9).
+- simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
+
+## M9 evidence (2026-11-30)
+
+Gate: all P0 requirements pass, no unresolved critical defects, the owner approves the release (IMPLEMENTATION_ROADMAP.md). Design: ADR-028. Full audit: `Docs/RELEASE_AUDIT_M9.md`.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Builds | `Tools\build.ps1`; `-Target UniverseExplorer`; `-Target UniverseExplorer -Configuration Shipping` | Editor, Game Development and Game Shipping all succeeded |
+| Unit tests | `Tools\test.ps1` | **152 / 152 passed**. New `RUE.Polish`:<br>• settings round trip<br>• bad values reported with defaults kept (strict booleans)<br>• key-binding validation<br>• 0.35 c cap and the v002 clearance |
+| Runtime | `Tools\test.ps1 -Runtime` | **7 / 7 passed**. New `RUE.Runtime.PolishScenario`: settings applied live (sensitivity, speed, realistic brightness), Low quality draws 10,735 star sprites against 89,120 at High, saved and reloaded |
+| Packaged build | `Tools\package.ps1 -Smoke` | Win64 Development package (981 MB): **7 / 7 runtime scenarios passed inside the packaged game**, no project warnings or errors. Two cook defects were found and fixed first: generated assets not cooked; tests not compiled into the dev game target |
+| Ship v002 | `Tools\Blender\run_blender.ps1 Tools\Blender\scripts\make_spacecraft_explorer_v002.py`, then `import_assets.py` | Blender PASS at exactly 28.5 × 18.2 × 6.7 m (4,964 triangles); import 8 of 8 passed |
+| Visual review | `Tools\test.ps1 -Gallery` (50 framings) | Kept in `Docs/Evidence/M9/`:<br>• the ship with its design panel<br>• the settings panel in high contrast at 125%<br>• Andromeda in enhanced and in realistic brightness<br>• the station over Earth<br>• quality presets at Earth and towards the Galactic centre |
+| Performance | same run, `gallery_fps.csv`, 1280×720, UHD 630 | Earth: Low 39.2 / Medium 36.5 / High 32.4 FPS. Galactic centre: 26.6 / 18.0 / 16.2 FPS. A startup window-mode bug that rendered the gallery at 1920×1080 was found by this benchmark and fixed |
+| Release audit | PROMPT_05 | `Docs/RELEASE_AUDIT_M9.md`: requirement map, builds, tests, assets, logs, provenance and `THIRD_PARTY_NOTICES.md`, release notes, remediation plan |
 
 ## M8 evidence (2026-11-30)
 
@@ -125,14 +140,14 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 
 | ID | State | Evidence / gap |
 |---|---|---|
-| RUE-001 | Met (dev build) | Launches into the 3D solar system with UI. Packaged build: M9 |
+| RUE-001 | Met | Launches into the 3D solar system with UI; the Win64 packaged build runs all runtime scenarios (M9) |
 | RUE-002 | Met | Stable ID tests |
 | RUE-003 | Met | SI units and provenance on every science block (test "provenance on every science block") |
 | RUE-004 | Met | Frame and scaled-space tests; camera-relative rendering replaces origin rebasing (ADR-016) |
 | RUE-005 | Met | Clock tests plus runtime checks |
 | RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
 | RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
-| RUE-008 | Met | 149 unit tests and 6 runtime scenarios |
+| RUE-008 | Met | 152 unit tests and 7 runtime scenarios, also run inside the packaged build |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
 | RUE-011 | Met (illustrative) | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). No mapped imagery (disclosed) |
@@ -145,7 +160,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M8)
+## Known limitations (after M9)
 
 - Surface appearance is procedural and illustrative (disclosed in the UI). Up close, surfaces are soft: there is no texture or height data.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
@@ -160,17 +175,20 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - Eclipse predictions exist only in 1950–2050 (the Moon table). Visibility paths and local circumstances are not computed. UTC after June 2027 is an estimate (no future leap seconds known).
 - The fictional station flies a two-body orbit (no drag or J2 precession).
 - Deep-sky imagery is illustrative particle models; galaxy light and nebulae use display gains (x120, x16). Nebula and cluster brightness is illustrative (no sourced integrated photometry); the Carina Nebula's size is illustrative.
-- The galaxy layers cost ~8 ms per frame on the audited iGPU (about 168,000 sprites near Earth); quality presets that scale the budgets are M9.
+- The galaxy layers cost ~8 ms per frame at High on the audited iGPU (about 168,000 sprites near Earth); Medium and Low cut the sprites to 86,000 and 45,000.
 - Procedural systems are bit-reproducible on the same build and platform only (std math library); a different compiler may need the golden fixture regenerated after review (ADR-022).
 - Procedural systems contain single main-sequence stars only: no binaries, giants or remnants. Planet radii follow the mean mass–radius relation, without scatter.
 - The first gallery shot has a one-off hitch of about 0.6 s (first-use shaders and streaming).
 - The clock is per game world (ADR-006).
 - Duplicate JSON keys are not detected.
-- Packaging is unverified (M9).
+- Keyboard remapping is through the settings file (applied at the next start); there is no in-app rebinding screen.
+- Windows only. Performance figures are from the audited iGPU over RDP; there is no agreed target PC.
+- No mapped planetary imagery: fetching licence-reviewed maps needs the owner's approval.
 
 ## Current blockers
 
-- None for M9. Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware (recorded, not blocking).
+- The release needs the owner's approval (PROMPT_05: no Shipping package or publication without it).
+- Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware.
 
 ## Update rules
 
