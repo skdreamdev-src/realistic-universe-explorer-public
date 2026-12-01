@@ -42,7 +42,7 @@ New-Item -ItemType Directory -Force (Split-Path $log), $archive | Out-Null
 if (-not $SkipPackage) {
     if (-not (Test-Path $runUat)) { throw "RunUAT.bat not found at '$runUat'. Set -EngineDir or RUE_ENGINE_DIR." }
     Write-Host "Packaging Win64 $Configuration -> $archive (log: $log)"
-    & $runUat BuildCookRun "-project=$uproject" -noP4 -platform=Win64 "-clientconfig=$Configuration" -build -cook -stage -pak -archive `
+    & $runUat -WaitForUATMutex BuildCookRun "-project=$uproject" -noP4 -platform=Win64 "-clientconfig=$Configuration" -build -cook -stage -pak -archive `
         "-archivedirectory=$archive" -unattended -utf8output -nocompileeditor "-ubtargs=-WaitMutex" *> $log
     $code = $LASTEXITCODE
     Select-String -Path $log -Pattern 'BUILD SUCCESSFUL|BUILD FAILED|AutomationTool exiting with ExitCode|Error:' | Select-Object -Last 8 | ForEach-Object { $_.Line }
