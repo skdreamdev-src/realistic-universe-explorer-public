@@ -474,3 +474,41 @@
   - Asteroid and Pluto perturbers, and Earth's J2 for the N-body Moon: the Horizons table is used in 1950–2050 anyway.
   - Giants and binaries in the procedural galaxy.
   - Terrain relief (Stretch).
+
+## ADR-030 — Stellar populations (M11): red giants and white dwarfs in the procedural galaxy
+
+- Date: 2026-12-01
+- Status: Accepted (M11, after the 1.0 release). The owner asked again to "complete this project end to end by yourself". This milestone removes the documented limitation "procedural galaxy stars are main-sequence only", using sourced data and no approval-gated step.
+- **Why:** away from the Sun, the procedural stars are the whole sky, and it had no giants. Yet giants are 43% of the Hipparcos stars brighter than V = 6.5 (3,776 of the 8,724 with a parallax), and white dwarfs are 5.5% of the local star systems.
+- **Data:** the optional `evolvedStars` section of the galaxy profile, built offline by `Tools/Data/build_deep_sky_catalog.py` 1.2.0. The file is never edited by hand.
+  - **Red giants:** the local luminosity function, measured from Hipparcos.
+    - Selection: V < 6.5, B−V 0.75–1.80, M_V ≤ 2.5, within 100 pc.
+    - Density by 1/V_max, with the volumes weighted by the thin disc's vertical profile.
+    - T_eff from B−V and BC_V from T_eff (Torres 2010; Flower 1996, corrected).
+    - Result: 884 stars, 2.57e-4 pc^-3, in 11 bins of 0.25 dex, peaking at the red clump (log L 1.5–1.75, about 4,760 K).
+  - **White dwarfs:**
+    - Density 4.49e-3 pc^-3, parsed from the Hollands et al. (2018) abstract.
+    - Initial–final mass relation 0.109 M_i + 0.394 Msun (Kalirai et al. 2008). It is checked against the measured point in the paper's abstract: 1.16 Msun gives 0.53 Msun, and the fit gives 0.520.
+    - Luminosity and surface gravity come from the Montreal 0.60 Msun cooling sequence (evolutionary models of Bédard et al. 2020): 53 rows, whose recomputed T_eff agrees within 0.25%.
+    - At other masses, L scales with M at fixed age (Mestel) and the radius follows the Nauenberg (1972) shape.
+  - **Population model** (approximate, stated in the profile):
+    - constant star formation over 10 Gyr;
+    - main-sequence lifetime t(M) = 10 Gyr × M / L(M), with the star profile's zero-age luminosity;
+    - giant and later phases last 10% of that lifetime;
+    - progenitors of 0.6–8 Msun, Kroupa slope 2.3.
+- **Generation** (`rue.galaxy` 1.2.0): the new populations are added on top of the main-sequence systems.
+  - Main-sequence bands, cell streams and IDs are unchanged. A test generates main-sequence cells with and without the section: 5,455 stars, all identical.
+  - **Giants:** one band per 0.25-dex bin, each generated out to the distance where its brightest stars reach the limiting magnitude. Decade-wide bands would generate 2.6 times more giants than are ever seen. IDs look like `proc.milkyway-v1.g<bin>.c…`.
+  - **White dwarfs:** one band per luminosity decade. Each band samples progenitor mass and cooling age from the population model, restricted to its luminosities. IDs look like `…w<exponent>…`, e.g. `wn4`.
+  - Both populations follow the systems' spatial density; old stars have no separate scale heights. Both obey the real-sky replacement: a procedural giant that would look brighter than about magnitude 6.5 from the Sun is left out, because the Hipparcos stars stand in for it.
+  - Evolved stars take the class letter and colour of the main-sequence class of equal temperature: giants are labelled like "K III", white dwarfs "D".
+  - **Normalisation:** Reylé et al.'s 339 systems already include the white-dwarf systems within 10 pc, so the total local density is high by up to their 5.5% share. The main-sequence normalisation is kept so that every existing ID stays valid.
+  - The integrated light still uses the main-sequence mean luminosity, because its display gain was set on it.
+- **Visiting an evolved star** (`rue.starsystem` 1.1.0): planets are laid out around the main-sequence progenitor.
+  - Around a giant, planets with periapsis within 3 stellar radii are left out (tidal engulfment; Villaver & Livio 2009).
+  - Around a white dwarf, planets within 3 au of the progenitor are left out (engulfed on the asymptotic giant branch; Mustill & Villaver 2012). The survivors keep their eccentricity, and their semi-major axes grow by M_initial / M_final.
+  - Main-sequence systems are byte-identical apart from the version string: the regenerated seed-42 fixture differs only there.
+- **Budgets:**
+  - Around the Sun: 118,115 main-sequence stars (unchanged; budget 120,000), plus 32,038 red giants and 32 white dwarfs. 99,370 of them are drawn; the Hipparcos stars stand in for the rest. A budget of 160,000 for all populations is added.
+  - Gallery: 187,026 galaxy sprites drawn at Earth (M9: 167,991). FPS is 5–12% below M9, but another project's headless game session was running. Shot 20, whose sprite count is unchanged, still lost 5.5%.
+- **Not modelled:** binaries; supergiants, neutron stars and black holes; separate ages and scale heights for old stars; extinction of individual stars; mass loss on the red giant branch.

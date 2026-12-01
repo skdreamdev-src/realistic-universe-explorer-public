@@ -19,7 +19,15 @@ namespace Rue::Procedural
 {
 	inline constexpr const TCHAR* GeneratorName = TEXT("rue.starsystem");
 	/** Bump on any change that alters output for an existing seed (the golden fixture test enforces this). */
-	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.0.0");
+	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.1.0"); // 1.1.0 (M11): systems around red giants and white dwarfs; main-sequence systems unchanged apart from this string
+
+	/** Evolutionary stage of a generated star (M11). */
+	enum class ERueStellarStage : uint8
+	{
+		MainSequence,
+		Giant,
+		WhiteDwarf
+	};
 
 	struct FRueGeneratedStar
 	{
@@ -28,7 +36,31 @@ namespace Rue::Procedural
 		double LuminositySolar = 1.0;
 		double RadiusSolar = 1.0;
 		double TemperatureK = 5772.0;
+
+		// --- Evolved stars (M11) ---
+		ERueStellarStage Stage = ERueStellarStage::MainSequence;
+		/** Zero-age main-sequence mass of the progenitor (Msun); 0 on the main sequence. Planets were laid out around it. */
+		double InitialMassSolar = 0.0;
+		/** White dwarfs: time since the star left the asymptotic giant branch (yr). */
+		double CoolingAgeYears = 0.0;
+		/** Planets of the progenitor's layout whose periapsis lay inside this distance were engulfed (au). */
+		double ClearedWithinAu = 0.0;
+		/** Surviving orbits widen by this factor (M_initial / M_final for white dwarfs: adiabatic mass loss); 1 otherwise. */
+		double OrbitExpansionFactor = 1.0;
+
+		bool IsEvolved() const { return Stage != ERueStellarStage::MainSequence; }
 	};
+
+	/** "main sequence", "red giant", "white dwarf". */
+	UNIVERSEEXPLORER_API const TCHAR* StellarStageName(ERueStellarStage Stage);
+	/**
+	 * Index of the profile's spectral class whose zero-age main-sequence temperature range holds
+	 * TemperatureK (the nearest class in log temperature outside them all); INDEX_NONE for an empty profile.
+	 * Evolved stars take their class letter and colour from it.
+	 */
+	UNIVERSEEXPLORER_API int32 SpectralClassForTemperature(const FRueGenerationProfile& Profile, double TemperatureK);
+	/** Colour of SpectralClassForTemperature (white for an empty profile). */
+	UNIVERSEEXPLORER_API FColor StarColorForTemperature(const FRueGenerationProfile& Profile, double TemperatureK);
 
 	struct FRueGeneratedSystem
 	{
@@ -56,6 +88,10 @@ namespace Rue::Procedural
 	 * The system around a star chosen elsewhere (M7: a star of the procedural galaxy). Planets and
 	 * moons come from Seed exactly as in GenerateSystem; IDs start with DatasetId and Placement is
 	 * recorded in the provenance and description.
+	 *
+	 * Evolved stars (M11): planets are laid out around the main-sequence progenitor (InitialMassSolar);
+	 * those whose periapsis lay inside ClearedWithinAu were engulfed and are left out, and the others'
+	 * semi-major axes are multiplied by OrbitExpansionFactor. Survivors keep consecutive letters.
 	 */
 	UNIVERSEEXPLORER_API FRueGeneratedSystem GenerateSystemAroundStar(const FRueGenerationProfile& Profile, uint64 Seed, const FRueGeneratedStar& Star,
 		const FRueObjectId& DatasetId, const FString& Name, const FString& Placement);

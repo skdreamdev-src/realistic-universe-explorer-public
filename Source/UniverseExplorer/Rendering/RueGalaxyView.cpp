@@ -323,7 +323,7 @@ bool ARueGalaxyView::CreateLayers()
 	for (int32 Band = 0; Band < NumBands; ++Band)
 	{
 		BandLayers[Band] = Layers.Num();
-		FLayer& Layer = AddLayer(ELayerKind::StarBand, FString::Printf(TEXT("StarBand_%d"), Model->GetBands()[Band].Exponent), StarExposure, 1.3f, StarMaxPixels);
+		FLayer& Layer = AddLayer(ELayerKind::StarBand, TEXT("StarBand_") + Model->BandKey(Band), StarExposure, 1.3f, StarMaxPixels);
 		Layer.Material->SetScalarParameterValue(TEXT("BoostSlope"), StarBoostSlope);
 		Layer.Band = Band;
 	}

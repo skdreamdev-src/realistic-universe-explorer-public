@@ -171,12 +171,15 @@ FRueInspectorModel Rue::Inspector::BuildGalaxyStar(const FRueGalaxyStar& Star, c
 {
 	FRueInspectorModel Model;
 	Model.Title = Star.Name;
-	Model.Subtitle = FString::Printf(TEXT("Star · class %s · procedural"), *Star.Star.SpectralClass);
+	const FString Stage = Rue::Procedural::StellarStageName(Star.Star.Stage);
+	Model.Subtitle = Star.Star.IsEvolved()
+		? FString::Printf(TEXT("Star · %s · class %s · procedural"), *Stage, *Star.Star.SpectralClass)
+		: FString::Printf(TEXT("Star · class %s · procedural"), *Star.Star.SpectralClass);
 
 	FRueInspectorSection& Identity = Model.Sections.AddDefaulted_GetRef();
 	Identity.Title = TEXT("Identity");
 	Identity.Rows.Add({ TEXT("Stable ID"), Star.Id.ToString() });
-	Identity.Rows.Add({ TEXT("Spectral class"), Star.Star.SpectralClass + TEXT(" (main sequence)"), TEXT("procedural") });
+	Identity.Rows.Add({ TEXT("Spectral class"), Star.Star.SpectralClass + TEXT(" (") + Stage + TEXT(")"), TEXT("procedural") });
 	Identity.Rows.Add({ TEXT("Galaxy model"), FString::Printf(TEXT("%s (%s %s)"), *Galaxy.Key(), Rue::Galaxy::GeneratorName, Rue::Galaxy::GeneratorVersion) });
 	Identity.Rows.Add({ TEXT("System seed"), FString::Printf(TEXT("%llu"), Star.SystemSeed) });
 
@@ -186,6 +189,18 @@ FRueInspectorModel Rue::Inspector::BuildGalaxyStar(const FRueGalaxyStar& Star, c
 	Physical.Rows.Add({ TEXT("Luminosity"), Rue::Format::Scientific(Star.Star.LuminositySolar, TEXT("Lsun"), 3), TEXT("procedural") });
 	Physical.Rows.Add({ TEXT("Radius"), FString::Printf(TEXT("%.3f Rsun"), Star.Star.RadiusSolar), TEXT("procedural") });
 	Physical.Rows.Add({ TEXT("Effective temperature"), FString::Printf(TEXT("%.0f K"), Star.Star.TemperatureK), TEXT("procedural") });
+	if (Star.Star.IsEvolved())
+	{
+		Physical.Rows.Add({ TEXT("Initial mass"), FString::Printf(TEXT("%.3f Msun (main-sequence progenitor)"), Star.Star.InitialMassSolar), TEXT("procedural") });
+	}
+	if (Star.Star.Stage == Rue::Procedural::ERueStellarStage::WhiteDwarf)
+	{
+		Physical.Rows.Add({ TEXT("Cooling age"), FString::Printf(TEXT("%.3g Gyr"), Star.Star.CoolingAgeYears / 1.0e9), TEXT("procedural") });
+	}
+	if (Star.Star.IsEvolved() && Star.Star.ClearedWithinAu > 0.0)
+	{
+		Physical.Rows.Add({ TEXT("Planets engulfed within"), FString::Printf(TEXT("%.3g au of the progenitor"), Star.Star.ClearedWithinAu), TEXT("approximate") });
+	}
 
 	FRueInspectorSection& Position = Model.Sections.AddDefaulted_GetRef();
 	Position.Title = TEXT("Position");

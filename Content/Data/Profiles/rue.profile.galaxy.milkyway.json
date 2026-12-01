@@ -6,7 +6,7 @@
   "description": "Procedural Milky Way: star systems drawn from a published structural model (thin and thick exponential discs, a bar/bulge holding 30% of the stars) and the M6 star profile. Individual stars are procedural, not a star catalog; spiral arms and colours are illustrative.",
   "generator": {
     "script": "Tools/Data/build_deep_sky_catalog.py",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "structure": {
     "galacticCentreDistancePc": {
@@ -106,5 +106,508 @@
     "integratedLightParticles": 50000,
     "classification": "fictional",
     "note": "Rendering budget: stars are generated around the camera only where a star of their luminosity is brighter than limitingMagnitude (no extinction), within maxGenerationRadiusPc; all stars within proximityRadiusPc are generated. The rest of the Galaxy is shown as integrated light. Procedural stars that would appear brighter than realSkyLimitingMagnitude from the Sun are left out: the real stars of the night sky (Hipparcos) take their place."
+  },
+  "evolvedStars": {
+    "classification": "approximate",
+    "note": "M11 evolved-star populations, added to the main-sequence systems of the structural model (whose IDs and stars are unchanged): red giants with the local luminosity function measured from Hipparcos, and white dwarfs with the Gaia local density, the Kalirai initial-final mass relation and the Montreal cooling sequence. Both follow the systems' spatial density. Masses, ages and planetary survival come from a simple population model (constant star formation over the disc age; main-sequence lifetime t = t_sun M / L(M) with the star profile's zero-age luminosity; giants and later phases last postMainSequenceLifetimeFraction of it). Neutron stars, black holes and supergiants are not modelled.",
+    "model": {
+      "imfSlope": {
+        "value": 2.3,
+        "unit": "-",
+        "classification": "approximate",
+        "source": "Kroupa 2001, MNRAS 322, 231: dN/dM ~ M^-2.3 above 0.5 Msun (as the star profile)"
+      },
+      "diskAgeGyr": {
+        "value": 10.0,
+        "unit": "Gyr",
+        "classification": "approximate",
+        "source": "Model assumption: constant star formation over a 10 Gyr old disc (round value, not fitted)"
+      },
+      "sunMainSequenceLifetimeGyr": {
+        "value": 10.0,
+        "unit": "Gyr",
+        "classification": "approximate",
+        "source": "Standard round value for the Sun's main-sequence lifetime; t(M) = t_sun M / L(M)"
+      },
+      "postMainSequenceLifetimeFraction": {
+        "value": 0.1,
+        "unit": "-",
+        "classification": "approximate",
+        "source": "Model assumption: giant and later phases last about a tenth of the main-sequence lifetime"
+      },
+      "maxWhiteDwarfProgenitorMassSolar": {
+        "value": 8.0,
+        "unit": "Msun",
+        "classification": "approximate",
+        "source": "Stars above about 8 Msun leave neutron stars or black holes (not modelled)"
+      },
+      "initialFinalMassSlope": {
+        "value": 0.109,
+        "unit": "-",
+        "classification": "derived",
+        "source": "Kalirai et al. 2008, ApJ 676, 594 (arXiv:0706.3894): M_final = 0.109 M_initial + 0.394 Msun; gives 0.520 Msun at the abstract's point M_initial = 1.16 Msun (measured 0.53)"
+      },
+      "initialFinalMassInterceptSolar": {
+        "value": 0.394,
+        "unit": "Msun",
+        "classification": "derived",
+        "source": "Kalirai et al. 2008 (see initialFinalMassSlope)"
+      },
+      "chandrasekharMassSolar": {
+        "value": 1.44,
+        "unit": "Msun",
+        "classification": "approximate",
+        "source": "Shape of the zero-temperature mass-radius relation (Nauenberg 1972, ApJ 175, 417), scaled to the Montreal 0.60 Msun radius"
+      },
+      "whiteDwarfLocalDensityPerPc3": {
+        "value": 0.00449,
+        "unit": "pc^-3",
+        "classification": "observed",
+        "source": "Hollands et al. 2018, MNRAS 480, 3942 (arXiv:1805.12590): (4.49 +/- 0.38) x 10^-3 pc^-3 from the Gaia DR2 20 pc sample"
+      },
+      "giantEngulfmentStellarRadii": {
+        "value": 3.0,
+        "unit": "-",
+        "classification": "approximate",
+        "source": "Tides draw in planets orbiting within a few stellar radii of a giant (Villaver & Livio 2009, ApJ 705, L81)"
+      },
+      "whiteDwarfClearedRadiusAu": {
+        "value": 3.0,
+        "unit": "au",
+        "classification": "approximate",
+        "source": "Planets within a few au are engulfed on the asymptotic giant branch (Mustill & Villaver 2012, ApJ 761, 121)"
+      }
+    },
+    "whiteDwarfCooling": {
+      "massSolar": 0.6,
+      "classification": "derived",
+      "source": "Montreal white-dwarf cooling table, 0.60 Msun pure-hydrogen grid (P. Bergeron, https://www.astro.umontreal.ca/~bergeron/CoolingModels/Tables/Table_Mass_0.60; evolutionary models of Bedard et al. 2020, ApJ 901, 93), retrieved 2026-12-01T11:56:21Z. log L = -0.4 (Mbol - 4.74); rows with a cooling age only. Other masses: L scales with M at fixed age (Mestel 1952) and R with the Nauenberg (1972) relation.",
+      "rows": [
+        {
+          "ageGyr": 0.0001029,
+          "logLuminositySolar": 1.4912,
+          "logSurfaceGravityCgs": 7.493,
+          "temperatureK": 90000.0
+        },
+        {
+          "ageGyr": 0.0001977,
+          "logLuminositySolar": 1.3364,
+          "logSurfaceGravityCgs": 7.548,
+          "temperatureK": 85000.0
+        },
+        {
+          "ageGyr": 0.0003165,
+          "logLuminositySolar": 1.1808,
+          "logSurfaceGravityCgs": 7.599,
+          "temperatureK": 80000.0
+        },
+        {
+          "ageGyr": 0.0004625,
+          "logLuminositySolar": 1.0232,
+          "logSurfaceGravityCgs": 7.644,
+          "temperatureK": 75000.0
+        },
+        {
+          "ageGyr": 0.0006414,
+          "logLuminositySolar": 0.8628,
+          "logSurfaceGravityCgs": 7.685,
+          "temperatureK": 70000.0
+        },
+        {
+          "ageGyr": 0.0008627,
+          "logLuminositySolar": 0.6972,
+          "logSurfaceGravityCgs": 7.722,
+          "temperatureK": 65000.0
+        },
+        {
+          "ageGyr": 0.001145,
+          "logLuminositySolar": 0.5248,
+          "logSurfaceGravityCgs": 7.755,
+          "temperatureK": 60000.0
+        },
+        {
+          "ageGyr": 0.001515,
+          "logLuminositySolar": 0.3428,
+          "logSurfaceGravityCgs": 7.786,
+          "temperatureK": 55000.0
+        },
+        {
+          "ageGyr": 0.002005,
+          "logLuminositySolar": 0.1492,
+          "logSurfaceGravityCgs": 7.814,
+          "temperatureK": 50000.0
+        },
+        {
+          "ageGyr": 0.00269,
+          "logLuminositySolar": -0.0604,
+          "logSurfaceGravityCgs": 7.84,
+          "temperatureK": 45000.0
+        },
+        {
+          "ageGyr": 0.003732,
+          "logLuminositySolar": -0.29,
+          "logSurfaceGravityCgs": 7.865,
+          "temperatureK": 40000.0
+        },
+        {
+          "ageGyr": 0.005466,
+          "logLuminositySolar": -0.546,
+          "logSurfaceGravityCgs": 7.889,
+          "temperatureK": 35000.0
+        },
+        {
+          "ageGyr": 0.0089,
+          "logLuminositySolar": -0.8368,
+          "logSurfaceGravityCgs": 7.912,
+          "temperatureK": 30000.0
+        },
+        {
+          "ageGyr": 0.01818,
+          "logLuminositySolar": -1.1756,
+          "logSurfaceGravityCgs": 7.935,
+          "temperatureK": 25000.0
+        },
+        {
+          "ageGyr": 0.05866,
+          "logLuminositySolar": -1.5856,
+          "logSurfaceGravityCgs": 7.957,
+          "temperatureK": 20000.0
+        },
+        {
+          "ageGyr": 0.1234,
+          "logLuminositySolar": -1.8808,
+          "logSurfaceGravityCgs": 7.97,
+          "temperatureK": 17000.0
+        },
+        {
+          "ageGyr": 0.1386,
+          "logLuminositySolar": -1.9344,
+          "logSurfaceGravityCgs": 7.972,
+          "temperatureK": 16500.0
+        },
+        {
+          "ageGyr": 0.1555,
+          "logLuminositySolar": -1.99,
+          "logSurfaceGravityCgs": 7.974,
+          "temperatureK": 16000.0
+        },
+        {
+          "ageGyr": 0.1743,
+          "logLuminositySolar": -2.0472,
+          "logSurfaceGravityCgs": 7.976,
+          "temperatureK": 15500.0
+        },
+        {
+          "ageGyr": 0.1954,
+          "logLuminositySolar": -2.1064,
+          "logSurfaceGravityCgs": 7.978,
+          "temperatureK": 15000.0
+        },
+        {
+          "ageGyr": 0.2189,
+          "logLuminositySolar": -2.1672,
+          "logSurfaceGravityCgs": 7.98,
+          "temperatureK": 14500.0
+        },
+        {
+          "ageGyr": 0.2451,
+          "logLuminositySolar": -2.2304,
+          "logSurfaceGravityCgs": 7.982,
+          "temperatureK": 14000.0
+        },
+        {
+          "ageGyr": 0.2745,
+          "logLuminositySolar": -2.2956,
+          "logSurfaceGravityCgs": 7.984,
+          "temperatureK": 13500.0
+        },
+        {
+          "ageGyr": 0.3076,
+          "logLuminositySolar": -2.3632,
+          "logSurfaceGravityCgs": 7.986,
+          "temperatureK": 13000.0
+        },
+        {
+          "ageGyr": 0.345,
+          "logLuminositySolar": -2.4336,
+          "logSurfaceGravityCgs": 7.988,
+          "temperatureK": 12500.0
+        },
+        {
+          "ageGyr": 0.3874,
+          "logLuminositySolar": -2.5064,
+          "logSurfaceGravityCgs": 7.99,
+          "temperatureK": 12000.0
+        },
+        {
+          "ageGyr": 0.4358,
+          "logLuminositySolar": -2.5828,
+          "logSurfaceGravityCgs": 7.993,
+          "temperatureK": 11500.0
+        },
+        {
+          "ageGyr": 0.4917,
+          "logLuminositySolar": -2.6624,
+          "logSurfaceGravityCgs": 7.995,
+          "temperatureK": 11000.0
+        },
+        {
+          "ageGyr": 0.5567,
+          "logLuminositySolar": -2.7456,
+          "logSurfaceGravityCgs": 7.997,
+          "temperatureK": 10500.0
+        },
+        {
+          "ageGyr": 0.6328,
+          "logLuminositySolar": -2.8324,
+          "logSurfaceGravityCgs": 8.0,
+          "temperatureK": 10000.0
+        },
+        {
+          "ageGyr": 0.723,
+          "logLuminositySolar": -2.924,
+          "logSurfaceGravityCgs": 8.002,
+          "temperatureK": 9500.0
+        },
+        {
+          "ageGyr": 0.8315,
+          "logLuminositySolar": -3.02,
+          "logSurfaceGravityCgs": 8.004,
+          "temperatureK": 9000.0
+        },
+        {
+          "ageGyr": 0.9637,
+          "logLuminositySolar": -3.1216,
+          "logSurfaceGravityCgs": 8.007,
+          "temperatureK": 8500.0
+        },
+        {
+          "ageGyr": 1.128,
+          "logLuminositySolar": -3.2292,
+          "logSurfaceGravityCgs": 8.009,
+          "temperatureK": 8000.0
+        },
+        {
+          "ageGyr": 1.334,
+          "logLuminositySolar": -3.344,
+          "logSurfaceGravityCgs": 8.011,
+          "temperatureK": 7500.0
+        },
+        {
+          "ageGyr": 1.599,
+          "logLuminositySolar": -3.466,
+          "logSurfaceGravityCgs": 8.014,
+          "temperatureK": 7000.0
+        },
+        {
+          "ageGyr": 1.95,
+          "logLuminositySolar": -3.5976,
+          "logSurfaceGravityCgs": 8.016,
+          "temperatureK": 6500.0
+        },
+        {
+          "ageGyr": 2.418,
+          "logLuminositySolar": -3.7404,
+          "logSurfaceGravityCgs": 8.02,
+          "temperatureK": 6000.0
+        },
+        {
+          "ageGyr": 3.367,
+          "logLuminositySolar": -3.8968,
+          "logSurfaceGravityCgs": 8.025,
+          "temperatureK": 5500.0
+        },
+        {
+          "ageGyr": 5.027,
+          "logLuminositySolar": -3.9988,
+          "logSurfaceGravityCgs": 8.03,
+          "temperatureK": 5200.0
+        },
+        {
+          "ageGyr": 6.39,
+          "logLuminositySolar": -4.0696,
+          "logSurfaceGravityCgs": 8.033,
+          "temperatureK": 5000.0
+        },
+        {
+          "ageGyr": 7.619,
+          "logLuminositySolar": -4.1612,
+          "logSurfaceGravityCgs": 8.035,
+          "temperatureK": 4750.0
+        },
+        {
+          "ageGyr": 8.517,
+          "logLuminositySolar": -4.2564,
+          "logSurfaceGravityCgs": 8.036,
+          "temperatureK": 4500.0
+        },
+        {
+          "ageGyr": 9.254,
+          "logLuminositySolar": -4.3568,
+          "logSurfaceGravityCgs": 8.037,
+          "temperatureK": 4250.0
+        },
+        {
+          "ageGyr": 9.886,
+          "logLuminositySolar": -4.4628,
+          "logSurfaceGravityCgs": 8.038,
+          "temperatureK": 4000.0
+        },
+        {
+          "ageGyr": 10.5,
+          "logLuminositySolar": -4.5756,
+          "logSurfaceGravityCgs": 8.039,
+          "temperatureK": 3750.0
+        },
+        {
+          "ageGyr": 11.06,
+          "logLuminositySolar": -4.6956,
+          "logSurfaceGravityCgs": 8.039,
+          "temperatureK": 3500.0
+        },
+        {
+          "ageGyr": 11.57,
+          "logLuminositySolar": -4.8248,
+          "logSurfaceGravityCgs": 8.039,
+          "temperatureK": 3250.0
+        },
+        {
+          "ageGyr": 12.08,
+          "logLuminositySolar": -4.964,
+          "logSurfaceGravityCgs": 8.04,
+          "temperatureK": 3000.0
+        },
+        {
+          "ageGyr": 12.59,
+          "logLuminositySolar": -5.1152,
+          "logSurfaceGravityCgs": 8.04,
+          "temperatureK": 2750.0
+        },
+        {
+          "ageGyr": 13.12,
+          "logLuminositySolar": -5.2812,
+          "logSurfaceGravityCgs": 8.04,
+          "temperatureK": 2500.0
+        },
+        {
+          "ageGyr": 13.68,
+          "logLuminositySolar": -5.464,
+          "logSurfaceGravityCgs": 8.04,
+          "temperatureK": 2250.0
+        },
+        {
+          "ageGyr": 14.26,
+          "logLuminositySolar": -5.6688,
+          "logSurfaceGravityCgs": 8.04,
+          "temperatureK": 2000.0
+        }
+      ]
+    },
+    "giantLuminosityFunction": {
+      "classification": "derived",
+      "binWidthDex": 0.25,
+      "source": "Hipparcos Catalogue (ESA 1997, VizieR I/239), Data/Sources/m8/hipparcos_v6.5.tsv retrieved 2026-12-01T09:18:47Z: stars with V < 6.5, 0.75 <= B-V <= 1.8, M_V <= 2.5, within 100 pc (parallax error < 20%). Density per bin by 1/V_max, V_max weighted by the thin disc's vertical profile (scale height 300 pc, z_sun 20.8 pc). Teff from B-V and BC_V from Teff: Torres 2010, AJ 140, 1158 (Flower 1996 relations); M_bol,sun = 4.729 on that scale.",
+      "bins": [
+        {
+          "index": 3,
+          "logLuminosityMinSolar": 0.75,
+          "logLuminosityMaxSolar": 1.0,
+          "densityPerPc3": 1.8182975358274852e-06,
+          "stars": 2,
+          "logTemperatureMeanK": 3.72345,
+          "logTemperatureSigma": 0.00963
+        },
+        {
+          "index": 4,
+          "logLuminosityMinSolar": 1.0,
+          "logLuminosityMaxSolar": 1.25,
+          "densityPerPc3": 3.984764726419012e-05,
+          "stars": 60,
+          "logTemperatureMeanK": 3.69486,
+          "logTemperatureSigma": 0.01476
+        },
+        {
+          "index": 5,
+          "logLuminosityMinSolar": 1.25,
+          "logLuminosityMaxSolar": 1.5,
+          "densityPerPc3": 3.205947077096691e-05,
+          "stars": 100,
+          "logTemperatureMeanK": 3.68213,
+          "logTemperatureSigma": 0.01651
+        },
+        {
+          "index": 6,
+          "logLuminosityMinSolar": 1.5,
+          "logLuminosityMaxSolar": 1.75,
+          "densityPerPc3": 8.633483493574611e-05,
+          "stars": 339,
+          "logTemperatureMeanK": 3.67799,
+          "logTemperatureSigma": 0.01897
+        },
+        {
+          "index": 7,
+          "logLuminosityMinSolar": 1.75,
+          "logLuminosityMaxSolar": 2.0,
+          "densityPerPc3": 5.817678212739938e-05,
+          "stars": 229,
+          "logTemperatureMeanK": 3.67734,
+          "logTemperatureSigma": 0.02024
+        },
+        {
+          "index": 8,
+          "logLuminosityMinSolar": 2.0,
+          "logLuminosityMaxSolar": 2.25,
+          "densityPerPc3": 1.727520167975178e-05,
+          "stars": 68,
+          "logTemperatureMeanK": 3.66268,
+          "logTemperatureSigma": 0.03263
+        },
+        {
+          "index": 9,
+          "logLuminosityMinSolar": 2.25,
+          "logLuminosityMaxSolar": 2.5,
+          "densityPerPc3": 8.891647923401651e-06,
+          "stars": 35,
+          "logTemperatureMeanK": 3.63715,
+          "logTemperatureSigma": 0.03355
+        },
+        {
+          "index": 10,
+          "logLuminosityMinSolar": 2.5,
+          "logLuminosityMaxSolar": 2.75,
+          "densityPerPc3": 6.351177088144037e-06,
+          "stars": 25,
+          "logTemperatureMeanK": 3.61399,
+          "logTemperatureSigma": 0.0361
+        },
+        {
+          "index": 11,
+          "logLuminosityMinSolar": 2.75,
+          "logLuminosityMaxSolar": 3.0,
+          "densityPerPc3": 4.318800419937945e-06,
+          "stars": 17,
+          "logTemperatureMeanK": 3.59442,
+          "logTemperatureSigma": 0.02076
+        },
+        {
+          "index": 12,
+          "logLuminosityMinSolar": 3.0,
+          "logLuminosityMaxSolar": 3.25,
+          "densityPerPc3": 1.7783295846803304e-06,
+          "stars": 7,
+          "logTemperatureMeanK": 3.58382,
+          "logTemperatureSigma": 0.0176
+        },
+        {
+          "index": 13,
+          "logLuminosityMinSolar": 3.25,
+          "logLuminosityMaxSolar": 3.5,
+          "densityPerPc3": 5.08094167051523e-07,
+          "stars": 2,
+          "logTemperatureMeanK": 3.55464,
+          "logTemperatureSigma": 0.00385
+        }
+      ]
+    }
   }
 }

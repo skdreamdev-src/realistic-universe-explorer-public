@@ -26,6 +26,16 @@ Realistic Universe Explorer's own code, scripts, generated meshes and materials 
 | SIMBAD database, CDS, Strasbourg (Wenger et al. 2000, A&AS 143, 9) | Deep-sky positions, published distances, angular sizes, V magnitudes (each with its bibcode); J2000 positions of six stars as proper-motion test vectors | Free use with acknowledgement. This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France |
 | GRAVITY Collaboration 2019 (A&A 625, L10); Bennett & Bovy 2019 (MNRAS 482, 1417); Reylé et al. 2021 (A&A 650, A201); Bland-Hawthorn & Gerhard 2016 (ARA&A 54, 529) | Milky Way structure parameters (R0, z☉, local density, scale lengths and heights, bulge share) | Published measurements (factual values) credited to the authors. Only short quoted excerpts of the review are kept (`Data/Sources/deep_sky/bhg2016_excerpts.json`) |
 
+### Evolved stars (M11)
+
+| Source | What the project uses | Credit / terms |
+|---|---|---|
+| Hollands et al. 2018, MNRAS 480, 3942 (arXiv:1805.12590), abstract | Local white-dwarf space density | Factual value; cite the paper |
+| Kalirai et al. 2008, ApJ 676, 594 (arXiv:0706.3894) | Initial-final mass relation (checked against the abstract's measured point) | Factual relation; cite the paper |
+| Montreal White Dwarf cooling tables (P. Bergeron, https://www.astro.umontreal.ca/~bergeron/CoolingModels; Bédard et al. 2020, ApJ 901, 93) | 0.60 Msun hydrogen-atmosphere cooling sequence: age, M_bol, log g | Free use with acknowledgement of the web site and the references it lists |
+| Torres 2010, AJ 140, 1158 (Flower 1996 relations, corrected) | T_eff from B−V and bolometric corrections, applied to Hipparcos giants | Published coefficients; cite the paper |
+| Villaver & Livio 2009 (ApJ 705, L81); Mustill & Villaver 2012 (ApJ 761, 121) | Rounded planet-engulfment distances (approximate) | Cited for the model's assumptions |
+
 ## Not third-party
 
 - The design boards in the repository root are the owner's concept art (ADR-023). They are a design reference, not shipped content.

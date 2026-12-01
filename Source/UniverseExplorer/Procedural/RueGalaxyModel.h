@@ -15,6 +15,59 @@ struct FRueGalaxyParameter
 	FString Source;
 };
 
+/** One 0.25-dex luminosity bin of the local red-giant luminosity function (M11, derived from Hipparcos). */
+struct FRueGiantLuminosityBin
+{
+	/** Bin k covers log10(L / Lsun) in [k * width, (k + 1) * width); used in star IDs ("g<k>"). */
+	int32 Index = 0;
+	double LogLuminosityMinSolar = 0.0;
+	double LogLuminosityMaxSolar = 0.0;
+	/** Red giants of the bin per cubic parsec at the Sun. */
+	double DensityPerPc3 = 0.0;
+	int32 Stars = 0;
+	double LogTemperatureMeanK = 0.0;
+	double LogTemperatureSigma = 0.0;
+};
+
+/** One row of the white-dwarf cooling sequence used by the model (Montreal 0.60 Msun hydrogen grid). */
+struct FRueWhiteDwarfCoolingRow
+{
+	double AgeGyr = 0.0;
+	double LogLuminositySolar = 0.0;
+	double LogSurfaceGravityCgs = 0.0;
+};
+
+/**
+ * Evolved-star populations of the galaxy profile (M11, "evolvedStars", optional): red giants and white
+ * dwarfs added to the main-sequence systems with sourced local densities, plus the simple population
+ * model that gives their masses, ages and the survival of their planets. Absent = main sequence only.
+ */
+struct FRueEvolvedStarsProfile
+{
+	double ImfSlope = 2.3;
+	double DiskAgeGyr = 10.0;
+	double SunMainSequenceLifetimeGyr = 10.0;
+	double PostMainSequenceLifetimeFraction = 0.1;
+	double MaxWhiteDwarfProgenitorMassSolar = 8.0;
+	double InitialFinalMassSlope = 0.109;
+	double InitialFinalMassInterceptSolar = 0.394;
+	double ChandrasekharMassSolar = 1.44;
+	double WhiteDwarfLocalDensityPerPc3 = 0.0;
+	double GiantEngulfmentStellarRadii = 3.0;
+	double WhiteDwarfClearedRadiusAu = 3.0;
+
+	/** Mass of the cooling sequence (Msun) and its rows, in increasing age. */
+	double CoolingMassSolar = 0.6;
+	TArray<FRueWhiteDwarfCoolingRow> Cooling;
+	/** Red-giant luminosity function, in increasing luminosity. */
+	TArray<FRueGiantLuminosityBin> GiantBins;
+	/** The model parameters with unit, classification and source, in file order. */
+	TArray<FRueGalaxyParameter> Parameters;
+
+	bool IsEnabled() const { return !GiantBins.IsEmpty() || (WhiteDwarfLocalDensityPerPc3 > 0.0 && Cooling.Num() >= 2); }
+	double GiantLocalDensityPerPc3() const;
+};
+
 /**
  * Milky Way model ("rue.galaxy-profile", schema 1, Content/Data/Profiles): published structure
  * (Bland-Hawthorn & Gerhard 2016, GRAVITY 2019, Bennett & Bovy 2019, Reyle et al. 2021) plus an
@@ -62,14 +115,29 @@ struct FRueGalaxyProfile
 	/** The structural parameters with unit, classification and source, in file order. */
 	TArray<FRueGalaxyParameter> Parameters;
 
+	/** M11: red giants and white dwarfs (empty when the profile has no "evolvedStars" section). */
+	FRueEvolvedStarsProfile Evolved;
+
 	/** ID-safe key, e.g. "milkyway-v1". */
 	FString Key() const;
+};
+
+/** Stellar population of a band: main sequence (M7) or the evolved stars added in M11. */
+enum class ERueGalaxyPopulation : uint8
+{
+	MainSequence,
+	Giant,
+	WhiteDwarf
 };
 
 /** One luminosity band of the layered star population (brightness LOD). */
 struct FRueGalaxyBand
 {
-	/** Band covers luminosities [10^Exponent, 10^(Exponent+1)) Lsun. */
+	ERueGalaxyPopulation Population = ERueGalaxyPopulation::MainSequence;
+	/**
+	 * Main sequence and white dwarfs: the band covers luminosities [10^Exponent, 10^(Exponent+1)) Lsun.
+	 * Giants: the index of the 0.25-dex luminosity-function bin (FRueGiantLuminosityBin::Index).
+	 */
 	int32 Exponent = 0;
 	double LuminosityMinSolar = 0.0;
 	double LuminosityMaxSolar = 0.0;
@@ -82,6 +150,12 @@ struct FRueGalaxyBand
 	TArray<double> ClassWeights;
 	TArray<double> ClassMassMinSolar;
 	TArray<double> ClassMassMaxSolar;
+	/** Giants: index into FRueEvolvedStarsProfile::GiantBins. */
+	int32 GiantBin = INDEX_NONE;
+	/** White dwarfs: progenitor-mass cells (Msun) and their weights for stars of this band's luminosities. */
+	TArray<double> ProgenitorWeights;
+	TArray<double> ProgenitorMassMinSolar;
+	TArray<double> ProgenitorMassMaxSolar;
 };
 
 struct FRueGalaxyCellKey
@@ -128,7 +202,7 @@ namespace Rue::Galaxy
 	inline constexpr const TCHAR* ProfileSchemaName = TEXT("rue.galaxy-profile");
 	inline constexpr const TCHAR* GeneratorName = TEXT("rue.galaxy");
 	/** Bump on any change that alters generated stars for an existing profile (the determinism tests pin this). */
-	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.1.0"); // 1.1.0 (M8): real-sky replacement (IsReplacedByRealSky)
+	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.2.0"); // 1.1.0 (M8): real-sky replacement; 1.2.0 (M11): red giants and white dwarfs (main-sequence stars unchanged)
 	inline constexpr const TCHAR* DefaultProfilePath = TEXT("Data/Profiles/rue.profile.galaxy.milkyway.json");
 	/** Nominal solar bolometric absolute magnitude (IAU 2015 Resolution B2). */
 	inline constexpr double SunBolometricMagnitude = 4.74;
@@ -138,6 +212,11 @@ namespace Rue::Galaxy
 
 	/** Distance (pc) at which a star of LuminositySolar reaches apparent bolometric magnitude LimitingMagnitude (no extinction). */
 	UNIVERSEEXPLORER_API double VisibilityDistancePc(double LuminositySolar, double LimitingMagnitude);
+
+	/** "main sequence", "red giants", "white dwarfs". */
+	UNIVERSEEXPLORER_API const TCHAR* PopulationName(ERueGalaxyPopulation Population);
+	/** Letter of the population in star IDs: 'b' (main-sequence band), 'g' (giant bin), 'w' (white-dwarf band). */
+	UNIVERSEEXPLORER_API TCHAR PopulationIdLetter(ERueGalaxyPopulation Population);
 }
 
 /**
@@ -177,11 +256,16 @@ public:
 	double GetThickDiskSystems() const { return ThickSystems; }
 	double GetBulgeSystems() const { return BulgeSystems; }
 	double GetTotalSystems() const { return ThinSystems + ThickSystems + BulgeSystems; }
-	/** Mean main-sequence luminosity per system from the star profile (Lsun). */
+	/** Mean main-sequence luminosity per system from the star profile (Lsun); the integrated light uses it. */
 	double GetMeanLuminositySolar() const { return MeanLuminositySolar; }
+	/** Sum of the band fractions of a population (stars of that population per main-sequence system). */
+	double GetPopulationFraction(ERueGalaxyPopulation Population) const;
 
 	// --- Layered star population ---
+	/** Main-sequence bands first (indices as in generator 1.1.0), then giant bins, then white-dwarf bands. */
 	const TArray<FRueGalaxyBand>& GetBands() const { return Bands; }
+	/** Short unique band label, e.g. "b2", "g6", "wn3" (the band part of its stars' IDs). */
+	FString BandKey(int32 Band) const;
 	/** Cells of a band within its generation radius of the camera. */
 	void CellsAround(int32 Band, const FVector3d& CameraPc, TArray<FIntVector>& OutCells) const;
 	/** Expected number of systems of the band in the cell (before the per-cell cap). */
@@ -200,7 +284,10 @@ public:
 	 */
 	bool IsReplacedByRealSky(const FRueGalaxyStar& Star) const;
 
-	/** "proc.<key>.b<exponent>.c<x>_<y>_<z>.k<index>"; negative numbers are written "n<value>". */
+	/**
+	 * "proc.<key>.<p><exponent>.c<x>_<y>_<z>.k<index>" with p = b (main sequence), g (giant bin) or w (white
+	 * dwarfs); negative numbers are written "n<value>".
+	 */
 	FRueObjectId MakeStarId(const FRueGalaxyCellKey& Key, int32 Index) const;
 	bool TryParseStarId(const FRueObjectId& Id, FRueGalaxyCellKey& OutKey, int32& OutIndex) const;
 	/** Regenerates the star an ID names; false if the ID is malformed or names no generated star. */
@@ -217,6 +304,8 @@ public:
 
 private:
 	uint64 CellHash(const FRueGalaxyCellKey& Key) const;
+	void AddEvolvedBands();
+	void FinishBand(FRueGalaxyBand& Band) const;
 	FVector3d SampleInCell(const FRueGalaxyCellKey& Key, class FRueRandom& Random, double DensityBound) const;
 	double CellDensityBound(const FRueGalaxyCellKey& Key) const;
 
@@ -235,5 +324,9 @@ private:
 	double ArmPhaseRad = 0.0;
 	double ThinSystems = 0.0, ThickSystems = 0.0, BulgeSystems = 0.0;
 	double MeanLuminositySolar = 0.0;
+	/** Giant progenitor masses (M11): cells and weights. */
+	TArray<double> GiantMassWeights;
+	TArray<double> GiantMassMinSolar;
+	TArray<double> GiantMassMaxSolar;
 	bool bValid = false;
 };

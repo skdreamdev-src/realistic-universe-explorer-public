@@ -398,11 +398,14 @@ namespace
 				*Model->GetProfile().Key(), Rue::Galaxy::GeneratorName, Rue::Galaxy::GeneratorVersion, Model->GetTotalSystems(), Model->GetThinDiskSystems(),
 				Model->GetThickDiskSystems(), Model->GetBulgeSystems(), Model->GetMeanLuminositySolar(), *Universe->GetActiveSystemName(),
 				Universe->GetActiveSystemOriginPc().X, Universe->GetActiveSystemOriginPc().Y, Universe->GetActiveSystemOriginPc().Z);
-			for (const FRueGalaxyBand& Band : Model->GetBands())
+			for (int32 Index = 0; Index < Model->GetBands().Num(); ++Index)
 			{
-				UE_LOG(LogRue, Display, TEXT("  band 1e%d-1e%d Lsun: fraction %.3g, radius %.1f pc, cell %.1f pc"), Band.Exponent, Band.Exponent + 1,
-					Band.Fraction, Band.GenerationRadiusPc, Band.CellEdgePc);
+				const FRueGalaxyBand& Band = Model->GetBands()[Index];
+				UE_LOG(LogRue, Display, TEXT("  band %s (%s) %.3g-%.3g Lsun: fraction %.3g, radius %.1f pc, cell %.1f pc"), *Model->BandKey(Index),
+					Rue::Galaxy::PopulationName(Band.Population), Band.LuminosityMinSolar, Band.LuminosityMaxSolar, Band.Fraction, Band.GenerationRadiusPc, Band.CellEdgePc);
 			}
+			UE_LOG(LogRue, Display, TEXT("  per main-sequence system: %.4g red giants, %.4g white dwarfs"),
+				Model->GetPopulationFraction(ERueGalaxyPopulation::Giant), Model->GetPopulationFraction(ERueGalaxyPopulation::WhiteDwarf));
 			if (ARuePlayerController* Controller = GetRueController(World))
 			{
 				if (const ARueGalaxyView* View = Controller->GetGalaxyView())

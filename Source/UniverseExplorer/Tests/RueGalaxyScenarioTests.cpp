@@ -222,7 +222,9 @@ bool FRueGalaxyScenarioTest::RunTest(const FString& Parameters)
 		const FGalaxyContext C = FGalaxyContext::Get();
 		TArray<FRueGalaxyStar> Near;
 		C.Universe->GetGalaxyModel()->StarsNear(C.Universe->GetGalacticFrame().GetSunPositionPc(), 8.0, Near);
-		if (!Test->TestTrue(TEXT("a galaxy star within 8 pc of the Sun"), !Near.IsEmpty()))
+		// The nearest main-sequence star (M11: white dwarfs are Earth-sized; RUE.Runtime.PopulationScenario visits them).
+		Near.RemoveAll([](const FRueGalaxyStar& Star) { return Star.Star.IsEvolved(); });
+		if (!Test->TestTrue(TEXT("a main-sequence galaxy star within 8 pc of the Sun"), !Near.IsEmpty()))
 		{
 			return true;
 		}

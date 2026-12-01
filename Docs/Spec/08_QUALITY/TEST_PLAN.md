@@ -35,6 +35,16 @@
 - Polish (M9, `RUE.Polish`): user-settings JSON round trip; bad values reported with defaults kept (no silent clamping; strict booleans); key-binding validation (keyboard keys only, remappable actions only); the 0.35 c flight cap and the v002 landing clearance.
 - Polish runtime (M9, `RUE.Runtime.PolishScenario`): settings applied in a live session (sensitivity, speed, realistic brightness, Low quality with far fewer star sprites), saved and reloaded from a scratch file, settings panel toggle. M10: every default key mapped; live rebinding through the controller and through the panel's Slate key capture; Escape cancels; movement keys refused with a reason; reset keys keeps the other settings.
 - Completion (M10, `RUE.Completion`): proper motion as linear space motion (sign, rate, reversibility); Hipparcos stars propagated to SIMBAD's J2000 positions (tolerance 0.1 arcsec plus the Hipparcos-Gaia motion difference over 24.75 yr); named stars move like their sprites over ±500 yr; incomplete or implausible motions refused; GMST and IAU 1976 precession against Meeus examples 12.a and 21.b; WGS 84 round trips; all 22 solar eclipses of 2021–2030 against NASA's Five Millennium Catalog (gamma 0.003, magnitude 0.003, point and Sun altitude 1 deg, width and duration within 0.12% / |magnitude - 1| plus 2 km / 1 s).
+- Populations (M11, `RUE.Populations`):
+  - Relations: main-sequence lifetimes; the initial-final mass relation within 0.02 Msun of Kalirai's measured point; the Montreal sequence reproduced at 0.60 Msun (T_eff 10,000 K at 0.6328 Gyr, within 100 K); Mestel and Nauenberg mass scaling.
+  - Regression: main-sequence stars identical with and without the evolved section.
+  - Giants: inside their bin, T_eff within 3 sigma, radius from Stefan-Boltzmann.
+  - White dwarfs: on the initial-final mass relation, below the Chandrasekhar mass, no older than the disc, inside their luminosity band.
+  - IDs: `g` and `w` round trips.
+  - Statistics: giant bin counts within 4 sigma; mean giant mass 1–2 Msun; mean white-dwarf mass 0.55–0.75 Msun, most fainter than 1e-3 Lsun.
+  - Systems: around 120 evolved stars, the planets equal the progenitor's planets outside the cleared zone, with orbits scaled by M_initial / M_final.
+- Galaxy (M11 change): the main-sequence band fractions sum to 1; the giant and white-dwarf fractions equal their sourced densities. Budgets: at most 120,000 main-sequence stars and 160,000 stars in all around the Sun.
+- Populations runtime (M11, `RUE.Runtime.PopulationScenario`): fly to the nearest red giant the galaxy draws, then to the nearest white dwarf. Each system loads with its stage tag, its present mass and no planet inside the cleared zone, and the inspector names the stage.
 - Completion runtime (M10, `RUE.Runtime.CompletionScenario`): "Go" to the next central solar eclipse draws its central line on Earth and none a day later; after a 100-year jump the catalogue layer is re-placed and Arcturus has moved 227.9 arcsec.
 - Packaged build (M9): `Tools\package.ps1 -Smoke` runs every `RUE.Runtime` scenario inside the packaged Win64 Development game (headless).
 

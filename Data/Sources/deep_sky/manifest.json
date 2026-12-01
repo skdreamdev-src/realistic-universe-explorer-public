@@ -73,6 +73,27 @@
                       "retrievedUtc":  "2026-11-30T21:03:04Z",
                       "sha256":  "8a118b806cf99c3ea99277001a8ec1ede5a12d55e86b4d94209281a3d0233d53",
                       "bytes":  2588
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/arxiv_1805.12590_hollands2018.html",
+                      "url":  "https://arxiv.org/abs/1805.12590",
+                      "retrievedUtc":  "2026-12-01T11:52:35Z",
+                      "sha256":  "d49ef1621ea372ae4311f41f7d714ec9176a83180d5ddacfd16ec650d48604a7",
+                      "bytes":  42994
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/arxiv_0706.3894_kalirai2008.html",
+                      "url":  "https://arxiv.org/abs/0706.3894",
+                      "retrievedUtc":  "2026-12-01T11:52:35Z",
+                      "sha256":  "cf5db305f948e15c8c89013463acef631aeba461641c14264e2acf5a115b3f95",
+                      "bytes":  45284
+                  },
+                  {
+                      "file":  "Data/Sources/deep_sky/montreal_wd_cooling_mass_0.60.txt",
+                      "url":  "https://www.astro.umontreal.ca/~bergeron/CoolingModels/Tables/Table_Mass_0.60",
+                      "retrievedUtc":  "2026-12-01T11:56:21Z",
+                      "sha256":  "824793e89e5165ef8823dcedc4b0ce009acdc90bbd15f088899d0cc269d17395",
+                      "bytes":  46178
                   }
               ]
 }

@@ -6,7 +6,7 @@
   "epoch": "J2000.0 (ICRS positions); distances as published",
   "generator": {
     "script": "Tools/Data/build_deep_sky_catalog.py",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "source": {
     "sourceName": "SIMBAD astronomical database (CDS)",

@@ -1,7 +1,7 @@
 # Project Status
 
-Status: RELEASE 1.0 built, verified and tagged (owner approval 2026-12-01; ADR-029); the GitHub release upload is pending  
-Current milestone: M10 — Completion and release  
+Status: RELEASE 1.0 built, verified and tagged (ADR-029; the GitHub release upload is pending the owner); M11 stellar populations completed after it (ADR-030)  
+Current milestone: M11 — Stellar populations (post-release)  
 Last updated: 2026-12-01
 
 ## Milestone status
@@ -17,6 +17,7 @@ Last updated: 2026-12-01
 - [x] M8 Advanced simulation. Evidence: see "M8 evidence"; tag `m8`.
 - [x] M9 Polish and release. Evidence: see "M9 evidence"; tag `m9`. The owner approved the release on 2026-12-01 ("complete this project end to end", in reply to the release question).
 - [x] M10 Completion (post-release-candidate remediation, ADR-029): in-app key rebinding, star proper motion, eclipse ground tracks; Shipping package. Evidence: see "M10 evidence"; tag `m10`.
+- [x] M11 Stellar populations (after the release, ADR-030): red giants and white dwarfs in the procedural galaxy, and systems around them laid out from their progenitors. Evidence: see "M11 evidence"; tag `m11`. Not in the 1.0.0 zip.
 
 ## Design boards (2026-11-30)
 
@@ -25,6 +26,21 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
+
+## M11 evidence (2026-12-01)
+
+Scope: ADR-030. Red giants (the Hipparcos luminosity function) and white dwarfs (Gaia density, Kalirai initial-final masses, Montreal cooling) become populations of the procedural galaxy. Visiting one generates its planets around the main-sequence progenitor.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Data | `Tools\Data\fetch_deep_sky_sources.ps1 -Only ...` (three new files), then `python -I Tools\Data\build_deep_sky_catalog.py` | Galaxy profile with `evolvedStars`: 884 Hipparcos giants within 100 pc give 2.57e-4 pc^-3 in 11 bins (peak at the red clump). White dwarfs 4.49e-3 pc^-3 (Hollands et al. 2018). Initial-final mass fit 0.520 Msun at Kalirai's measured 1.16 -> 0.53 Msun point. 53 Montreal cooling rows, recomputed T_eff within 0.25%. Report: `Data/Reports/deep_sky_import_report.md` |
+| Build | `Tools\build.ps1`; `Tools\build.ps1 -Target UniverseExplorer` | Both succeeded |
+| Unit tests | `Tools\test.ps1` | **165 / 165 passed**. New `RUE.Populations` (6 specs):<br>• 5,455 main-sequence stars identical with and without the evolved section<br>• the Montreal sequence reproduced (T_eff 10,000 K at 0.6328 Gyr)<br>• giants and white dwarfs on their relations, with round-tripping `g`/`w` IDs<br>• mean giant mass 1.34 Msun; white dwarfs: mean 0.68 Msun, 88% fainter than 1e-3 Lsun, coolest 4,500 K, oldest 9.9 Gyr<br>• 120 evolved systems: 153 planets engulfed, 164 survived, survivors exactly the progenitor's planets with scaled orbits<br>The seed-42 fixture was regenerated for `rue.starsystem` 1.1.0: only its 16 version strings changed |
+| Runtime | `Tools\test.ps1 -Runtime` | **9 / 9 passed**, no project warnings or errors. New `RUE.Runtime.PopulationScenario`: flew to a G III giant 67 pc from the Sun (7.3 Lsun, 3.3 Rsun; 4 planets survive) and to a 1.07 Msun white dwarf 1.9 pc away (from a 6.2 Msun progenitor; no planet survived). The M7 galaxy scenario now visits the nearest *main-sequence* star: the nearest star is now that white dwarf, which is Earth-sized |
+| Budget | `RUE.Galaxy` | Around the Sun: 118,115 main-sequence stars (unchanged, budget 120,000), 32,038 red giants, 32 white dwarfs; 99,370 are drawn (the rest are Hipparcos stars). The budget for all populations is 160,000 |
+| Visual review | `Tools\test.ps1 -Gallery` (54 framings) | Passed. `Docs/Evidence/M11/53_red_giant_system.png`: a G III giant's system with its surviving planets |
+| Performance | same run, `Docs/Evidence/M11/gallery_fps.csv` | 187,026 galaxy sprites drawn at Earth (M9: 167,991). FPS 5–12% below M9 (Earth 31.2 vs 32.9). Another project's headless game session ran throughout: shot 20, whose sprite count is unchanged, lost 5.5% as well. The giants' own cost is at most a few per cent |
+| Release | — | The 1.0.0 zip is unchanged (M11 is on `main` after the release). The GitHub release upload was retried after the owner's "complete this project end to end by yourself" and denied again by Claude Code's permission check. It was not retried; the owner must run it or allow it |
 
 ## M10 evidence (2026-12-01)
 
@@ -163,7 +179,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-005 | Met | Clock tests plus runtime checks |
 | RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
 | RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
-| RUE-008 | Met | 159 unit tests and 8 runtime scenarios (M10), also run inside the packaged build |
+| RUE-008 | Met | 165 unit tests and 9 runtime scenarios (M11). The M10 set (159 and 8) also ran inside the packaged build |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
 | RUE-011 | Met (illustrative) | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). No mapped imagery (disclosed) |
@@ -172,11 +188,11 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-014 | Met | Distant objects are instanced (GPU-placed sprites, 41 instanced components for ~245,000 sprites, no actor per star) with brightness LOD for stars and size LOD for deep-sky objects; profiling evidence in "M7 evidence" (A/B FPS, ProfileGPU) |
 | RUE-015 | Met | JSON exploration state (time, view, selection, bookmarks, discoveries): exact round-trip test and runtime save/load/reject scenario |
 | RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. No terrain relief |
-| RUE-017 | Met | Procedural Milky Way from a published structure model: repeatable generation (determinism and statistics tests, ID round trips) and a performance profile |
+| RUE-017 | Met | Procedural Milky Way from a published structure model: repeatable generation (determinism and statistics tests, ID round trips) and a performance profile; M11: red giants and white dwarfs as their own deterministic populations (ADR-030) |
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M10)
+## Known limitations (after M11)
 
 - Surface appearance is procedural and illustrative (disclosed in the UI). Up close, surfaces are soft: there is no texture or height data.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
@@ -186,14 +202,14 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - The near-surface patch is a smooth sphere with the illustrative pattern: no terrain relief or detail texture, and the ship casts no shadow on the ground.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
 - One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
-- The naked-eye sky is the real Hipparcos catalogue (points), moved by its proper motions as linear space motion (M10; no radial velocities, so nearby fast stars drift slightly in distance only to second order). Procedural galaxy stars are main-sequence only: no giants, remnants, binaries, proper motion or Galactic rotation over time; extinction is applied only to the Milky Way's integrated light seen from inside.
+- The naked-eye sky is the real Hipparcos catalogue (points), moved by its proper motions as linear space motion (M10; no radial velocities, so nearby fast stars drift slightly in distance only to second order). Procedural galaxy stars are main-sequence stars, red giants and white dwarfs (M11). There are no binaries, supergiants, neutron stars or black holes, and no proper motion or Galactic rotation over time; evolved stars follow the systems' spatial density (no separate scale heights for old stars); extinction is applied only to the Milky Way's integrated light seen from inside.
 - N-body mode: point masses (no asteroids, Pluto, figures or tides); after a long time jump Kepler is shown for a few dozen frames while it catches up. The Moon's N-body orbit is coarse (0.9–1.9 Mm in 50 years); the Horizons table is used in 1950–2050.
 - Eclipse predictions exist only in 1950–2050 (the Moon table). Ground tracks (M10: greatest-eclipse point, central line, duration and width at greatest eclipse) need UTC, so they exist from 1972 on; there are no northern/southern limit lines or circumstances for an arbitrary observer, and lunar limb profile is not modelled. UTC after June 2027 is an estimate (no future leap seconds known), and so is UT1 for ground tracks after it.
 - The fictional station flies a two-body orbit (no drag or J2 precession).
 - Deep-sky imagery is illustrative particle models; galaxy light and nebulae use display gains (x120, x16). Nebula and cluster brightness is illustrative (no sourced integrated photometry); the Carina Nebula's size is illustrative.
-- The galaxy layers cost ~8 ms per frame at High on the audited iGPU (about 168,000 sprites near Earth); Medium and Low cut the sprites to 86,000 and 45,000.
+- The galaxy layers cost ~8 ms per frame at High on the audited iGPU (about 168,000 sprites near Earth; 187,000 with the M11 red giants); Medium and Low cut the sprites to 86,000 and 45,000.
 - Procedural systems are bit-reproducible on the same build and platform only (std math library); a different compiler may need the golden fixture regenerated after review (ADR-022).
-- Procedural systems contain single main-sequence stars only: no binaries, giants or remnants. Planet radii follow the mean mass–radius relation, without scatter.
+- Procedural systems have one star and no binaries. Galaxy stars can be red giants or white dwarfs, whose planets were laid out around the progenitor; the inner ones were engulfed, and a white dwarf's survivors moved out with its mass loss (M11). Standalone systems (`rue.System.Generate`) are main-sequence. Planet radii follow the mean mass–radius relation, without scatter.
 - The first gallery shot has a one-off hitch of about 0.6 s (first-use shaders and streaming).
 - The clock is per game world (ADR-006).
 - Duplicate JSON keys are not detected.

@@ -5,17 +5,25 @@
   galaxies, nebulae and star clusters, and the arXiv abstracts that state the Milky Way
   structural values used by the galaxy profile. Writes Data/Sources/deep_sky/manifest.json
   (URL, UTC retrieval time, SHA-256, size) so every derived value traces back to a document.
+  M11 adds the abstracts stating the local white-dwarf density (Hollands et al. 2018) and the
+  initial-final mass relation (Kalirai et al. 2008), and the Montreal white-dwarf cooling table
+  for 0.60 Msun, used by the evolved-star populations.
+  -Only <names> fetches just those files and keeps the other manifest entries.
 
 .NOTES
-  Only public astronomy services are contacted (SIMBAD TAP via the CDS mirror at IDIA, arXiv).
+  Only public astronomy services are contacted (SIMBAD TAP via the CDS mirror at IDIA, arXiv,
+  the Montreal White Dwarf cooling tables).
   No credentials or personal data are sent. Re-running replaces the files and the manifest.
   SIMBAD acknowledgement: "This research has made use of the SIMBAD database, CDS, Strasbourg
   Astronomical Observatory, France" (Wenger et al. 2000, A&AS 143, 9).
 #>
 param(
-    [string]$SimbadTap = 'https://simbad.idia.ac.za/simbad/sim-tap/sync'
+    [string]$SimbadTap = 'https://simbad.idia.ac.za/simbad/sim-tap/sync',
+    [string[]]$Only = @()
 )
 $ErrorActionPreference = 'Stop'
+# 'powershell -File' passes '-Only a,b' as one string: split it.
+$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $out = Join-Path $root 'Data\Sources\deep_sky'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -41,9 +49,27 @@ $sources['arxiv_1809.03507_bennett_bovy2019.html'] = 'https://arxiv.org/abs/1809
 $sources['arxiv_1602.07702_bland-hawthorn_gerhard2016.html'] = 'https://arxiv.org/abs/1602.07702'
 # Local density of stellar systems: the Gaia-era 10 pc census (Reyle et al. 2021).
 $sources['arxiv_2104.14972_reyle2021.html'] = 'https://arxiv.org/abs/2104.14972'
+# M11 evolved stars: local white-dwarf space density (Gaia 20 pc sample, Hollands et al. 2018) and the
+# initial-final mass relation of white dwarfs (Kalirai et al. 2008).
+$sources['arxiv_1805.12590_hollands2018.html'] = 'https://arxiv.org/abs/1805.12590'
+$sources['arxiv_0706.3894_kalirai2008.html'] = 'https://arxiv.org/abs/0706.3894'
+# White-dwarf cooling: the Montreal 0.60 Msun cooling sequence (Bedard et al. 2020 evolutionary models),
+# free to use with acknowledgement of http://www.astro.umontreal.ca/~bergeron/CoolingModels.
+$sources['montreal_wd_cooling_mass_0.60.txt'] = 'https://www.astro.umontreal.ca/~bergeron/CoolingModels/Tables/Table_Mass_0.60'
 
+$manifestPath = Join-Path $out 'manifest.json'
 $manifest = [ordered]@{ generatedBy = 'Tools/Data/fetch_deep_sky_sources.ps1'; identifiers = $identifiers; files = @() }
+if ($Only.Count -gt 0) {
+    foreach ($name in $Only) {
+        if (-not $sources.Contains($name) -and $name -ne 'bhg2016_excerpts.json') { throw "Unknown source file '$name'" }
+    }
+    if (Test-Path $manifestPath) {
+        $previous = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+        $manifest.files = @($previous.files | Where-Object { $Only -notcontains ($_.file -replace '^Data/Sources/deep_sky/', '') })
+    }
+}
 foreach ($name in $sources.Keys) {
+    if ($Only.Count -gt 0 -and $Only -notcontains $name) { continue }
     $url = $sources[$name]
     $path = Join-Path $out $name
     Write-Host "GET $name"
@@ -61,6 +87,11 @@ foreach ($name in $sources.Keys) {
 
 # The review's parameter values are in its full text, which may not be redistributed. The text is
 # fetched to a temporary file only; the repository keeps its URL, SHA-256 and short quoted excerpts.
+if ($Only.Count -gt 0 -and $Only -notcontains 'bhg2016_excerpts.json') {
+    $manifest | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 $manifestPath
+    Write-Host "Wrote $manifestPath ($($manifest.files.Count) files)"
+    return
+}
 $fullTextUrl = 'https://ar5iv.labs.arxiv.org/html/1602.07702'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) 'rue_bhg2016_fulltext.html'
 Write-Host "GET (excerpts only) $fullTextUrl"
@@ -103,6 +134,5 @@ $manifest.files += [ordered]@{
     bytes = (Get-Item $excerptFile).Length
 }
 
-$manifestPath = Join-Path $out 'manifest.json'
 $manifest | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 $manifestPath
 Write-Host "Wrote $manifestPath ($($manifest.files.Count) files)"

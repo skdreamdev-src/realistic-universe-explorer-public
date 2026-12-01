@@ -289,6 +289,45 @@ Rue::Procedural::FRueGeneratedStar Rue::Procedural::MakeStar(const FRueGeneratio
 	return Star;
 }
 
+const TCHAR* Rue::Procedural::StellarStageName(ERueStellarStage Stage)
+{
+	switch (Stage)
+	{
+	case ERueStellarStage::Giant:
+		return TEXT("red giant");
+	case ERueStellarStage::WhiteDwarf:
+		return TEXT("white dwarf");
+	default:
+		return TEXT("main sequence");
+	}
+}
+
+int32 Rue::Procedural::SpectralClassForTemperature(const FRueGenerationProfile& Profile, double TemperatureK)
+{
+	int32 Best = INDEX_NONE;
+	double BestGap = TNumericLimits<double>::Max();
+	const double LogT = std::log10(FMath::Max(TemperatureK, 1.0));
+	for (int32 Index = 0; Index < Profile.SpectralClasses.Num(); ++Index)
+	{
+		const FRueSpectralClassSpec& Spec = Profile.SpectralClasses[Index];
+		const double Lo = std::log10(MakeStar(Profile, Index, Spec.MassMinSolar).TemperatureK);
+		const double Hi = std::log10(MakeStar(Profile, Index, Spec.MassMaxSolar).TemperatureK);
+		const double Gap = LogT < FMath::Min(Lo, Hi) ? FMath::Min(Lo, Hi) - LogT : (LogT > FMath::Max(Lo, Hi) ? LogT - FMath::Max(Lo, Hi) : 0.0);
+		if (Gap < BestGap)
+		{
+			BestGap = Gap;
+			Best = Index;
+		}
+	}
+	return Best;
+}
+
+FColor Rue::Procedural::StarColorForTemperature(const FRueGenerationProfile& Profile, double TemperatureK)
+{
+	const int32 Index = SpectralClassForTemperature(Profile, TemperatureK);
+	return Profile.SpectralClasses.IsValidIndex(Index) ? Profile.SpectralClasses[Index].Color : FColor::White;
+}
+
 Rue::Procedural::FRueGeneratedStar Rue::Procedural::GenerateStar(const FRueGenerationProfile& Profile, uint64 Seed)
 {
 	FRueRandom Random(FRueRandom::DeriveSeed(Seed, PurposeStar));
@@ -349,12 +388,25 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 	const double StarRadiusM = Star.RadiusSolar * SolarRadiusM;
 	{
 		const FRueSpectralClassSpec* Spec = Profile.SpectralClasses.FindByPredicate([&Star](const FRueSpectralClassSpec& S) { return S.Class == Star.SpectralClass; });
-		const FColor StarColor = Spec ? Spec->Color : FColor::White;
-		TSharedRef<FJsonObject> Object = MakeBody(Context, StarId, System.Name, TEXT("star"), {},
-			{ TEXT("star"), Star.SpectralClass.ToLower() + TEXT("-type"), TEXT("procedural"), TEXT("main-sequence") },
-			StarRadiusM, StarMassKg, TEXT("star"),
-			FString::Printf(TEXT("Class %s main-sequence star: M = %.4g Msun (class IMF slope), L = %.4g Lsun, R = %.4g Rsun, Teff = %.0f K from the profile's zero-age relations."),
-				*Star.SpectralClass, Star.MassSolar, Star.LuminositySolar, Star.RadiusSolar, Star.TemperatureK));
+		const FColor StarColor = Star.IsEvolved() ? StarColorForTemperature(Profile, Star.TemperatureK) : (Spec ? Spec->Color : FColor::White);
+		TArray<FString> StarTags = { TEXT("star"), Star.SpectralClass.ToLower() + TEXT("-type"), TEXT("procedural"), TEXT("main-sequence") };
+		FString StarNotes = FString::Printf(TEXT("Class %s main-sequence star: M = %.4g Msun (class IMF slope), L = %.4g Lsun, R = %.4g Rsun, Teff = %.0f K from the profile's zero-age relations."),
+			*Star.SpectralClass, Star.MassSolar, Star.LuminositySolar, Star.RadiusSolar, Star.TemperatureK);
+		if (Star.Stage == ERueStellarStage::Giant)
+		{
+			StarTags = { TEXT("star"), Star.SpectralClass.Left(1).ToLower() + TEXT("-type"), TEXT("procedural"), TEXT("red-giant") };
+			StarNotes = FString::Printf(TEXT("Red giant (class %s): L = %.4g Lsun and Teff = %.0f K drawn from the local red-giant luminosity function (Hipparcos), R = %.4g Rsun from them; ")
+				TEXT("M = %.4g Msun from the progenitor distribution. Planets formed around its main-sequence progenitor; those with periapsis within %.3g au were engulfed."),
+				*Star.SpectralClass, Star.LuminositySolar, Star.TemperatureK, Star.RadiusSolar, Star.MassSolar, Star.ClearedWithinAu);
+		}
+		else if (Star.Stage == ERueStellarStage::WhiteDwarf)
+		{
+			StarTags = { TEXT("star"), TEXT("procedural"), TEXT("white-dwarf") };
+			StarNotes = FString::Printf(TEXT("White dwarf: M = %.4g Msun from a %.4g Msun progenitor (initial-final mass relation), cooling age %.4g Gyr, L = %.4g Lsun, R = %.4g Rsun, ")
+				TEXT("Teff = %.0f K (Montreal cooling sequence). Planets formed around the progenitor; those with periapsis within %.3g au were engulfed and the others' orbits widened x%.4g by its mass loss."),
+				Star.MassSolar, Star.InitialMassSolar, Star.CoolingAgeYears / 1.0e9, Star.LuminositySolar, Star.RadiusSolar, Star.TemperatureK, Star.ClearedWithinAu, Star.OrbitExpansionFactor);
+		}
+		TSharedRef<FJsonObject> Object = MakeBody(Context, StarId, System.Name, TEXT("star"), {}, StarTags, StarRadiusM, StarMassKg, TEXT("star"), StarNotes);
 		const FColor Warm(StarColor.R, static_cast<uint8>(StarColor.G * 0.78f), static_cast<uint8>(StarColor.B * 0.55f)); // glow tint
 		Object->SetObjectField(Key(TEXT("presentation")), MakePresentation(TEXT("star"), StarColor, Warm, {}, 0.0));
 		Objects.Add(MakeShared<FJsonValueObject>(Object));
@@ -363,12 +415,19 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 	// --- Planets ----------------------------------------------------------------------------
 	FRueRandom Layout(FRueRandom::DeriveSeed(Seed, PurposeLayout));
 	const int32 Count = Layout.PoissonTruncated(Profile.PlanetCountMean, FMath::Min(Profile.PlanetCountMax, static_cast<int32>(UE_ARRAY_COUNT(PlanetLetters))));
-	const double SqrtL = std::sqrt(Star.LuminositySolar);
-	const double InnerEdgeM = FMath::Max(Layout.Range(Profile.InnerEdgeMinAu, Profile.InnerEdgeMaxAu) * SqrtL * AuM, 5.0 * StarRadiusM);
-	const double OuterLimitM = Profile.OuterLimitAu * std::sqrt(Star.MassSolar) * AuM;
+	// Evolved stars (M11): the planets formed around the main-sequence progenitor. For a main-sequence star
+	// Formation is the star itself and every expression below evaluates exactly as in generator 1.0.0.
+	const FRueGeneratedStar Formation = Star.IsEvolved() ? MakeStar(Profile, INDEX_NONE, Star.InitialMassSolar) : Star;
+	const double FormationMassKg = Formation.MassSolar * SolarMassKg;
+	const double SqrtL = std::sqrt(Formation.LuminositySolar);
+	const double InnerEdgeM = FMath::Max(Layout.Range(Profile.InnerEdgeMinAu, Profile.InnerEdgeMaxAu) * SqrtL * AuM, 5.0 * (Formation.RadiusSolar * SolarRadiusM));
+	const double OuterLimitM = Profile.OuterLimitAu * std::sqrt(Formation.MassSolar) * AuM;
 	const double SnowLineM = Profile.SnowLineAu * SqrtL * AuM;
-	const double TemperateInnerM = 0.95 * SqrtL * AuM;
-	const double TemperateOuterM = 1.67 * SqrtL * AuM;
+	const double SqrtLNow = std::sqrt(Star.LuminositySolar);
+	const double TemperateInnerM = 0.95 * SqrtLNow * AuM;
+	const double TemperateOuterM = 1.67 * SqrtLNow * AuM;
+	const double ClearedM = Star.IsEvolved() ? Star.ClearedWithinAu * AuM : 0.0;
+	const double Expansion = Star.IsEvolved() ? Star.OrbitExpansionFactor : 1.0;
 	const double K = Profile.MinSeparationMutualHill;
 
 	double PreviousA = 0.0, PreviousE = 0.0, PreviousMassKg = 0.0;
@@ -393,7 +452,7 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 		// Keep >= K mutual Hill radii between the previous apoapsis and this circular orbit; stop if impossible.
 		if (Index > 0)
 		{
-			const double H = std::cbrt((PreviousMassKg + MassKg) / (3.0 * StarMassKg));
+			const double H = std::cbrt((PreviousMassKg + MassKg) / (3.0 * FormationMassKg));
 			if (K * H / 2.0 >= 1.0)
 			{
 				break;
@@ -409,7 +468,7 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 		double E = 0.0;
 		if (Index > 0)
 		{
-			const double H = std::cbrt((PreviousMassKg + MassKg) / (3.0 * StarMassKg));
+			const double H = std::cbrt((PreviousMassKg + MassKg) / (3.0 * FormationMassKg));
 			for (int32 Attempt = 0; Attempt < MaxRedraws; ++Attempt)
 			{
 				const double Candidate = Random.Rayleigh(Profile.EccentricitySigma);
@@ -424,24 +483,39 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 		{
 			E = BoundedRayleigh(Random, Profile.EccentricitySigma, Profile.EccentricityMax);
 		}
+		if (ClearedM > 0.0 && A * (1.0 - E) < ClearedM)
+		{
+			// Engulfed while the star was a giant (M11). Each planet has its own random stream, so leaving it
+			// out changes no other planet; it still shaped its neighbours' spacing when they formed.
+			PreviousA = A;
+			PreviousE = E;
+			PreviousMassKg = MassKg;
+			continue;
+		}
+		const double FinalA = A * Expansion;
 		const double Inclination = BoundedRayleigh(Random, Profile.InclinationSigmaRad, UE_DOUBLE_HALF_PI);
 		const double Node = Angle(Random);
 		const double ArgP = Angle(Random);
 		const double M0 = Angle(Random);
 		const double RadiusM = PlanetRadiusEarth(MassEarth) * EarthRadiusM;
 
-		const FString Letter = PlanetLetters[Index];
+		const FString Letter = PlanetLetters[System.NumPlanets]; // equals Index unless planets were engulfed
 		const FString PlanetId = Context.DatasetId + TEXT(".") + Letter;
 		const FString PlanetName = System.Name + TEXT(" ") + Letter;
 		TArray<FString> Tags = { TEXT("planet"), Spec.Class, TEXT("procedural") };
-		if (A >= TemperateInnerM && A <= TemperateOuterM)
+		if (FinalA >= TemperateInnerM && FinalA <= TemperateOuterM)
 		{
 			Tags.Add(TEXT("temperate-orbit")); // irradiation comparable to Earth's; says nothing about habitability
 		}
-		TSharedRef<FJsonObject> Object = MakeBody(Context, PlanetId, PlanetName, TEXT("planet"), StarId, Tags, RadiusM, MassKg, TEXT("planet ") + Letter,
-			FString::Printf(TEXT("Class %s: mass %.4g Mearth (log-uniform within the class), radius %.4g Rearth (Chen & Kipping 2017 mean relation)."),
-				*Spec.Class, MassEarth, PlanetRadiusEarth(MassEarth)));
-		Object->SetObjectField(Key(TEXT("orbit")), MakeOrbit(Context, TEXT("planet ") + Letter, A, E, Inclination, Node, ArgP, M0));
+		FString PlanetNotes = FString::Printf(TEXT("Class %s: mass %.4g Mearth (log-uniform within the class), radius %.4g Rearth (Chen & Kipping 2017 mean relation)."),
+			*Spec.Class, MassEarth, PlanetRadiusEarth(MassEarth));
+		if (Star.IsEvolved())
+		{
+			PlanetNotes += FString::Printf(TEXT(" Formed at %.4g au around the %.4g Msun progenitor; the orbit has widened x%.4g with the star's mass loss."),
+				A / AuM, Star.InitialMassSolar, Expansion);
+		}
+		TSharedRef<FJsonObject> Object = MakeBody(Context, PlanetId, PlanetName, TEXT("planet"), StarId, Tags, RadiusM, MassKg, TEXT("planet ") + Letter, PlanetNotes);
+		Object->SetObjectField(Key(TEXT("orbit")), MakeOrbit(Context, TEXT("planet ") + Letter, FinalA, E, Inclination, Node, ArgP, M0));
 
 		// Spin: pole tilted from the orbit normal by a Rayleigh obliquity; period log-uniform in the class range.
 		const FVector3d OrbitNormal = Rue::Orbit::OrbitNormal(Inclination, Node);
@@ -475,7 +549,7 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 		FRueRandom MoonLayout(FRueRandom::DeriveSeed(Seed, PurposeMoons, Index));
 		const int32 MaxMoons = FMath::Min(Profile.MoonMax, static_cast<int32>(UE_ARRAY_COUNT(MoonNumerals)));
 		int32 MoonCount = Spec.bGiant ? MoonLayout.PoissonTruncated(Profile.MoonMeanGiant, MaxMoons) : (MoonLayout.Chance(Profile.MoonProbabilityRocky) && MaxMoons > 0 ? 1 : 0);
-		const double HillM = A * (1.0 - E) * std::cbrt(MassKg / (3.0 * StarMassKg));
+		const double HillM = A * (1.0 - E) * std::cbrt(MassKg / (3.0 * FormationMassKg)); // at formation (the Hill sphere only grows with mass loss)
 		const double MoonMinA = 3.0 * RadiusM;
 		const double MoonMaxA = 0.4 * HillM;
 		TArray<double> MoonAxes;
@@ -548,6 +622,13 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 	for (const FString& Assumption : Profile.Assumptions)
 	{
 		Notes.Add(MakeShared<FJsonValueString>(Assumption));
+	}
+	if (Star.IsEvolved())
+	{
+		Notes.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("Evolved star (%s, M11): planets were laid out around the %.4g Msun main-sequence progenitor; ")
+			TEXT("those with periapsis within %.3g au were engulfed (%s), survivors' semi-major axes are multiplied by %.4g."),
+			StellarStageName(Star.Stage), Star.InitialMassSolar, Star.ClearedWithinAu,
+			Star.Stage == ERueStellarStage::Giant ? TEXT("tides of the giant envelope") : TEXT("asymptotic giant branch"), Star.OrbitExpansionFactor)));
 	}
 	Root->SetArrayField(Key(TEXT("notes")), Notes);
 	Root->SetArrayField(Key(TEXT("objects")), Objects);

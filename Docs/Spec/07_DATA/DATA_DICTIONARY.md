@@ -72,6 +72,22 @@ Other files (each strictly validated by its own loader, with provenance and gene
 | `Data/TestVectors/nasa_solar_eclipse_ground_2021_2030.json` | `rue.test-vectors.solar-eclipse-ground` v1 | NASA Five Millennium Catalog rows 2021–2030: gamma, magnitude, greatest-eclipse latitude/longitude and Sun altitude, path width and central duration (tests only) |
 | `Content/Data/Catalogs/fictional_station.json` | schema v2 dataset | One `spacecraft` object, classified fictional, invented orbit around `earth` |
 
+## Galaxy profile: evolved stars (M11)
+
+`rue.galaxy-profile` v1 accepts an optional `evolvedStars` object. The shipped file is `Content/Data/Profiles/rue.profile.galaxy.milkyway.json`, built by `Tools/Data/build_deep_sky_catalog.py` 1.2.0. Without the section, the galaxy is main-sequence only.
+
+| Field | Content |
+|---|---|
+| model.<name> | `value`, `unit`, `classification`, `source` for: imfSlope, diskAgeGyr, sunMainSequenceLifetimeGyr, postMainSequenceLifetimeFraction, maxWhiteDwarfProgenitorMassSolar, initialFinalMassSlope, initialFinalMassInterceptSolar, chandrasekharMassSolar, whiteDwarfLocalDensityPerPc3, giantEngulfmentStellarRadii, whiteDwarfClearedRadiusAu. Each is range-checked, and the initial-final mass relation must stay below the Chandrasekhar mass |
+| whiteDwarfCooling | `massSolar`, `classification`, `source`; `rows` of `ageGyr`, `logLuminositySolar`, `logSurfaceGravityCgs` (and `temperatureK` for reference). Ages must increase and luminosities fall from row to row |
+| giantLuminosityFunction | `binWidthDex`, `classification`, `source`; `bins` of `index`, `logLuminosityMinSolar` (= index × width), `logLuminosityMaxSolar`, `densityPerPc3` (at the Sun), `stars`, `logTemperatureMeanK`, `logTemperatureSigma` |
+
+Star IDs of the procedural galaxy have the form `proc.<galaxy key>.<p><n>.c<x>_<y>_<z>.k<i>`:
+- `p` = `b` for a main-sequence luminosity decade, `g` for a red-giant bin, `w` for a white-dwarf decade;
+- negative numbers are written `n<value>`.
+
+In a system generated around an evolved star, the star object is tagged `red-giant` or `white-dwarf` (main-sequence stars are tagged `main-sequence`), and its mass is the present mass.
+
 ## Schema versioning
 
 Every file declares `schemaVersion`. Importers must validate required fields and reject unsupported future versions with a useful error. Migration must be explicit and tested.

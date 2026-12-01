@@ -6,6 +6,7 @@
 #include "Dom/JsonValue.h"
 #include "Misc/FileHelper.h"
 #include "Procedural/RueRandom.h"
+#include "Procedural/RueStellarEvolution.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -175,6 +176,160 @@ double Rue::Galaxy::VisibilityDistancePc(double LuminositySolar, double Limiting
 	return 10.0 * std::pow(10.0, (LimitingMagnitude - AbsoluteMagnitude) / 5.0);
 }
 
+const TCHAR* Rue::Galaxy::PopulationName(ERueGalaxyPopulation Population)
+{
+	switch (Population)
+	{
+	case ERueGalaxyPopulation::Giant:
+		return TEXT("red giants");
+	case ERueGalaxyPopulation::WhiteDwarf:
+		return TEXT("white dwarfs");
+	default:
+		return TEXT("main sequence");
+	}
+}
+
+TCHAR Rue::Galaxy::PopulationIdLetter(ERueGalaxyPopulation Population)
+{
+	switch (Population)
+	{
+	case ERueGalaxyPopulation::Giant:
+		return TEXT('g');
+	case ERueGalaxyPopulation::WhiteDwarf:
+		return TEXT('w');
+	default:
+		return TEXT('b');
+	}
+}
+
+namespace
+{
+	/** "evolvedStars" (M11): the population model, the white-dwarf cooling rows and the giant luminosity function. */
+	void ParseEvolvedStars(const FJsonObject& Section, FRueEvolvedStarsProfile& Out, FReader& Reader, TArray<FString>& Errors)
+	{
+		const FString Path = TEXT("$.evolvedStars");
+		if (const FJsonObject* Model = Reader.Object(Section, TEXT("model"), Path))
+		{
+			const FString ModelPath = Path + TEXT(".model");
+			struct FField { const TCHAR* Name; double* Target; double Min; double Max; };
+			const FField Fields[] = {
+				{ TEXT("imfSlope"), &Out.ImfSlope, 1.0, 4.0 },
+				{ TEXT("diskAgeGyr"), &Out.DiskAgeGyr, 1.0, 20.0 },
+				{ TEXT("sunMainSequenceLifetimeGyr"), &Out.SunMainSequenceLifetimeGyr, 5.0, 15.0 },
+				{ TEXT("postMainSequenceLifetimeFraction"), &Out.PostMainSequenceLifetimeFraction, 0.01, 0.5 },
+				{ TEXT("maxWhiteDwarfProgenitorMassSolar"), &Out.MaxWhiteDwarfProgenitorMassSolar, 2.0, 12.0 },
+				{ TEXT("initialFinalMassSlope"), &Out.InitialFinalMassSlope, 0.0, 0.3 },
+				{ TEXT("initialFinalMassInterceptSolar"), &Out.InitialFinalMassInterceptSolar, 0.2, 0.8 },
+				{ TEXT("chandrasekharMassSolar"), &Out.ChandrasekharMassSolar, 1.3, 1.5 },
+				{ TEXT("whiteDwarfLocalDensityPerPc3"), &Out.WhiteDwarfLocalDensityPerPc3, 0.0, 0.1 },
+				{ TEXT("giantEngulfmentStellarRadii"), &Out.GiantEngulfmentStellarRadii, 1.0, 10.0 },
+				{ TEXT("whiteDwarfClearedRadiusAu"), &Out.WhiteDwarfClearedRadiusAu, 0.0, 20.0 },
+			};
+			for (const FField& Field : Fields)
+			{
+				const FString FieldPath = FString::Printf(TEXT("%s.%s"), *ModelPath, Field.Name);
+				if (const FJsonObject* Entry = Reader.Object(*Model, Field.Name, ModelPath))
+				{
+					FRueGalaxyParameter& Parameter = Out.Parameters.AddDefaulted_GetRef();
+					Parameter.Name = Field.Name;
+					Parameter.Value = Reader.Number(*Entry, TEXT("value"), FieldPath, Field.Min, Field.Max);
+					Parameter.Unit = Reader.String(*Entry, TEXT("unit"), FieldPath);
+					Parameter.Classification = Reader.String(*Entry, TEXT("classification"), FieldPath);
+					Parameter.Source = Reader.String(*Entry, TEXT("source"), FieldPath);
+					*Field.Target = Parameter.Value;
+					ERueClassification Parsed;
+					if (!Rue::TryParseClassification(Parameter.Classification, Parsed) || Parsed == ERueClassification::Procedural)
+					{
+						Errors.Add(FieldPath + TEXT(".classification: must be observed, derived, approximate or fictional"));
+					}
+				}
+			}
+			const double MaxFinalMass = Out.InitialFinalMassSlope * Out.MaxWhiteDwarfProgenitorMassSolar + Out.InitialFinalMassInterceptSolar;
+			if (MaxFinalMass >= Out.ChandrasekharMassSolar)
+			{
+				Errors.Add(FString::Printf(TEXT("%s: the initial-final mass relation reaches %g Msun, above the Chandrasekhar mass"), *ModelPath, MaxFinalMass));
+			}
+		}
+		auto ArrayField = [&Errors](const FJsonObject& Parent, const TCHAR* Name, const FString& At) -> const TArray<TSharedPtr<FJsonValue>>*
+		{
+			const TSharedPtr<FJsonValue> Value = Parent.TryGetField(FStringView(Name));
+			if (!Value.IsValid() || Value->Type != EJson::Array)
+			{
+				Errors.Add(FString::Printf(TEXT("%s.%s: required array"), *At, Name));
+				return nullptr;
+			}
+			return &Value->AsArray();
+		};
+		if (const FJsonObject* Cooling = Reader.Object(Section, TEXT("whiteDwarfCooling"), Path))
+		{
+			const FString CoolingPath = Path + TEXT(".whiteDwarfCooling");
+			Out.CoolingMassSolar = Reader.Number(*Cooling, TEXT("massSolar"), CoolingPath, 0.4, 1.2);
+			if (const TArray<TSharedPtr<FJsonValue>>* Rows = ArrayField(*Cooling, TEXT("rows"), CoolingPath))
+			{
+				for (int32 Index = 0; Index < Rows->Num(); ++Index)
+				{
+					const FString RowPath = FString::Printf(TEXT("%s.rows[%d]"), *CoolingPath, Index);
+					const TSharedPtr<FJsonValue>& Value = (*Rows)[Index];
+					if (!Value.IsValid() || Value->Type != EJson::Object)
+					{
+						Errors.Add(RowPath + TEXT(": must be an object"));
+						continue;
+					}
+					FRueWhiteDwarfCoolingRow Row;
+					Row.AgeGyr = Reader.Number(*Value->AsObject(), TEXT("ageGyr"), RowPath, 1.0e-6, 20.0);
+					Row.LogLuminositySolar = Reader.Number(*Value->AsObject(), TEXT("logLuminositySolar"), RowPath, -8.0, 4.0);
+					Row.LogSurfaceGravityCgs = Reader.Number(*Value->AsObject(), TEXT("logSurfaceGravityCgs"), RowPath, 5.0, 10.0);
+					if (!Out.Cooling.IsEmpty() && (Row.AgeGyr <= Out.Cooling.Last().AgeGyr || Row.LogLuminositySolar >= Out.Cooling.Last().LogLuminositySolar))
+					{
+						Errors.Add(RowPath + TEXT(": ages must increase and luminosities fall from row to row"));
+					}
+					Out.Cooling.Add(Row);
+				}
+				if (Out.Cooling.Num() < 2)
+				{
+					Errors.Add(CoolingPath + TEXT(".rows: at least two rows"));
+				}
+			}
+		}
+		if (const FJsonObject* Function = Reader.Object(Section, TEXT("giantLuminosityFunction"), Path))
+		{
+			const FString FunctionPath = Path + TEXT(".giantLuminosityFunction");
+			const double Width = Reader.Number(*Function, TEXT("binWidthDex"), FunctionPath, 0.01, 1.0);
+			if (const TArray<TSharedPtr<FJsonValue>>* Bins = ArrayField(*Function, TEXT("bins"), FunctionPath))
+			{
+				for (int32 Index = 0; Index < Bins->Num(); ++Index)
+				{
+					const FString BinPath = FString::Printf(TEXT("%s.bins[%d]"), *FunctionPath, Index);
+					const TSharedPtr<FJsonValue>& Value = (*Bins)[Index];
+					if (!Value.IsValid() || Value->Type != EJson::Object)
+					{
+						Errors.Add(BinPath + TEXT(": must be an object"));
+						continue;
+					}
+					const FJsonObject& Object = *Value->AsObject();
+					FRueGiantLuminosityBin Bin;
+					Bin.Index = Reader.Integer(Object, TEXT("index"), BinPath, -40, 40);
+					Bin.LogLuminosityMinSolar = Reader.Number(Object, TEXT("logLuminosityMinSolar"), BinPath, -5.0, 8.0);
+					Bin.LogLuminosityMaxSolar = Reader.Number(Object, TEXT("logLuminosityMaxSolar"), BinPath, -5.0, 8.0);
+					Bin.DensityPerPc3 = Reader.Number(Object, TEXT("densityPerPc3"), BinPath, 1.0e-12, 0.1);
+					Bin.Stars = Reader.Integer(Object, TEXT("stars"), BinPath, 1, 1000000);
+					Bin.LogTemperatureMeanK = Reader.Number(Object, TEXT("logTemperatureMeanK"), BinPath, 3.3, 4.3);
+					Bin.LogTemperatureSigma = Reader.Number(Object, TEXT("logTemperatureSigma"), BinPath, 0.0, 0.3);
+					if (FMath::Abs(Bin.LogLuminosityMinSolar - Bin.Index * Width) > 1.0e-6 || FMath::Abs(Bin.LogLuminosityMaxSolar - (Bin.Index + 1) * Width) > 1.0e-6)
+					{
+						Errors.Add(BinPath + TEXT(": bounds must be index x binWidthDex and (index + 1) x binWidthDex"));
+					}
+					if (!Out.GiantBins.IsEmpty() && Bin.Index <= Out.GiantBins.Last().Index)
+					{
+						Errors.Add(BinPath + TEXT(": bin indices must increase"));
+					}
+					Out.GiantBins.Add(Bin);
+				}
+			}
+		}
+	}
+}
+
 bool Rue::Galaxy::ParseProfileJson(const FString& Text, FRueGalaxyProfile& OutProfile, TArray<FString>& OutErrors)
 {
 	const int32 ErrorsBefore = OutErrors.Num();
@@ -273,6 +428,13 @@ bool Rue::Galaxy::ParseProfileJson(const FString& Text, FRueGalaxyProfile& OutPr
 			Profile.RealSkyLimitingMagnitude = Reader.Number(*Population, TEXT("realSkyLimitingMagnitude"), Path, 0.0, 15.0);
 		}
 		Profile.IntegratedLightParticles = Reader.Integer(*Population, TEXT("integratedLightParticles"), Path, 1000, 2000000);
+	}
+	if (Root->HasField(TEXT("evolvedStars")))
+	{
+		if (const FJsonObject* Evolved = Reader.Object(*Root, TEXT("evolvedStars"), RootPath))
+		{
+			ParseEvolvedStars(*Evolved, Profile.Evolved, Reader, OutErrors);
+		}
 	}
 	if (OutErrors.Num() == ErrorsBefore)
 	{
@@ -416,8 +578,95 @@ bool FRueGalaxyModel::Initialize(const FRueGalaxyProfile& InGalaxy, const FRueGe
 	{
 		return Fail(TEXT("Galaxy model: no luminosity band has any stars."));
 	}
+	GiantMassWeights.Reset();
+	GiantMassMinSolar.Reset();
+	GiantMassMaxSolar.Reset();
+	if (Galaxy.Evolved.IsEnabled())
+	{
+		AddEvolvedBands();
+	}
 	bValid = true;
 	return true;
+}
+
+void FRueGalaxyModel::FinishBand(FRueGalaxyBand& Band) const
+{
+	Band.GenerationRadiusPc = FMath::Clamp(Rue::Galaxy::VisibilityDistancePc(Band.LuminosityMaxSolar, Galaxy.LimitingMagnitude),
+		Galaxy.ProximityRadiusPc, Galaxy.MaxGenerationRadiusPc);
+	Band.CellEdgePc = FMath::Max(Galaxy.MinCellEdgePc, Band.GenerationRadiusPc / 2.5);
+}
+
+void FRueGalaxyModel::AddEvolvedBands()
+{
+	const FRueEvolvedStarsProfile& Evolved = Galaxy.Evolved;
+	const double Local = Galaxy.LocalSystemDensityPerPc3;
+
+	// Red giants: one band per 0.25-dex bin of the local luminosity function, with the bin's own visibility radius.
+	const Rue::Evolution::FRueMassCells GiantCells = Rue::Evolution::GiantProgenitorCells(Evolved);
+	if (GiantCells.Total() > 0.0)
+	{
+		GiantMassWeights = GiantCells.Weights;
+		GiantMassMinSolar = GiantCells.MinSolar;
+		GiantMassMaxSolar = GiantCells.MaxSolar;
+		for (int32 BinIndex = 0; BinIndex < Evolved.GiantBins.Num(); ++BinIndex)
+		{
+			const FRueGiantLuminosityBin& Bin = Evolved.GiantBins[BinIndex];
+			FRueGalaxyBand Band;
+			Band.Population = ERueGalaxyPopulation::Giant;
+			Band.Exponent = Bin.Index;
+			Band.GiantBin = BinIndex;
+			Band.LuminosityMinSolar = std::pow(10.0, Bin.LogLuminosityMinSolar);
+			Band.LuminosityMaxSolar = std::pow(10.0, Bin.LogLuminosityMaxSolar);
+			Band.Fraction = Bin.DensityPerPc3 / Local;
+			FinishBand(Band);
+			Bands.Add(MoveTemp(Band));
+		}
+	}
+
+	// White dwarfs: luminosity decades, each with the progenitor masses that give its luminosities today.
+	if (Evolved.WhiteDwarfLocalDensityPerPc3 > 0.0 && Evolved.Cooling.Num() >= 2)
+	{
+		const double All = Rue::Evolution::WhiteDwarfProgenitorCells(Evolved, -100.0, 100.0).Total();
+		for (int32 Exponent = -8; Exponent <= 4 && All > 0.0; ++Exponent)
+		{
+			Rue::Evolution::FRueMassCells Cells = Rue::Evolution::WhiteDwarfProgenitorCells(Evolved, Exponent, Exponent + 1);
+			const double Share = Cells.Total() / All;
+			if (!(Share > 0.0))
+			{
+				continue;
+			}
+			FRueGalaxyBand Band;
+			Band.Population = ERueGalaxyPopulation::WhiteDwarf;
+			Band.Exponent = Exponent;
+			Band.LuminosityMinSolar = std::pow(10.0, Exponent);
+			Band.LuminosityMaxSolar = std::pow(10.0, Exponent + 1);
+			Band.Fraction = Evolved.WhiteDwarfLocalDensityPerPc3 * Share / Local;
+			Band.ProgenitorWeights = MoveTemp(Cells.Weights);
+			Band.ProgenitorMassMinSolar = MoveTemp(Cells.MinSolar);
+			Band.ProgenitorMassMaxSolar = MoveTemp(Cells.MaxSolar);
+			FinishBand(Band);
+			Bands.Add(MoveTemp(Band));
+		}
+	}
+}
+
+double FRueGalaxyModel::GetPopulationFraction(ERueGalaxyPopulation Population) const
+{
+	double Sum = 0.0;
+	for (const FRueGalaxyBand& Band : Bands)
+	{
+		Sum += Band.Population == Population ? Band.Fraction : 0.0;
+	}
+	return Sum;
+}
+
+FString FRueGalaxyModel::BandKey(int32 BandIndex) const
+{
+	if (!Bands.IsValidIndex(BandIndex))
+	{
+		return FString();
+	}
+	return FString::Chr(Rue::Galaxy::PopulationIdLetter(Bands[BandIndex].Population)) + SignedText(Bands[BandIndex].Exponent);
 }
 
 double FRueGalaxyModel::ArmFactor(double CylindricalRadiusPc, double AzimuthRad) const
@@ -575,6 +824,11 @@ uint64 FRueGalaxyModel::CellHash(const FRueGalaxyCellKey& Key) const
 {
 	const int32 Exponent = Bands.IsValidIndex(Key.Band) ? Bands[Key.Band].Exponent : Key.Band;
 	uint64 Hash = FRueRandom::Mix(static_cast<uint64>(static_cast<uint32>(Exponent)) + 0x9E3779B97F4A7C15ull);
+	if (Bands.IsValidIndex(Key.Band) && Bands[Key.Band].Population != ERueGalaxyPopulation::MainSequence)
+	{
+		// Evolved populations (M11) get their own streams; main-sequence hashes are unchanged.
+		Hash = FRueRandom::Mix(Hash ^ (static_cast<uint64>(Bands[Key.Band].Population) << 56) ^ 0xD1B54A32D192ED03ull);
+	}
 	Hash = FRueRandom::Mix(Hash ^ static_cast<uint64>(static_cast<uint32>(Key.Cell.X)));
 	Hash = FRueRandom::Mix(Hash ^ (static_cast<uint64>(static_cast<uint32>(Key.Cell.Y)) << 21));
 	Hash = FRueRandom::Mix(Hash ^ (static_cast<uint64>(static_cast<uint32>(Key.Cell.Z)) << 42));
@@ -635,9 +889,28 @@ void FRueGalaxyModel::GenerateCell(const FRueGalaxyCellKey& Key, TArray<FRueGala
 		// One independent stream per star: the cap or a skipped star never shifts the others.
 		FRueRandom Random(FRueRandom::DeriveSeed(Galaxy.Seed ^ Hash, PurposeStar, static_cast<uint64>(Index)));
 		const FVector3d Position = SampleInCell(Key, Random, Bound);
-		const int32 ClassIndex = Random.Weighted(Band.ClassWeights);
-		const FRueSpectralClassSpec& Spec = Stars.SpectralClasses[ClassIndex];
-		const double Mass = Random.PowerLaw(Band.ClassMassMinSolar[ClassIndex], Band.ClassMassMaxSolar[ClassIndex], Spec.ImfSlope);
+		int32 ClassIndex = INDEX_NONE;
+		Rue::Procedural::FRueGeneratedStar Generated;
+		if (Band.Population == ERueGalaxyPopulation::MainSequence)
+		{
+			ClassIndex = Random.Weighted(Band.ClassWeights);
+			const FRueSpectralClassSpec& Spec = Stars.SpectralClasses[ClassIndex];
+			const double Mass = Random.PowerLaw(Band.ClassMassMinSolar[ClassIndex], Band.ClassMassMaxSolar[ClassIndex], Spec.ImfSlope);
+			Generated = Rue::Procedural::MakeStar(Stars, ClassIndex, Mass);
+		}
+		else
+		{
+			// Evolved stars (M11): class letter and colour from the main-sequence class of equal temperature.
+			Generated = Band.Population == ERueGalaxyPopulation::Giant
+				? Rue::Evolution::SampleGiant(Galaxy.Evolved, Galaxy.Evolved.GiantBins[Band.GiantBin], GiantMassMinSolar, GiantMassMaxSolar, GiantMassWeights, Random)
+				: Rue::Evolution::SampleWhiteDwarf(Galaxy.Evolved, Band.ProgenitorMassMinSolar, Band.ProgenitorMassMaxSolar, Band.ProgenitorWeights,
+					std::log10(Band.LuminosityMinSolar), std::log10(Band.LuminosityMaxSolar), Random);
+			ClassIndex = Rue::Procedural::SpectralClassForTemperature(Stars, Generated.TemperatureK);
+			if (Band.Population == ERueGalaxyPopulation::Giant)
+			{
+				Generated.SpectralClass = (Stars.SpectralClasses.IsValidIndex(ClassIndex) ? Stars.SpectralClasses[ClassIndex].Class : FString(TEXT("?"))) + TEXT(" III");
+			}
+		}
 		const uint64 SystemSeed = FRueRandom::Mix(Random.NextUInt64());
 		if ((Position - SunPositionPc).SizeSquared() < ExclusionSq)
 		{
@@ -654,8 +927,8 @@ void FRueGalaxyModel::GenerateCell(const FRueGalaxyCellKey& Key, TArray<FRueGala
 		Star.PositionPc = Position;
 		Star.SystemSeed = SystemSeed;
 		Star.ClassIndex = ClassIndex;
-		Star.Star = Rue::Procedural::MakeStar(Stars, ClassIndex, Mass);
-		Star.Color = Spec.Color;
+		Star.Star = MoveTemp(Generated);
+		Star.Color = Stars.SpectralClasses.IsValidIndex(ClassIndex) ? Stars.SpectralClasses[ClassIndex].Color : FColor::White;
 	}
 }
 
@@ -706,7 +979,7 @@ FRueObjectId FRueGalaxyModel::MakeStarId(const FRueGalaxyCellKey& Key, int32 Ind
 	FRueObjectId Id;
 	if (Bands.IsValidIndex(Key.Band))
 	{
-		FRueObjectId::TryParse(FString::Printf(TEXT("%s.b%s.c%s_%s_%s.k%d"), *GetIdPrefix(), *SignedText(Bands[Key.Band].Exponent),
+		FRueObjectId::TryParse(FString::Printf(TEXT("%s.%s.c%s_%s_%s.k%d"), *GetIdPrefix(), *BandKey(Key.Band),
 			*SignedText(Key.Cell.X), *SignedText(Key.Cell.Y), *SignedText(Key.Cell.Z), Index), Id);
 	}
 	return Id;
@@ -722,7 +995,20 @@ bool FRueGalaxyModel::TryParseStarId(const FRueObjectId& Id, FRueGalaxyCellKey& 
 	}
 	TArray<FString> Parts;
 	Text.Mid(Prefix.Len()).ParseIntoArray(Parts, TEXT("."), false);
-	if (Parts.Num() != 3 || !Parts[0].StartsWith(TEXT("b")) || !Parts[1].StartsWith(TEXT("c")) || !Parts[2].StartsWith(TEXT("k")))
+	if (Parts.Num() != 3 || Parts[0].Len() < 2 || !Parts[1].StartsWith(TEXT("c")) || !Parts[2].StartsWith(TEXT("k")))
+	{
+		return false;
+	}
+	ERueGalaxyPopulation Population = ERueGalaxyPopulation::MainSequence;
+	if (Parts[0][0] == Rue::Galaxy::PopulationIdLetter(ERueGalaxyPopulation::Giant))
+	{
+		Population = ERueGalaxyPopulation::Giant;
+	}
+	else if (Parts[0][0] == Rue::Galaxy::PopulationIdLetter(ERueGalaxyPopulation::WhiteDwarf))
+	{
+		Population = ERueGalaxyPopulation::WhiteDwarf;
+	}
+	else if (Parts[0][0] != Rue::Galaxy::PopulationIdLetter(ERueGalaxyPopulation::MainSequence))
 	{
 		return false;
 	}
@@ -731,7 +1017,7 @@ bool FRueGalaxyModel::TryParseStarId(const FRueObjectId& Id, FRueGalaxyCellKey& 
 	{
 		return false;
 	}
-	const int32 BandIndex = Bands.IndexOfByPredicate([Exponent](const FRueGalaxyBand& Band) { return Band.Exponent == Exponent; });
+	const int32 BandIndex = Bands.IndexOfByPredicate([Exponent, Population](const FRueGalaxyBand& Band) { return Band.Population == Population && Band.Exponent == Exponent; });
 	TArray<FString> Coordinates;
 	Parts[1].Mid(1).ParseIntoArray(Coordinates, TEXT("_"), false);
 	FIntVector Cell = FIntVector::ZeroValue;

@@ -280,6 +280,7 @@ void FRueGalaxySpec::Define()
 		{
 			FString Text;
 			FFileHelper::LoadFileToString(Text, *GalaxyProfilePath());
+			Text.ReplaceInline(TEXT("\r\n"), TEXT("\n"));
 			FRueGalaxyProfile Profile;
 			TArray<FString> Errors;
 			TestTrue(TEXT("shipped profile parses"), Rue::Galaxy::ParseProfileJson(Text, Profile, Errors));
@@ -288,6 +289,30 @@ void FRueGalaxySpec::Define()
 			for (const FRueGalaxyParameter& Parameter : Profile.Parameters)
 			{
 				TestFalse(Parameter.Name + TEXT(" has a source"), Parameter.Source.IsEmpty());
+			}
+			// M11 evolved stars.
+			TestTrue(TEXT("evolved populations enabled"), Profile.Evolved.IsEnabled());
+			TestEqual(TEXT("evolved-star model parameters"), Profile.Evolved.Parameters.Num(), 11);
+			for (const FRueGalaxyParameter& Parameter : Profile.Evolved.Parameters)
+			{
+				TestFalse(Parameter.Name + TEXT(" has a source"), Parameter.Source.IsEmpty());
+			}
+			TestTrue(TEXT("white-dwarf cooling rows"), Profile.Evolved.Cooling.Num() >= 20);
+			TestTrue(TEXT("giant luminosity bins"), Profile.Evolved.GiantBins.Num() >= 5);
+			Errors.Reset();
+			TestFalse(TEXT("negative white-dwarf density rejected"), Rue::Galaxy::ParseProfileJson(Text.Replace(TEXT("\"value\": 0.00449"), TEXT("\"value\": -0.00449")), Profile, Errors));
+			Errors.Reset();
+			TestFalse(TEXT("IFMR above the Chandrasekhar mass rejected"), Rue::Galaxy::ParseProfileJson(Text.Replace(TEXT("\"value\": 0.394"), TEXT("\"value\": 0.79")), Profile, Errors));
+			TestTrue(TEXT("error names the relation"), FString::Join(Errors, TEXT(" ")).Contains(TEXT("Chandrasekhar")));
+			Errors.Reset();
+			TestFalse(TEXT("giant bin with wrong bounds rejected"), Rue::Galaxy::ParseProfileJson(Text.Replace(TEXT("\"logLuminosityMaxSolar\": 1.75"), TEXT("\"logLuminosityMaxSolar\": 1.8")), Profile, Errors));
+			Errors.Reset();
+			FRueGalaxyProfile Plain;
+			const int32 Cut = Text.Find(TEXT(",\n  \"evolvedStars\""));
+			if (TestTrue(TEXT("test setup: evolvedStars section found"), Cut != INDEX_NONE))
+			{
+				TestTrue(TEXT("a profile without evolvedStars still parses"), Rue::Galaxy::ParseProfileJson(Text.Left(Cut) + TEXT("\n}\n"), Plain, Errors));
+				TestFalse(TEXT("and has no evolved populations"), Plain.Evolved.IsEnabled());
 			}
 			Errors.Reset();
 			TestFalse(TEXT("newer schema rejected"), Rue::Galaxy::ParseProfileJson(Text.Replace(TEXT("\"schemaVersion\": 1"), TEXT("\"schemaVersion\": 2")), Profile, Errors));
@@ -340,14 +365,32 @@ void FRueGalaxySpec::Define()
 				return;
 			}
 			double Sum = 0.0;
-			for (const FRueGalaxyBand& Band : F.Model.GetBands())
+			TSet<FString> Keys;
+			for (int32 Index = 0; Index < F.Model.GetBands().Num(); ++Index)
 			{
-				Sum += Band.Fraction;
-				TestTrue(FString::Printf(TEXT("band 1e%d radius within limits"), Band.Exponent),
+				const FRueGalaxyBand& Band = F.Model.GetBands()[Index];
+				Sum += Band.Population == ERueGalaxyPopulation::MainSequence ? Band.Fraction : 0.0;
+				TestTrue(TEXT("band ") + F.Model.BandKey(Index) + TEXT(" radius within limits"),
 					Band.GenerationRadiusPc >= F.Galaxy.ProximityRadiusPc - 1.0e-9 && Band.GenerationRadiusPc <= F.Galaxy.MaxGenerationRadiusPc + 1.0e-9);
 				TestTrue(TEXT("cell edge"), Band.CellEdgePc >= F.Galaxy.MinCellEdgePc);
+				TestFalse(TEXT("band key unique: ") + F.Model.BandKey(Index), Keys.Contains(F.Model.BandKey(Index)));
+				Keys.Add(F.Model.BandKey(Index));
 			}
-			TestTrue(ValueMessage(TEXT("band fractions sum"), Sum, 1.0), FMath::Abs(Sum - 1.0) < 1.0e-9);
+			TestTrue(ValueMessage(TEXT("main-sequence band fractions sum"), Sum, 1.0), FMath::Abs(Sum - 1.0) < 1.0e-9);
+			// M11: the evolved populations add their sourced local densities on top of the main-sequence systems.
+			const double Local = F.Galaxy.LocalSystemDensityPerPc3;
+			const double Giants = F.Model.GetPopulationFraction(ERueGalaxyPopulation::Giant) * Local;
+			const double Dwarfs = F.Model.GetPopulationFraction(ERueGalaxyPopulation::WhiteDwarf) * Local;
+			TestTrue(ValueMessage(TEXT("red giants per pc^3 at the Sun"), Giants, F.Galaxy.Evolved.GiantLocalDensityPerPc3()),
+				Rue::Tests::NearlyEqualRelative(Giants, F.Galaxy.Evolved.GiantLocalDensityPerPc3(), 1.0e-9));
+			TestTrue(ValueMessage(TEXT("white dwarfs per pc^3 at the Sun (Hollands et al. 2018)"), Dwarfs, 4.49e-3),
+				Rue::Tests::NearlyEqualRelative(Dwarfs, 4.49e-3, 1.0e-9));
+			int32 Bands = 0;
+			for (const FRueGalaxyBand& Band : F.Model.GetBands())
+			{
+				Bands += Band.Population == ERueGalaxyPopulation::Giant ? 1 : 0;
+			}
+			TestEqual(TEXT("one band per giant luminosity bin"), Bands, F.Galaxy.Evolved.GiantBins.Num());
 			// A solar-luminosity star reaches bolometric magnitude 6.5 at 10 pc x 10^((6.5 - 4.74) / 5) = 22.5 pc.
 			TestTrue(ValueMessage(TEXT("visibility distance (pc)"), Rue::Galaxy::VisibilityDistancePc(1.0, 6.5), 22.491),
 				FMath::Abs(Rue::Galaxy::VisibilityDistancePc(1.0, 6.5) - 22.4905) < 1.0e-3);
@@ -446,6 +489,8 @@ void FRueGalaxySpec::Define()
 				return;
 			}
 			int64 Generated = 0;
+			int64 GeneratedByPopulation[3] = { 0, 0, 0 };
+			int64 Drawn = 0;
 			double Expected = 0.0;
 			int32 Cells = 0;
 			TArray<FIntVector> CellList;
@@ -458,13 +503,21 @@ void FRueGalaxySpec::Define()
 					const FRueGalaxyCellKey Key{ Band, Cell };
 					F.Model.GenerateCell(Key, Stars);
 					Generated += Stars.Num();
+					GeneratedByPopulation[static_cast<int32>(F.Model.GetBands()[Band].Population)] += Stars.Num();
+					for (const FRueGalaxyStar& Star : Stars)
+					{
+						Drawn += F.Model.IsReplacedByRealSky(Star) ? 0 : 1;
+					}
 					Expected += FMath::Min(F.Model.ExpectedStars(Key), static_cast<double>(FRueGalaxyModel::MaxStarsPerCell));
 					++Cells;
 				}
 			}
-			AddInfo(FString::Printf(TEXT("Around the Sun: %d cells, %lld stars generated, %.0f expected"), Cells, Generated, Expected));
+			AddInfo(FString::Printf(TEXT("Around the Sun: %d cells, %lld stars generated (%lld main sequence, %lld red giants, %lld white dwarfs), %.0f expected; %lld drawn (the rest are replaced by the real sky)"),
+				Cells, Generated, GeneratedByPopulation[0], GeneratedByPopulation[1], GeneratedByPopulation[2], Expected, Drawn));
 			TestTrue(TEXT("count within 4 sigma of expectation (plus the exclusion zone)"), FMath::Abs(Generated - Expected) <= 4.0 * FMath::Sqrt(Expected) + 10.0);
-			TestTrue(TEXT("rendering budget: at most 120,000 stars around the Sun"), Generated <= 120000);
+			// Budgets: the M7 main-sequence budget is unchanged; the M11 evolved stars add their own (ADR-030).
+			TestTrue(TEXT("rendering budget: at most 120,000 main-sequence stars around the Sun"), GeneratedByPopulation[0] <= 120000);
+			TestTrue(TEXT("rendering budget: at most 160,000 stars of all populations around the Sun"), Generated <= 160000);
 		});
 
 		It(TEXT("generates a valid, deterministic system around a galaxy star"), [this]()

@@ -1,6 +1,6 @@
 # Deep-sky import report (M7)
 
-Generator: `Tools/Data/build_deep_sky_catalog.py` 1.1.0. Sources: `Data/Sources/deep_sky/manifest.json` (SIMBAD retrieved 2026-11-30T21:02:54Z).
+Generator: `Tools/Data/build_deep_sky_catalog.py` 1.2.0. Sources: `Data/Sources/deep_sky/manifest.json` (SIMBAD retrieved 2026-11-30T21:02:54Z).
 
 | ID | Name | SIMBAD | RA, Dec (deg) | l, b (deg) | Distance (selected) | Angular size | Visual radius | V |
 |---|---|---|---|---|---|---|---|---|
@@ -33,3 +33,24 @@ Generator: `Tools/Data/build_deep_sky_catalog.py` 1.1.0. Sources: `Data/Sources/
 - Local system density = 339 / (4/3 pi 10^3) = 0.08093 pc^-3 (Reyle et al. 2021 abstract).
 - Thin disc 2.6 kpc / 300 pc; thick disc 2.0 kpc / 900 pc at 4% local density; bulge fraction 0.3; bar half-length 5.0 kpc at 30.5 deg (BHG2016 excerpts).
 - Spiral arms, colours and the rendering budget are illustrative (`fictional`).
+
+## Evolved stars (M11)
+
+- White dwarfs: local density 0.00449 +/- 0.00038 pc^-3 (Hollands et al. 2018 abstract), 5.5% of the local system density. Reyle et al.'s systems already include white-dwarf systems, so the total local density is high by up to that share; the main-sequence normalisation is kept so every existing star ID stays valid.
+- Initial-final mass relation 0.109 M_i + 0.394 Msun (Kalirai et al. 2008) gives 0.520 Msun at the abstract's measured point (1.16 -> 0.53 Msun).
+- Cooling: 53 rows of the Montreal 0.60 Msun hydrogen sequence, 1.03e-04-14.26 Gyr; Teff recomputed from Mbol and log g agrees with the table within 0.25%.
+- Red giants: Hipparcos has 3776 red giants among its 8724 stars brighter than V = 6.5 with a parallax (43%). 884 lie within 100 pc (0 redder than B-V = 1.8 left out); their 1/V_max density is 0.000257 pc^-3 (0.32% of the local system density).
+
+| log L bin (Lsun) | Stars | Density (pc^-3) | Mean Teff (K) |
+|---|---|---|---|
+| 0.75-1.00 | 2 | 1.82e-06 | 5290 |
+| 1.00-1.25 | 60 | 3.98e-05 | 4953 |
+| 1.25-1.50 | 100 | 3.21e-05 | 4810 |
+| 1.50-1.75 | 339 | 8.63e-05 | 4764 |
+| 1.75-2.00 | 229 | 5.82e-05 | 4757 |
+| 2.00-2.25 | 68 | 1.73e-05 | 4599 |
+| 2.25-2.50 | 35 | 8.89e-06 | 4337 |
+| 2.50-2.75 | 25 | 6.35e-06 | 4111 |
+| 2.75-3.00 | 17 | 4.32e-06 | 3930 |
+| 3.00-3.25 | 7 | 1.78e-06 | 3835 |
+| 3.25-3.50 | 2 | 5.08e-07 | 3586 |

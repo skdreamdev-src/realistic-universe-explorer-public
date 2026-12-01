@@ -4,7 +4,12 @@ Inputs (Data/Sources/deep_sky/, fetched by Tools/Data/fetch_deep_sky_sources.ps1
   simbad_basic.json, simbad_distance.json, simbad_flux.json  SIMBAD TAP responses
   arxiv_*.html                                               abstracts stating R0, z_sun, the 10 pc census
   bhg2016_excerpts.json                                      quoted excerpts of Bland-Hawthorn & Gerhard (2016)
+  arxiv_1805.12590_hollands2018.html                         abstract stating the local white-dwarf density (M11)
+  arxiv_0706.3894_kalirai2008.html                           abstract with the low-mass initial-final mass point (M11)
+  montreal_wd_cooling_mass_0.60.txt                          Montreal 0.60 Msun white-dwarf cooling table (M11)
   manifest.json                                              URL, retrieval time and SHA-256 of each file
+Also (M11): Data/Sources/m8/hipparcos_v6.5.tsv, checked against Data/Sources/m8/manifest.json, for the
+local red-giant luminosity function.
 
 Outputs:
   Content/Data/Catalogs/deep_sky.json                        schema-v2 catalog with astrometry/photometry/morphology blocks
@@ -25,10 +30,11 @@ import sys
 from pathlib import Path
 
 GENERATOR = "Tools/Data/build_deep_sky_catalog.py"
-VERSION = "1.1.0"  # 1.1.0 (M8): realSkyLimitingMagnitude (the Hipparcos catalogue is the naked-eye sky)
+VERSION = "1.2.0"  # 1.1.0 (M8): realSkyLimitingMagnitude; 1.2.0 (M11): evolved-star populations (evolvedStars)
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "Data" / "Sources" / "deep_sky"
+M8_SOURCES = ROOT / "Data" / "Sources" / "m8"
 CATALOG_OUT = ROOT / "Content" / "Data" / "Catalogs" / "deep_sky.json"
 PROFILE_OUT = ROOT / "Content" / "Data" / "Profiles" / "rue.profile.galaxy.milkyway.json"
 REPORT_OUT = ROOT / "Data" / "Reports" / "deep_sky_import_report.md"
@@ -88,6 +94,173 @@ ICRS_TO_GALACTIC = [
     [0.4941094278755837, -0.4448296299600112, 0.7469822444972189],
     [-0.8676661490190047, -0.1980763734312015, 0.4559837761750669],
 ]
+
+
+# --- M11: evolved-star populations ------------------------------------------------------------------
+# Torres (2010, AJ 140, 1158, arXiv:1008.3913), Tables 1 and 2: Flower's (1996) relations as corrected
+# and reprinted there. log Teff from B-V for main-sequence stars, subgiants and giants; BC_V from log Teff
+# in three ranges. On this scale BC_V(Sun) = -0.08 (Torres 2010, Sect. 3).
+TORRES_LOGTEFF_FROM_BV = [3.979145106714099, -0.654992268598245, 1.740690042385095, -4.608815154057166,
+                          6.792599779944473, -5.396909891322525, 2.192970376522490, -0.359495739295671]
+TORRES_BCV = [
+    (None, 3.70, [-0.190537291496456e+05, 0.155144866764412e+05, -0.421278819301717e+04, 0.381476328422343e+03]),
+    (3.70, 3.90, [-0.370510203809015e+05, 0.385672629965804e+05, -0.150651486316025e+05, 0.261724637119416e+04,
+                  -0.170623810323864e+03]),
+    (3.90, None, [-0.118115450538963e+06, 0.137145973583929e+06, -0.636233812100225e+05, 0.147412923562646e+05,
+                  -0.170587278406872e+04, 0.788731721804990e+02]),
+]
+SUN_TEFF_K = 5772.0          # IAU 2015 Resolution B3 nominal solar effective temperature
+IAU_SUN_MBOL = 4.74          # IAU 2015 Resolution B2 nominal solar bolometric absolute magnitude
+SOLAR_MASS_GM = 1.3271244e20  # IAU 2015 B3 nominal solar mass parameter (m^3 s^-2)
+SOLAR_RADIUS_M = 6.957e8      # IAU 2015 B3 nominal solar radius
+G_SI = 6.67430e-11            # CODATA 2018
+
+# Red-giant selection from the Hipparcos stars brighter than V = 6.5 (the only hand-chosen inputs): red
+# (B-V >= 0.75) and luminous (M_V <= 2.5), so the main sequence (M_V ~ 5.5 at B-V 0.75) is far below; B-V
+# above 1.8 leaves the colour calibration's range. Within 100 pc the catalogue is complete for these stars
+# up to the distance where they reach V = 6.5, which the 1/V_max estimator uses; extinction is neglected.
+HIPPARCOS_LIMIT_V = 6.5
+GIANT_MIN_BV, GIANT_MAX_BV = 0.75, 1.80
+GIANT_MAX_ABS_V = 2.5
+GIANT_MAX_DISTANCE_PC = 100.0
+GIANT_MAX_PARALLAX_REL_ERROR = 0.2
+GIANT_BIN_DEX = 0.25
+
+
+def m8_file(name):
+    """Bytes of a Data/Sources/m8 file after checking it against that folder's manifest."""
+    manifest = json.loads((M8_SOURCES / "manifest.json").read_text(encoding="utf-8-sig"))
+    entry = next((e for e in manifest["files"] if Path(e["file"]).name == name), None)
+    if entry is None:
+        fail(f"{name} is not in Data/Sources/m8/manifest.json")
+    data = (M8_SOURCES / name).read_bytes()
+    if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        fail(f"Data/Sources/m8/{name} does not match its manifest SHA-256 (re-run Tools/Data/fetch_m8_sources.ps1)")
+    return data, entry
+
+
+def polynomial(coefficients, x):
+    return sum(c * x ** i for i, c in enumerate(coefficients))
+
+
+def log_teff_from_bv(bv):
+    return polynomial(TORRES_LOGTEFF_FROM_BV, bv)
+
+
+def bolometric_correction_v(log_teff):
+    for lo, hi, coefficients in TORRES_BCV:
+        if (lo is None or log_teff >= lo) and (hi is None or log_teff < hi):
+            return polynomial(coefficients, log_teff)
+    fail(f"no BC_V range for log Teff {log_teff}")
+
+
+def effective_volume_pc3(radius_pc, sun_height_pc, scale_height_pc):
+    """Volume of a sphere round the Sun weighted by the thin disc's vertical density relative to the Sun's."""
+    shells = 400
+    total = 0.0
+    for i in range(shells):
+        z = -radius_pc + (i + 0.5) * 2.0 * radius_pc / shells
+        area = math.pi * (radius_pc * radius_pc - z * z)
+        total += area * math.exp(-(abs(sun_height_pc + z) - abs(sun_height_pc)) / scale_height_pc) * 2.0 * radius_pc / shells
+    return total
+
+
+def derive_giant_luminosity_function(sun_height_pc, scale_height_pc):
+    """Local red-giant number density per 0.25 dex of luminosity from Hipparcos (1/V_max, effective volumes)."""
+    data, entry = m8_file("hipparcos_v6.5.tsv")
+    rows = []
+    for line in data.decode("utf-8").splitlines():
+        parts = line.split("\t")
+        if line.startswith("#") or len(parts) < 7 or not parts[0].strip().isdigit():
+            continue
+        try:
+            vmag, plx, eplx, bv = (float(parts[i]) for i in (3, 4, 5, 6))
+        except ValueError:
+            continue  # no V, parallax or colour
+        rows.append((vmag, plx, eplx, bv))
+    sun_mbol = SUN_ABSOLUTE_V + bolometric_correction_v(math.log10(SUN_TEFF_K))
+    stats = {"rows": len(rows), "naked_eye_with_parallax": 0, "naked_eye_giants": 0, "selected": 0, "too_red": 0}
+    bins = {}
+    density = 0.0
+    for vmag, plx, eplx, bv in rows:
+        if plx <= 0.0:
+            continue
+        distance = 1000.0 / plx
+        abs_v = vmag - 5.0 * math.log10(distance / 10.0)
+        stats["naked_eye_with_parallax"] += 1
+        if bv < GIANT_MIN_BV or abs_v > GIANT_MAX_ABS_V:
+            continue
+        stats["naked_eye_giants"] += 1
+        if distance > GIANT_MAX_DISTANCE_PC or eplx / plx > GIANT_MAX_PARALLAX_REL_ERROR:
+            continue
+        if bv > GIANT_MAX_BV:
+            stats["too_red"] += 1
+            continue
+        stats["selected"] += 1
+        log_teff = log_teff_from_bv(bv)
+        mbol = abs_v + bolometric_correction_v(log_teff)
+        log_l = -0.4 * (mbol - sun_mbol)
+        d_max = min(GIANT_MAX_DISTANCE_PC, 10.0 ** ((HIPPARCOS_LIMIT_V - abs_v + 5.0) / 5.0))
+        weight = 1.0 / effective_volume_pc3(d_max, sun_height_pc, scale_height_pc)
+        density += weight
+        index = math.floor(log_l / GIANT_BIN_DEX + 1e-9)
+        bins.setdefault(index, []).append((weight, log_teff))
+    if stats["selected"] < 100:
+        fail(f"only {stats['selected']} giants selected from Hipparcos")
+    out = []
+    for index in sorted(bins):
+        members = bins[index]
+        mean = sum(lt for _, lt in members) / len(members)
+        sigma = math.sqrt(sum((lt - mean) ** 2 for _, lt in members) / len(members))
+        out.append({
+            "index": index,
+            "logLuminosityMinSolar": round(index * GIANT_BIN_DEX, 6),
+            "logLuminosityMaxSolar": round((index + 1) * GIANT_BIN_DEX, 6),
+            "densityPerPc3": sum(w for w, _ in members),
+            "stars": len(members),
+            "logTemperatureMeanK": round(mean, 5),
+            "logTemperatureSigma": round(sigma, 5),
+        })
+    return out, density, stats, entry, sun_mbol
+
+
+def montreal_cooling_rows():
+    """Rows (age > 0) of the pure-hydrogen grid of the Montreal 0.60 Msun cooling table."""
+    text = (SOURCES / "montreal_wd_cooling_mass_0.60.txt").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    if len(lines) < 3 or "0.60 Mo" not in lines[0] or "Pure-hydrogen" not in lines[0]:
+        fail("montreal_wd_cooling_mass_0.60.txt: unexpected first grid header")
+    header = lines[1].split()
+    if header[:4] != ["Teff", "log", "g", "Mbol"] or header[-1] != "Age":
+        fail("montreal_wd_cooling_mass_0.60.txt: unexpected column header")
+    rows = []
+    for line in lines[2:]:
+        if "Mo" in line:
+            break  # the next grid (pure helium) starts
+        parts = line.split()
+        if not parts:
+            continue
+        teff, logg, mbol, age = float(parts[0]), float(parts[1]), float(parts[2]), float(parts[-1])
+        if age > 0.0:
+            rows.append((teff, logg, mbol, age))
+    rows.sort(key=lambda r: r[3])
+    if len(rows) < 20:
+        fail("montreal_wd_cooling_mass_0.60.txt: too few rows")
+    # Check the bolometric zero point: L from Mbol and R from log g must reproduce each row's Teff.
+    worst = 0.0
+    for teff, logg, mbol, age in rows:
+        radius = math.sqrt(0.6 * SOLAR_MASS_GM / (10.0 ** logg * 1.0e-2)) / SOLAR_RADIUS_M
+        luminosity = 10.0 ** (-0.4 * (mbol - IAU_SUN_MBOL))
+        worst = max(worst, abs(SUN_TEFF_K * (luminosity / radius ** 2) ** 0.25 / teff - 1.0))
+    if worst > 0.02:
+        fail(f"Montreal table: Teff from Mbol and log g differs by {worst:.1%} (bolometric zero point?)")
+    return rows, worst
+
+
+def match_text(value, error):
+    """'4.49 +/- 0.38 x 10^-3' style text for a value and its uncertainty."""
+    exponent = math.floor(math.log10(abs(value)))
+    return f"({value / 10 ** exponent:.3g} +/- {error / 10 ** exponent:.2g}) x 10^{exponent}"
 
 
 def fail(message):
@@ -378,6 +551,74 @@ def main():
     def parameter(value, unit, classification, source):
         return {"value": value, "unit": unit, "classification": classification, "source": source}
 
+    # --- M11: evolved stars ------------------------------------------------------------------------------
+    hollands = abstract_text("arxiv_1805.12590_hollands2018.html")
+    match = re.search(r"space-density to be \$\(([\d.]+)\\pm([\d.]+)\)\\times10\^\{(-\d+)\}\$ pc", hollands)
+    if not match:
+        fail("white-dwarf space density not found in the Hollands et al. 2018 abstract")
+    wd_density = float(match.group(1)) * 10.0 ** int(match.group(3))
+    wd_density_err = float(match.group(2)) * 10.0 ** int(match.group(3))
+    kalirai = abstract_text("arxiv_0706.3894_kalirai2008.html")
+    match = re.search(r"M_initial = ([\d.]+) Msun main-sequence stars forming M_final = ([\d.]+) Msun", kalirai)
+    if not match:
+        fail("low-mass initial-final mass point not found in the Kalirai et al. 2008 abstract")
+    ifmr_check_initial, ifmr_check_final = float(match.group(1)), float(match.group(2))
+    ifmr_slope, ifmr_intercept = 0.109, 0.394  # Kalirai et al. 2008, ApJ 676, 594: linear fit (Sect. 5)
+    ifmr_at_check = ifmr_slope * ifmr_check_initial + ifmr_intercept
+    if abs(ifmr_at_check - ifmr_check_final) > 0.02:
+        fail(f"IFMR fit gives {ifmr_at_check:.3f} Msun at {ifmr_check_initial} Msun; the abstract says {ifmr_check_final}")
+    giant_bins, giant_density, giant_stats, hip_entry, sun_mbol = derive_giant_luminosity_function(zsun_pc, thin_height[0])
+    cooling_rows, cooling_worst = montreal_cooling_rows()
+    montreal_entry = manifest["montreal_wd_cooling_mass_0.60.txt"]
+    hollands_entry = manifest["arxiv_1805.12590_hollands2018.html"]
+    evolved = {
+        "classification": "approximate",
+        "note": ("M11 evolved-star populations, added to the main-sequence systems of the structural model (whose IDs and "
+                 "stars are unchanged): red giants with the local luminosity function measured from Hipparcos, and white "
+                 "dwarfs with the Gaia local density, the Kalirai initial-final mass relation and the Montreal cooling "
+                 "sequence. Both follow the systems' spatial density. Masses, ages and planetary survival come from a "
+                 "simple population model (constant star formation over the disc age; main-sequence lifetime t = "
+                 "t_sun M / L(M) with the star profile's zero-age luminosity; giants and later phases last "
+                 "postMainSequenceLifetimeFraction of it). Neutron stars, black holes and supergiants are not modelled."),
+        "model": {
+            "imfSlope": parameter(2.3, "-", "approximate", "Kroupa 2001, MNRAS 322, 231: dN/dM ~ M^-2.3 above 0.5 Msun (as the star profile)"),
+            "diskAgeGyr": parameter(10.0, "Gyr", "approximate", "Model assumption: constant star formation over a 10 Gyr old disc (round value, not fitted)"),
+            "sunMainSequenceLifetimeGyr": parameter(10.0, "Gyr", "approximate", "Standard round value for the Sun's main-sequence lifetime; t(M) = t_sun M / L(M)"),
+            "postMainSequenceLifetimeFraction": parameter(0.1, "-", "approximate", "Model assumption: giant and later phases last about a tenth of the main-sequence lifetime"),
+            "maxWhiteDwarfProgenitorMassSolar": parameter(8.0, "Msun", "approximate", "Stars above about 8 Msun leave neutron stars or black holes (not modelled)"),
+            "initialFinalMassSlope": parameter(ifmr_slope, "-", "derived",
+                                               f"Kalirai et al. 2008, ApJ 676, 594 (arXiv:0706.3894): M_final = {ifmr_slope} M_initial + {ifmr_intercept} Msun; "
+                                               f"gives {ifmr_at_check:.3f} Msun at the abstract's point M_initial = {ifmr_check_initial:g} Msun (measured {ifmr_check_final:g})"),
+            "initialFinalMassInterceptSolar": parameter(ifmr_intercept, "Msun", "derived", "Kalirai et al. 2008 (see initialFinalMassSlope)"),
+            "chandrasekharMassSolar": parameter(1.44, "Msun", "approximate", "Shape of the zero-temperature mass-radius relation (Nauenberg 1972, ApJ 175, 417), scaled to the Montreal 0.60 Msun radius"),
+            "whiteDwarfLocalDensityPerPc3": parameter(wd_density, "pc^-3", "observed",
+                                                      f"Hollands et al. 2018, MNRAS 480, 3942 (arXiv:1805.12590): {match_text(wd_density, wd_density_err)} pc^-3 from the Gaia DR2 20 pc sample"),
+            "giantEngulfmentStellarRadii": parameter(3.0, "-", "approximate", "Tides draw in planets orbiting within a few stellar radii of a giant (Villaver & Livio 2009, ApJ 705, L81)"),
+            "whiteDwarfClearedRadiusAu": parameter(3.0, "au", "approximate", "Planets within a few au are engulfed on the asymptotic giant branch (Mustill & Villaver 2012, ApJ 761, 121)"),
+        },
+        "whiteDwarfCooling": {
+            "massSolar": 0.6,
+            "classification": "derived",
+            "source": (f"Montreal white-dwarf cooling table, 0.60 Msun pure-hydrogen grid (P. Bergeron, {montreal_entry['url']}; "
+                       f"evolutionary models of Bedard et al. 2020, ApJ 901, 93), retrieved {montreal_entry['retrievedUtc']}. "
+                       f"log L = -0.4 (Mbol - {IAU_SUN_MBOL}); rows with a cooling age only. Other masses: L scales with M at fixed "
+                       f"age (Mestel 1952) and R with the Nauenberg (1972) relation."),
+            "rows": [{"ageGyr": age / 1.0e9, "logLuminositySolar": round(-0.4 * (mbol - IAU_SUN_MBOL), 5), "logSurfaceGravityCgs": logg,
+                      "temperatureK": teff} for teff, logg, mbol, age in cooling_rows],
+        },
+        "giantLuminosityFunction": {
+            "classification": "derived",
+            "binWidthDex": GIANT_BIN_DEX,
+            "source": (f"Hipparcos Catalogue (ESA 1997, VizieR I/239), {hip_entry['file']} retrieved {hip_entry['retrievedUtc']}: "
+                       f"stars with V < {HIPPARCOS_LIMIT_V}, {GIANT_MIN_BV} <= B-V <= {GIANT_MAX_BV}, M_V <= {GIANT_MAX_ABS_V}, within "
+                       f"{GIANT_MAX_DISTANCE_PC:g} pc (parallax error < {GIANT_MAX_PARALLAX_REL_ERROR:.0%}). Density per bin by 1/V_max, "
+                       f"V_max weighted by the thin disc's vertical profile (scale height {thin_height[0]:g} pc, z_sun {zsun_pc:g} pc). "
+                       f"Teff from B-V and BC_V from Teff: Torres 2010, AJ 140, 1158 (Flower 1996 relations); M_bol,sun = "
+                       f"{sun_mbol:.3f} on that scale."),
+            "bins": giant_bins,
+        },
+    }
+
     bhg_source = f"Bland-Hawthorn & Gerhard 2016, ARA&A 54, 529 (arXiv:1602.07702), quoted in Data/Sources/deep_sky/bhg2016_excerpts.json"
     profile = {
         "schema": "rue.galaxy-profile",
@@ -432,6 +673,7 @@ def main():
                      "The rest of the Galaxy is shown as integrated light. Procedural stars that would appear brighter than "
                      "realSkyLimitingMagnitude from the Sun are left out: the real stars of the night sky (Hipparcos) take their place."),
         },
+        "evolvedStars": evolved,
     }
     PROFILE_OUT.write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -451,7 +693,25 @@ def main():
         f"- Thin disc {thin_length[0]} kpc / {thin_height[0]:g} pc; thick disc {thick_length[0]} kpc / {thick_height[0]:g} pc at {thick_fraction[0]:g}% local density; "
         f"bulge fraction {bulge_fraction[0]}; bar half-length {bar_length[0]} kpc at {0.5 * (bar_angle_min + bar_angle_max):g} deg (BHG2016 excerpts).",
         "- Spiral arms, colours and the rendering budget are illustrative (`fictional`).",
-    ]
+        "",
+        "## Evolved stars (M11)",
+        "",
+        f"- White dwarfs: local density {wd_density:.3g} +/- {wd_density_err:.2g} pc^-3 (Hollands et al. 2018 abstract), "
+        f"{wd_density / system_density:.1%} of the local system density. Reyle et al.'s systems already include white-dwarf systems, "
+        f"so the total local density is high by up to that share; the main-sequence normalisation is kept so every existing star ID stays valid.",
+        f"- Initial-final mass relation 0.109 M_i + 0.394 Msun (Kalirai et al. 2008) gives {ifmr_at_check:.3f} Msun at the abstract's "
+        f"measured point ({ifmr_check_initial:g} -> {ifmr_check_final:g} Msun).",
+        f"- Cooling: {len(cooling_rows)} rows of the Montreal 0.60 Msun hydrogen sequence, {cooling_rows[0][3] / 1e9:.2e}-{cooling_rows[-1][3] / 1e9:.2f} Gyr; "
+        f"Teff recomputed from Mbol and log g agrees with the table within {cooling_worst:.2%}.",
+        f"- Red giants: Hipparcos has {giant_stats['naked_eye_giants']} red giants among its {giant_stats['naked_eye_with_parallax']} "
+        f"stars brighter than V = {HIPPARCOS_LIMIT_V} with a parallax ({giant_stats['naked_eye_giants'] / giant_stats['naked_eye_with_parallax']:.0%}). "
+        f"{giant_stats['selected']} lie within {GIANT_MAX_DISTANCE_PC:g} pc ({giant_stats['too_red']} redder than B-V = {GIANT_MAX_BV} left out); "
+        f"their 1/V_max density is {giant_density:.3g} pc^-3 ({giant_density / system_density:.2%} of the local system density).",
+        "",
+        "| log L bin (Lsun) | Stars | Density (pc^-3) | Mean Teff (K) |",
+        "|---|---|---|---|",
+    ] + [f"| {b['logLuminosityMinSolar']:.2f}-{b['logLuminosityMaxSolar']:.2f} | {b['stars']} | {b['densityPerPc3']:.3g} | "
+         f"{10 ** b['logTemperatureMeanK']:.0f} |" for b in giant_bins]
     REPORT_OUT.write_text("\n".join(report) + "\n", encoding="utf-8")
     print(f"Wrote {CATALOG_OUT.relative_to(ROOT)} ({len(objects)} objects), {PROFILE_OUT.relative_to(ROOT)}, {REPORT_OUT.relative_to(ROOT)}")
 

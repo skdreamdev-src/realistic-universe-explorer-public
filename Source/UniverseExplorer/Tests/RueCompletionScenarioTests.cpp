@@ -113,7 +113,7 @@ bool FRueCompletionScenarioTest::RunTest(const FString& Parameters)
 		C.SetTime(Now + 86400.0);
 		return true;
 	}));
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.3));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.3f));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
 	{
 		const FCompletionContext C = FCompletionContext::Get();

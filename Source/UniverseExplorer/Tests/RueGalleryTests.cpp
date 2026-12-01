@@ -67,7 +67,8 @@ namespace
 		/** M8: Eclipse = the eclipse nearest AtSecondsSinceJ2000 (solar for "earth", lunar for "moon"), framed by GoToEclipse. */
 		/** OverParent = the camera beyond the target on the line from its parent (the parent behind the target), angles offset it. */
 		/** SettingsPanel = a Sun-relative shot with the settings panel open, high contrast and 125% text (M9 accessibility evidence). */
-		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent, SettingsPanel };
+		/** VisitRedGiant (M11) = the nearest red giant the procedural galaxy draws becomes the active system. */
+		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent, SettingsPanel, VisitRedGiant };
 		EView View = EView::SunRelative;
 		/** Benchmark (M7): the same framing with the galaxy layers hidden, to measure their frame cost. */
 		bool bGalaxyOff = false;
@@ -184,12 +185,47 @@ bool FRueGallerySnap::Update()
 	}
 	if (Stop.View == FGalleryStop::EView::VisitNearestStar)
 	{
-		// M7: the galaxy star nearest the Sun becomes the active system (same star every run).
+		// M7: the main-sequence galaxy star nearest the Sun becomes the active system (same star every run).
 		TArray<FRueGalaxyStar> Near;
 		Universe->GetGalaxyModel()->StarsNear(Universe->GetGalacticFrame().GetSunPositionPc(), 8.0, Near);
+		Near.RemoveAll([](const FRueGalaxyStar& Star) { return Star.Star.IsEvolved(); });
 		if (!Near.IsEmpty())
 		{
 			Controller->VisitGalaxyStar(Near[0].Id, false);
+		}
+	}
+	else if (Stop.View == FGalleryStop::EView::VisitRedGiant)
+	{
+		// M11: the nearest red giant drawn by the procedural galaxy (nearer ones are Hipparcos stars).
+		const FRueGalaxyModel& Model = *Universe->GetGalaxyModel();
+		FRueGalaxyStar Giant;
+		double Best = TNumericLimits<double>::Max();
+		TArray<FIntVector> Cells;
+		TArray<FRueGalaxyStar> Stars;
+		for (int32 Band = 0; Band < Model.GetBands().Num(); ++Band)
+		{
+			if (Model.GetBands()[Band].Population != ERueGalaxyPopulation::Giant)
+			{
+				continue;
+			}
+			Model.CellsAround(Band, Model.GetSunPositionPc(), Cells);
+			for (const FIntVector& Cell : Cells)
+			{
+				Model.GenerateCell(FRueGalaxyCellKey{ Band, Cell }, Stars);
+				for (const FRueGalaxyStar& Star : Stars)
+				{
+					const double Distance = (Star.PositionPc - Model.GetSunPositionPc()).Size();
+					if (Distance < Best && !Model.IsReplacedByRealSky(Star))
+					{
+						Best = Distance;
+						Giant = Star;
+					}
+				}
+			}
+		}
+		if (Best < TNumericLimits<double>::Max())
+		{
+			Controller->VisitGalaxyStar(Giant.Id, false);
 		}
 	}
 	else if (Stop.ProceduralSeed >= 0 && (!ActiveSeed.IsSet() || *ActiveSeed != static_cast<uint64>(Stop.ProceduralSeed)))
@@ -201,7 +237,7 @@ bool FRueGallerySnap::Update()
 		Controller->ReturnToSol();
 	}
 	if (Stop.View != FGalleryStop::EView::SunRelative && Stop.View != FGalleryStop::EView::VisitNearestStar && Stop.View != FGalleryStop::EView::SettingsPanel
-		&& Stop.View != FGalleryStop::EView::OverParent)
+		&& Stop.View != FGalleryStop::EView::OverParent && Stop.View != FGalleryStop::EView::VisitRedGiant)
 	{
 		FRueObjectId Target;
 		FRueObjectId::TryParse(Stop.BodyId, Target);
@@ -419,6 +455,9 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		// M10: the central line of the 2024-04-08 total eclipse drawn on Earth (NASA: greatest at 25N 104W, 268 s, 198 km).
 		{ TEXT("earth"), 0.0, 0.0, 0.0, TEXT("51_eclipse_path_2024-04-08.png"), 765872309.0, -1.0, false, 0.0, -1, FGalleryStop::EView::Eclipse },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("52_back_to_sol.png") },
+		// M11: a red giant's system (planets laid out around its progenitor, the inner ones engulfed).
+		{ TEXT("@star"), 0.0, 0.6, 0.55, TEXT("53_red_giant_system.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::VisitRedGiant },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("54_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))
