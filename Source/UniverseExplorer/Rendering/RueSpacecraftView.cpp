@@ -41,6 +41,14 @@ ARueSpacecraftView::ARueSpacecraftView()
 	Mesh->SetMobility(EComponentMobility::Movable);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetVisibility(false);
+	for (TObjectPtr<UStaticMeshComponent>* Slot : { &Astronaut, &Rover })
+	{
+		*Slot = CreateDefaultSubobject<UStaticMeshComponent>(Slot == &Astronaut ? TEXT("Astronaut") : TEXT("Rover"));
+		(*Slot)->SetupAttachment(RootComponent);
+		(*Slot)->SetMobility(EComponentMobility::Movable);
+		(*Slot)->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		(*Slot)->SetVisibility(false);
+	}
 	KeyLight = MakeLight(this, TEXT("KeyLight"), true);
 	KeyLight->SetupAttachment(RootComponent);
 	// Only one directional light can drive forward shading / translucency: the key light wins.
@@ -59,8 +67,21 @@ void ARueSpacecraftView::Tick(float DeltaSeconds)
 	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
 	const ARueExplorerPawn* Pawn = Controller ? Cast<ARueExplorerPawn>(Controller->GetPawn()) : nullptr;
 	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
-	bShipVisible = Pawn && Simulation && Pawn->IsShipActive();
+	// M14: the ship is drawn while it is flown, and also while it is parked on a surface with the camera elsewhere.
+	FVector3d ShipM = FVector3d::ZeroVector;
+	FQuat4d ShipOrientation = FQuat4d::Identity;
+	const bool bActive = Pawn && Simulation && Pawn->IsShipActive();
+	const bool bParked = !bActive && Pawn && Simulation && Pawn->GetParkedShip(ShipM, ShipOrientation);
+	if (bActive)
+	{
+		ShipM = Pawn->GetShipPositionM();
+		ShipOrientation = Pawn->GetShipState().Orientation;
+	}
+	bShipVisible = bActive || bParked;
 	Mesh->SetVisibility(bShipVisible);
+	bSurfaceCrewVisible = bShipVisible && Pawn->GetShipState().Phase == ERueShipPhase::Landed;
+	Astronaut->SetVisibility(bSurfaceCrewVisible);
+	Rover->SetVisibility(bSurfaceCrewVisible);
 	if (!bShipVisible)
 	{
 		KeyLight->SetIntensity(0.0f);
@@ -72,9 +93,8 @@ void ARueSpacecraftView::Tick(float DeltaSeconds)
 		Mesh->SetStaticMesh(Rue::Assets::LoadGeneratedMesh(Rue::Assets::SpacecraftExplorer, CubeMeshPath));
 	}
 
-	const FVector3d ShipM = Pawn->GetShipPositionM();
 	const Rue::ScaledSpace::FPlacement Placement = Rue::ScaledSpace::Place(ShipM - Pawn->GetCameraPositionM());
-	const FQuat Rotation = FQuat(Rue::ScaledSpace::DomainRotationToUnreal(Pawn->GetShipState().Orientation));
+	const FQuat Rotation = FQuat(Rue::ScaledSpace::DomainRotationToUnreal(ShipOrientation));
 	Mesh->SetWorldTransform(FTransform(Rotation, FVector(Placement.PositionUU), FVector(Placement.SizeScale)));
 
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
@@ -98,6 +118,28 @@ void ARueSpacecraftView::Tick(float DeltaSeconds)
 	}
 
 	const int32 ReferenceIndex = Ephemeris.FindIndex(Pawn->GetShipReferenceId());
+	if (bSurfaceCrewVisible && States.IsValidIndex(ReferenceIndex))
+	{
+		// M14: the astronaut and the rover stand on the local horizontal through the pad soles: the ground point under
+		// the ship's pivot is ClearanceM below it along the local vertical. Their offsets follow the ship's heading
+		// projected onto the horizontal (right of the ship, the side away from the landing camera's default view).
+		if (!Astronaut->GetStaticMesh())
+		{
+			Astronaut->SetStaticMesh(Rue::Assets::LoadGeneratedMesh(Rue::Assets::Astronaut, CubeMeshPath));
+			Rover->SetStaticMesh(Rue::Assets::LoadGeneratedMesh(Rue::Assets::Rover, CubeMeshPath));
+		}
+		const FVector3d Up = (ShipM - States[ReferenceIndex].PositionM).GetSafeNormal();
+		const FVector3d Heading = ShipOrientation.GetAxisX();
+		const FVector3d Forward = (Heading - Up * Heading.Dot(Up)).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, Up.GetAbs().X < 0.9 ? FVector3d(1.0, 0.0, 0.0).Cross(Up) : FVector3d(0.0, 1.0, 0.0).Cross(Up));
+		const FVector3d Right = Forward.Cross(Up);
+		const FVector3d GroundM = ShipM - Up * FRueFlightTuning().ClearanceM;
+		// Ahead of the right wing, clear of the nacelle and wing from the chase camera (34 m behind, 8 m up).
+		AstronautGroundM = GroundM + Forward * 8.0 + Right * 7.5;
+		RoverGroundM = GroundM + Forward * 4.0 + Right * 12.5;
+		const FVector3d CameraM = Pawn->GetCameraPositionM();
+		PlaceOnGround(Astronaut, AstronautGroundM, (GroundM - AstronautGroundM).GetSafeNormal(), Up, CameraM);
+		PlaceOnGround(Rover, RoverGroundM, (Forward * 0.94 - Right * 0.34).GetSafeNormal(), Up, CameraM);
+	}
 	if (States.IsValidIndex(ReferenceIndex) && ReferenceIndex != StarIndex)
 	{
 		const FVector3d FromBody = (ShipM - States[ReferenceIndex].PositionM).GetSafeNormal();
@@ -108,4 +150,13 @@ void ARueSpacecraftView::Tick(float DeltaSeconds)
 	{
 		FillLight->SetIntensity(0.0f);
 	}
+}
+
+void ARueSpacecraftView::PlaceOnGround(UStaticMeshComponent* Component, const FVector3d& GroundM, const FVector3d& Facing, const FVector3d& Up, const FVector3d& CameraM)
+{
+	// Mesh axes: X forward, Y left, Z up (Blender, mirrored to Unreal by the import), like the ship's.
+	const FVector3d Level = (Facing - Up * Facing.Dot(Up)).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(1.0, 0.0, 0.0));
+	const FQuat4d Orientation = FQuat4d(FRotationMatrix::MakeFromXZ(FVector(Level), FVector(Up)).ToQuat());
+	const Rue::ScaledSpace::FPlacement Placement = Rue::ScaledSpace::Place(GroundM - CameraM);
+	Component->SetWorldTransform(FTransform(FQuat(Rue::ScaledSpace::DomainRotationToUnreal(Orientation)), FVector(Placement.PositionUU), FVector(Placement.SizeScale)));
 }

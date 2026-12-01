@@ -25,6 +25,8 @@
 #include "Save/RueExplorationState.h"
 #include "Astronomy/RueRotation.h"
 #include "Core/RueUniverseSubsystem.h"
+#include "Catalog/RueReliefMaps.h"
+#include "Exploration/RueFlightModel.h"
 #include "Procedural/RueDeepSkyModels.h"
 #include "Rendering/RueGalaxyView.h"
 #include "Engine/GameInstance.h"
@@ -68,7 +70,8 @@ namespace
 		/** OverParent = the camera beyond the target on the line from its parent (the parent behind the target), angles offset it. */
 		/** SettingsPanel = a Sun-relative shot with the settings panel open, high contrast and 125% text (M9 accessibility evidence). */
 		/** VisitRedGiant (M11) = the nearest red giant the procedural galaxy draws becomes the active system. */
-		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent, SettingsPanel, VisitRedGiant };
+		/** LandedCrew (M14) = a landed ship stop, then a free camera at eye height near the astronaut and the rover. */
+		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent, SettingsPanel, VisitRedGiant, LandedCrew };
 		EView View = EView::SunRelative;
 		/** Benchmark (M7): the same framing with the galaxy layers hidden, to measure their frame cost. */
 		bool bGalaxyOff = false;
@@ -237,7 +240,7 @@ bool FRueGallerySnap::Update()
 		Controller->ReturnToSol();
 	}
 	if (Stop.View != FGalleryStop::EView::SunRelative && Stop.View != FGalleryStop::EView::VisitNearestStar && Stop.View != FGalleryStop::EView::SettingsPanel
-		&& Stop.View != FGalleryStop::EView::OverParent && Stop.View != FGalleryStop::EView::VisitRedGiant)
+		&& Stop.View != FGalleryStop::EView::OverParent && Stop.View != FGalleryStop::EView::VisitRedGiant && Stop.View != FGalleryStop::EView::LandedCrew)
 	{
 		FRueObjectId Target;
 		FRueObjectId::TryParse(Stop.BodyId, Target);
@@ -294,6 +297,33 @@ bool FRueGallerySnap::Update()
 			View.ShipLandedBodyFixedOrientation = ToBodyFixed * Orientation;
 		}
 		Pawn->ApplyView(View);
+		UE_LOG(LogTemp, Display, TEXT("RUE gallery: %s ship stop (landed %d, view %d)"), Stop.FileName, Stop.bShipLanded ? 1 : 0, static_cast<int32>(Stop.View));
+		if (Stop.View == FGalleryStop::EView::LandedCrew && Stop.bShipLanded)
+		{
+			// Eye height (1.8 m) about 19 m from the astronaut, looking back at it, the rover and the parked ship.
+			// Camera and target sit on the terrain (the relief surface the ship landed on), not on the mean sphere.
+			const FVector3d Level = (Forward - Up * Forward.Dot(Up)).GetSafeNormal();
+			const FVector3d Right = Level.Cross(Up);
+			FRueFlightBody Body;
+			Body.RadiusM = Radius;
+			Body.BodyToEcliptic = State->BodyToEcliptic;
+			const FRueReliefMap* Relief = Universe ? Universe->FindReliefMap(Id) : nullptr;
+			Body.Relief = Relief && Relief->HasHeights() ? Relief : nullptr;
+			auto OnGround = [&](const FVector3d& Horizontal, double Height)
+			{
+				const FVector3d Direction = (Up * Radius + Horizontal).GetSafeNormal();
+				return Direction * (Rue::Flight::SurfaceRadiusM(Body, Direction) + Height);
+			};
+			const FVector3d CameraOffset = OnGround(Level * 22.0 + Right * 20.0, 1.8);
+			const FVector3d Target = OnGround(Level * 6.0 + Right * 6.0, 1.0);
+			FRueSavedView Free;
+			Free.Mode = ERueSavedViewMode::Free;
+			Free.AnchorId = Id;
+			Free.OffsetFromAnchorM = CameraOffset;
+			Free.LookDirection = (Target - CameraOffset).GetSafeNormal();
+			const bool bApplied = Pawn->ApplyView(Free);
+			UE_LOG(LogTemp, Display, TEXT("RUE gallery: landed-crew free camera %s (mode %d)"), bApplied ? TEXT("applied") : TEXT("rejected"), static_cast<int32>(Pawn->GetCameraMode()));
+		}
 	}
 	else
 	{
@@ -471,6 +501,14 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("mars"), 1.1e7, 1.2, 0.3, TEXT("60_mars_terminator_relief.png") },
 		{ TEXT("mercury"), 7.0e6, 1.25, 0.25, TEXT("61_mercury_terminator_relief.png") },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("62_back_to_sol.png") },
+		// M14: production models (ship v003, station v002) with baked PBR materials; 13, 14, 37 and 38 show them too.
+		{ TEXT("fictional.tessera-station"), 75.0, 0.9, 0.3, TEXT("63_tessera_station_close.png"), 849268800.0 + 2900.0 },
+		{ TEXT("earth"), 0.0, 0.3, 0.2, TEXT("64_ship_sunlit.png"), std::numeric_limits<double>::quiet_NaN(), 400000.0, false, 0.15 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("65_back_to_sol.png") },
+		// M14: landed, with the astronaut and the rover beside the ship (low Sun on the Moon, afternoon on Mars).
+		{ TEXT("moon"), 0.0, 1.25, 0.15, TEXT("66_landed_crew_moon.png"), std::numeric_limits<double>::quiet_NaN(), 0.0, true, 0.0 },
+		{ TEXT("mars"), 0.0, 0.9, 0.3, TEXT("67_landed_crew_mars.png"), std::numeric_limits<double>::quiet_NaN(), 0.0, true, 0.0, -1, FGalleryStop::EView::LandedCrew },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("68_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))
@@ -492,8 +530,19 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 	}
 	const FString CsvPath = FPaths::Combine(Folder, TEXT("gallery_fps.csv"));
 	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames,galaxy_instances_drawn\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	// -RueGalleryOnly=<a>+<b>: only the stops whose file name contains one of the +-separated substrings (development aid).
+	FString OnlyList;
+	TArray<FString> Only;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RueGalleryOnly="), OnlyList))
+	{
+		OnlyList.ParseIntoArray(Only, TEXT("+"));
+	}
 	for (const FGalleryStop& Stop : Stops)
 	{
+		if (!Only.IsEmpty() && !Only.ContainsByPredicate([&Stop](const FString& Part) { return FString(Stop.FileName).Contains(Part); }))
+		{
+			continue;
+		}
 		ADD_LATENT_AUTOMATION_COMMAND(FRueGallerySnap(Stop, ScenarioStartS));
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(Stop.Quality >= 0 ? 4.0f : 1.0f)); // quality shots: let the star bands rebuild
 		// Freshly generated materials compile on first use; never capture placeholder shading.

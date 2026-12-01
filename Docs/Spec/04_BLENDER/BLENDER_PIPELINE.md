@@ -50,6 +50,7 @@ Examples:
 - Planet maps may require equirectangular UVs; validate seam and pole behavior.
 - Do not bake lighting into albedo unless the asset brief calls for it.
 - Prefer procedural shaders for variation, but provide a runtime-compatible texture/material fallback.
+- Production assets (M14, ADR-033; `Tools/Blender/scripts/rue_pbr.py`) bake their procedural surfaces into one atlas per asset: BaseColor, ORM (occlusion, roughness, metallic), Normal (OpenGL, flipped on import) and Emissive. Ambient occlusion is also multiplied into the base colour at 70–80 % strength: the space renderer has no sky light that would use an AO map. No direct lighting is baked.
 
 ## Automation
 

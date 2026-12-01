@@ -10,6 +10,7 @@
 
 #include "Catalog/RueReliefMaps.h"
 #include "Core/RueClockSubsystem.h"
+#include "Core/RueGameMode.h"
 #include "Core/RueUniverseSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -18,6 +19,7 @@
 #include "Exploration/RueFlightModel.h"
 #include "Exploration/RuePlayerController.h"
 #include "HAL/PlatformTime.h"
+#include "Rendering/RueSpacecraftView.h"
 #include "Rendering/RueSystemView.h"
 #include "Save/RueExplorationState.h"
 #include "Simulation/RueSimulationSubsystem.h"
@@ -202,6 +204,24 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 		double Ground = 0.0;
 		FString Model;
 		Test->TestTrue(TEXT("the HUD's ground readout names MGS MOLA: ") + Model, C.Pawn->GetShipGroundElevation(Ground, Model) && Model.Contains(TEXT("MGS MOLA")));
+		// M14: the astronaut and the rover stand on the ground beside the landed ship.
+		const ARueGameMode* Mode = Cast<ARueGameMode>(C.World->GetAuthGameMode());
+		const ARueSpacecraftView* Craft = Mode ? Mode->GetSpacecraftView() : nullptr;
+		if (Test->TestNotNull(TEXT("spacecraft view"), Craft))
+		{
+			Test->TestTrue(TEXT("astronaut and rover shown beside the landed ship"), Craft->IsSurfaceCrewVisible());
+			const FRueBodyState* MarsState = C.Simulation->FindState(Mars);
+			const FVector3d ShipM = C.Pawn->GetShipPositionM();
+			for (const TPair<const TCHAR*, FVector3d>& Item : { TPair<const TCHAR*, FVector3d>(TEXT("astronaut"), Craft->GetAstronautGroundM()),
+				TPair<const TCHAR*, FVector3d>(TEXT("rover"), Craft->GetRoverGroundM()) })
+			{
+				const double GroundRadius = (Item.Value - MarsState->PositionM).Size() - C.RadiusOf(Mars);
+				const double Distance = (Item.Value - ShipM).Size();
+				Test->AddInfo(FString::Printf(TEXT("Mars: %s on the ground at %.2f m (terrain %.2f m), %.1f m from the ship"), Item.Key, GroundRadius, State->GroundM, Distance));
+				Test->TestTrue(FString::Printf(TEXT("%s stands on the terrain (%.2f m vs %.2f m)"), Item.Key, GroundRadius, State->GroundM), FMath::Abs(GroundRadius - State->GroundM) < 0.5);
+				Test->TestTrue(FString::Printf(TEXT("%s beside the ship (%.1f m)"), Item.Key, Distance), Distance > 5.0 && Distance < 20.0);
+			}
+		}
 		return true;
 	}));
 

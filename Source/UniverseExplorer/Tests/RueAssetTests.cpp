@@ -8,6 +8,10 @@
 
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Exploration/RueFlightModel.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInterface.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -60,6 +64,49 @@ bool FRueGeneratedMeshesTest::RunTest(const FString& Parameters)
 		const double Tolerance = 0.01 * (ExpectedMax - ExpectedMin).GetMax() + 0.5;
 		TestTrue(FString::Printf(TEXT("%s: bounds %s vs expected %s / %s"), *Asset, *Box.ToString(), *ExpectedMin.ToString(), *ExpectedMax.ToString()),
 			Box.Min.Equals(ExpectedMin, Tolerance) && Box.Max.Equals(ExpectedMax, Tolerance));
+
+		// M14: production assets sample their baked PBR maps through the generated lit material.
+		const TSharedPtr<FJsonObject>* Textures = nullptr;
+		if (Manifest->TryGetObjectField(FStringView(TEXT("textures")), Textures))
+		{
+			const FString MaterialPath = FString::Printf(TEXT("/Game/Generated/Materials/Assets/M_%s.M_%s"), *Asset.RightChop(3), *Asset.RightChop(3));
+			const UMaterialInterface* Assigned = Mesh->GetMaterial(0);
+			TestTrue(Asset + TEXT(": uses its generated PBR material ") + MaterialPath, Assigned && Assigned->GetPathName() == MaterialPath);
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& Entry : (*Textures)->Values)
+			{
+				const FString Base = FPaths::GetBaseFilename(Entry.Value->AsObject()->GetStringField(FStringView(TEXT("path"))));
+				const FString TexturePath = FString::Printf(TEXT("/Game/Generated/Textures/Assets/%s/%s.%s"), *Asset, *Base, *Base);
+				const UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, *TexturePath);
+				if (!TestNotNull(*(Asset + TEXT(": texture ") + Entry.Key), Texture))
+				{
+					continue;
+				}
+				bool bSettings = true;
+				if (Entry.Key == TEXT("Normal"))
+				{
+					bSettings = Texture->CompressionSettings == TC_Normalmap && !Texture->SRGB;
+#if WITH_EDITORONLY_DATA
+					bSettings = bSettings && Texture->bFlipGreenChannel; // Blender bakes OpenGL normals
+#endif
+				}
+				else if (Entry.Key == TEXT("ORM"))
+				{
+					bSettings = Texture->CompressionSettings == TC_Masks && !Texture->SRGB;
+				}
+				else
+				{
+					bSettings = Texture->CompressionSettings == TC_Default && Texture->SRGB;
+				}
+				TestTrue(Asset + TEXT(": ") + Entry.Key + TEXT(" import settings (Normal: BC5, green flipped; ORM: linear masks; colour maps: sRGB)"), bSettings);
+			}
+		}
+		double Clearance = 0.0;
+		if (Manifest->TryGetNumberField(FStringView(TEXT("landingClearanceM")), Clearance))
+		{
+			const double Tuned = FRueFlightTuning().ClearanceM;
+			TestTrue(FString::Printf(TEXT("%s: flight clearance %.3f m rests the pads on the ground (soles %.4f m below the pivot)"), *Asset, Tuned, Clearance),
+				Tuned >= Clearance && Tuned < Clearance + 0.05);
+		}
 	}
 	return true;
 }

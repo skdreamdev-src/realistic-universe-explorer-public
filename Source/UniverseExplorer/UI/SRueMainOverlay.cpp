@@ -942,7 +942,7 @@ void SRueMainOverlay::RebuildInspector()
 	if (Pawn && Pawn->IsShipActive())
 	{
 		const double SpeedMPerS = Pawn->GetShipState().VelocityMPerS.Size();
-		Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 2)[SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(NebulaCyan).Text(LOCTEXT("ShipPanel", "YOUR SHIP · EXPLORER V002 (FICTIONAL)"))];
+		Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 2)[SNew(STextBlock).Font(Font(10, true)).ColorAndOpacity(NebulaCyan).Text(LOCTEXT("ShipPanel", "YOUR SHIP · EXPLORER V003 (FICTIONAL)"))];
 		const TPair<FString, FString> ShipRows[] = {
 			{ TEXT("Size"), TEXT("28.5 × 18.2 × 6.7 m") },
 			{ TEXT("Mass (design figure)"), TEXT("120 t; assisted flight has no mass model") },

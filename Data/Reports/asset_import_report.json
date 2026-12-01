@@ -1,6 +1,6 @@
 {
   "script": "Tools/Unreal/import_assets.py",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "engine": "5.8.3-58210709+++UE5+Release-5.8",
   "assets": [
     {
@@ -13,35 +13,49 @@
       "checks": {
         "staticMeshCreated": true,
         "boundsAndAxes": true,
-        "materialSlots": true
+        "materialSlots": true,
+        "textureBaseColor": true,
+        "textureORM": true,
+        "textureNormal": true,
+        "textureEmissive": true,
+        "materialConnected": true,
+        "noAbsolutePathInTexturesOrMaterial": true,
+        "noAbsolutePathInMesh": true
       },
       "nanite": false,
       "staticMesh": "/Game/Generated/Meshes/SM_Asteroid_A_LOD0/SM_Asteroid_A_LOD0/StaticMeshes/SM_Asteroid_A_LOD0.SM_Asteroid_A_LOD0",
       "boundsCm": {
         "min": [
-          -65.084,
-          -48.052,
-          -42.557
+          -64.958,
+          -52.507,
+          -43.236
         ],
         "max": [
-          63.484,
-          48.722,
-          43.565
+          64.252,
+          52.315,
+          44.904
         ]
       },
       "expectedBoundsCm": {
         "min": [
-          -65.084,
-          -48.052,
-          -42.557
+          -64.959,
+          -52.507,
+          -43.236
         ],
         "max": [
-          63.484,
-          48.722,
-          43.565
+          64.252,
+          52.315,
+          44.904
         ]
       },
-      "trianglesAtImport": 1718,
+      "trianglesAtImport": 7006,
+      "material": "/Game/Generated/Materials/Assets/M_Asteroid_A_LOD0",
+      "textures": {
+        "BaseColor": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD0/T_Asteroid_A_LOD0_BaseColor.T_Asteroid_A_LOD0_BaseColor",
+        "ORM": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD0/T_Asteroid_A_LOD0_ORM.T_Asteroid_A_LOD0_ORM",
+        "Normal": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD0/T_Asteroid_A_LOD0_Normal.T_Asteroid_A_LOD0_Normal",
+        "Emissive": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD0/T_Asteroid_A_LOD0_Emissive.T_Asteroid_A_LOD0_Emissive"
+      },
       "passed": true
     },
     {
@@ -54,35 +68,104 @@
       "checks": {
         "staticMeshCreated": true,
         "boundsAndAxes": true,
-        "materialSlots": true
+        "materialSlots": true,
+        "textureBaseColor": true,
+        "textureORM": true,
+        "textureNormal": true,
+        "textureEmissive": true,
+        "materialConnected": true,
+        "noAbsolutePathInTexturesOrMaterial": true,
+        "noAbsolutePathInMesh": true
       },
       "nanite": false,
       "staticMesh": "/Game/Generated/Meshes/SM_Asteroid_A_LOD1/SM_Asteroid_A_LOD1/StaticMeshes/SM_Asteroid_A_LOD1.SM_Asteroid_A_LOD1",
       "boundsCm": {
         "min": [
-          -64.445,
-          -47.796,
-          -41.555
+          -64.504,
+          -50.076,
+          -42.138
         ],
         "max": [
-          62.177,
-          47.344,
-          42.867
+          63.227,
+          51.254,
+          43.841
         ]
       },
       "expectedBoundsCm": {
         "min": [
-          -64.445,
-          -47.796,
-          -41.555
+          -64.504,
+          -50.076,
+          -42.138
         ],
         "max": [
-          62.177,
-          47.344,
-          42.867
+          63.227,
+          51.254,
+          43.841
         ]
       },
-      "trianglesAtImport": 316,
+      "trianglesAtImport": 992,
+      "material": "/Game/Generated/Materials/Assets/M_Asteroid_A_LOD1",
+      "textures": {
+        "BaseColor": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD1/T_Asteroid_A_LOD1_BaseColor.T_Asteroid_A_LOD1_BaseColor",
+        "ORM": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD1/T_Asteroid_A_LOD1_ORM.T_Asteroid_A_LOD1_ORM",
+        "Normal": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD1/T_Asteroid_A_LOD1_Normal.T_Asteroid_A_LOD1_Normal",
+        "Emissive": "/Game/Generated/Textures/Assets/SM_Asteroid_A_LOD1/T_Asteroid_A_LOD1_Emissive.T_Asteroid_A_LOD1_Emissive"
+      },
+      "passed": true
+    },
+    {
+      "asset": "SM_Astronaut_LOD0",
+      "source": "Art/Exports/SM_Astronaut_LOD0.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Astronaut_LOD0/SM_Astronaut_LOD0/Materials/M_Astronaut.M_Astronaut",
+        "/Game/Generated/Meshes/SM_Astronaut_LOD0/SM_Astronaut_LOD0/StaticMeshes/SM_Astronaut_LOD0.SM_Astronaut_LOD0"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true,
+        "textureBaseColor": true,
+        "textureORM": true,
+        "textureNormal": true,
+        "textureEmissive": true,
+        "materialConnected": true,
+        "noAbsolutePathInTexturesOrMaterial": true,
+        "noAbsolutePathInMesh": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Astronaut_LOD0/SM_Astronaut_LOD0/StaticMeshes/SM_Astronaut_LOD0.SM_Astronaut_LOD0",
+      "boundsCm": {
+        "min": [
+          -34.604,
+          -40.505,
+          0.0
+        ],
+        "max": [
+          28.796,
+          40.51,
+          190.0
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -34.604,
+          -40.505,
+          0.0
+        ],
+        "max": [
+          28.796,
+          40.511,
+          190.0
+        ]
+      },
+      "trianglesAtImport": 4756,
+      "material": "/Game/Generated/Materials/Assets/M_Astronaut_LOD0",
+      "textures": {
+        "BaseColor": "/Game/Generated/Textures/Assets/SM_Astronaut_LOD0/T_Astronaut_BaseColor.T_Astronaut_BaseColor",
+        "ORM": "/Game/Generated/Textures/Assets/SM_Astronaut_LOD0/T_Astronaut_ORM.T_Astronaut_ORM",
+        "Normal": "/Game/Generated/Textures/Assets/SM_Astronaut_LOD0/T_Astronaut_Normal.T_Astronaut_Normal",
+        "Emissive": "/Game/Generated/Textures/Assets/SM_Astronaut_LOD0/T_Astronaut_Emissive.T_Astronaut_Emissive"
+      },
       "passed": true
     },
     {
@@ -209,49 +292,113 @@
       "passed": true
     },
     {
+      "asset": "SM_Rover_LOD0",
+      "source": "Art/Exports/SM_Rover_LOD0.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Rover_LOD0/SM_Rover_LOD0/Materials/M_Rover.M_Rover",
+        "/Game/Generated/Meshes/SM_Rover_LOD0/SM_Rover_LOD0/StaticMeshes/SM_Rover_LOD0.SM_Rover_LOD0"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true,
+        "textureBaseColor": true,
+        "textureORM": true,
+        "textureNormal": true,
+        "textureEmissive": true,
+        "materialConnected": true,
+        "noAbsolutePathInTexturesOrMaterial": true,
+        "noAbsolutePathInMesh": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Rover_LOD0/SM_Rover_LOD0/StaticMeshes/SM_Rover_LOD0.SM_Rover_LOD0",
+      "boundsCm": {
+        "min": [
+          -187.5,
+          -132.0,
+          0.0
+        ],
+        "max": [
+          187.5,
+          132.0,
+          286.5
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -187.5,
+          -132.0,
+          0.0
+        ],
+        "max": [
+          187.5,
+          132.0,
+          286.5
+        ]
+      },
+      "trianglesAtImport": 4770,
+      "material": "/Game/Generated/Materials/Assets/M_Rover_LOD0",
+      "textures": {
+        "BaseColor": "/Game/Generated/Textures/Assets/SM_Rover_LOD0/T_Rover_BaseColor.T_Rover_BaseColor",
+        "ORM": "/Game/Generated/Textures/Assets/SM_Rover_LOD0/T_Rover_ORM.T_Rover_ORM",
+        "Normal": "/Game/Generated/Textures/Assets/SM_Rover_LOD0/T_Rover_Normal.T_Rover_Normal",
+        "Emissive": "/Game/Generated/Textures/Assets/SM_Rover_LOD0/T_Rover_Emissive.T_Rover_Emissive"
+      },
+      "passed": true
+    },
+    {
       "asset": "SM_Space_Station_LOD0",
       "source": "Art/Exports/SM_Space_Station_LOD0.glb",
       "importedObjects": [
-        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Hull.M_Station_Hull",
-        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_SolarPanel.M_Station_SolarPanel",
-        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Radiator.M_Station_Radiator",
-        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Truss.M_Station_Truss",
-        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Foil.M_Station_Foil",
-        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Lights.M_Station_Lights",
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Space_Station.M_Space_Station",
         "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/StaticMeshes/SM_Space_Station_LOD0.SM_Space_Station_LOD0"
       ],
       "checks": {
         "staticMeshCreated": true,
         "boundsAndAxes": true,
-        "materialSlots": true
+        "materialSlots": true,
+        "textureBaseColor": true,
+        "textureORM": true,
+        "textureNormal": true,
+        "textureEmissive": true,
+        "materialConnected": true,
+        "noAbsolutePathInTexturesOrMaterial": true,
+        "noAbsolutePathInMesh": true
       },
       "nanite": false,
       "staticMesh": "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/StaticMeshes/SM_Space_Station_LOD0.SM_Space_Station_LOD0",
       "boundsCm": {
         "min": [
-          -2051.285,
-          -3845.0,
-          -2041.44
+          -1401.611,
+          -3845.002,
+          -1998.407
         ],
         "max": [
-          1758.714,
-          3845.0,
-          2043.56
+          1448.389,
+          3844.998,
+          2001.593
         ]
       },
       "expectedBoundsCm": {
         "min": [
-          -2051.285,
-          -3845.0,
-          -2041.44
+          -1401.611,
+          -3845.002,
+          -1998.407
         ],
         "max": [
-          1758.715,
-          3845.0,
-          2043.56
+          1448.389,
+          3844.998,
+          2001.593
         ]
       },
-      "trianglesAtImport": 3220,
+      "trianglesAtImport": 2790,
+      "material": "/Game/Generated/Materials/Assets/M_Space_Station_LOD0",
+      "textures": {
+        "BaseColor": "/Game/Generated/Textures/Assets/SM_Space_Station_LOD0/T_Space_Station_BaseColor.T_Space_Station_BaseColor",
+        "ORM": "/Game/Generated/Textures/Assets/SM_Space_Station_LOD0/T_Space_Station_ORM.T_Space_Station_ORM",
+        "Normal": "/Game/Generated/Textures/Assets/SM_Space_Station_LOD0/T_Space_Station_Normal.T_Space_Station_Normal",
+        "Emissive": "/Game/Generated/Textures/Assets/SM_Space_Station_LOD0/T_Space_Station_Emissive.T_Space_Station_Emissive"
+      },
       "passed": true
     },
     {
@@ -264,32 +411,33 @@
       "checks": {
         "staticMeshCreated": true,
         "boundsAndAxes": true,
-        "materialSlots": true
+        "materialSlots": true,
+        "noAbsolutePathInMesh": true
       },
       "nanite": false,
       "staticMesh": "/Game/Generated/Meshes/SM_Spacecraft_Explorer_Collision/SM_Spacecraft_Explorer_Collision/StaticMeshes/SM_Spacecraft_Explorer_Collision.SM_Spacecraft_Explorer_Collision",
       "boundsCm": {
         "min": [
-          -1428.188,
-          -910.0,
-          -413.75
+          -1097.87,
+          -909.983,
+          -336.168
         ],
         "max": [
-          1421.812,
-          910.0,
-          256.25
+          1752.13,
+          910.016,
+          333.832
         ]
       },
       "expectedBoundsCm": {
         "min": [
-          -1428.188,
-          -910.0,
-          -413.75
+          -1097.87,
+          -909.983,
+          -336.168
         ],
         "max": [
-          1421.812,
-          910.0,
-          256.25
+          1752.131,
+          910.016,
+          333.832
         ]
       },
       "trianglesAtImport": 12,
@@ -299,45 +447,55 @@
       "asset": "SM_Spacecraft_Explorer_LOD0",
       "source": "Art/Exports/SM_Spacecraft_Explorer_LOD0.glb",
       "importedObjects": [
-        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Hull.M_Spacecraft_Hull",
-        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Radiator.M_Spacecraft_Radiator",
-        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Engine.M_Spacecraft_Engine",
-        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Foil.M_Spacecraft_Foil",
-        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Lights.M_Spacecraft_Lights",
+        "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/Materials/M_Spacecraft_Explorer.M_Spacecraft_Explorer",
         "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/StaticMeshes/SM_Spacecraft_Explorer_LOD0.SM_Spacecraft_Explorer_LOD0"
       ],
       "checks": {
         "staticMeshCreated": true,
         "boundsAndAxes": true,
-        "materialSlots": true
+        "materialSlots": true,
+        "textureBaseColor": true,
+        "textureORM": true,
+        "textureNormal": true,
+        "textureEmissive": true,
+        "materialConnected": true,
+        "noAbsolutePathInTexturesOrMaterial": true,
+        "noAbsolutePathInMesh": true
       },
       "nanite": false,
       "staticMesh": "/Game/Generated/Meshes/SM_Spacecraft_Explorer_LOD0/SM_Spacecraft_Explorer_LOD0/StaticMeshes/SM_Spacecraft_Explorer_LOD0.SM_Spacecraft_Explorer_LOD0",
       "boundsCm": {
         "min": [
-          -1428.188,
-          -910.0,
-          -413.75
+          -1097.87,
+          -909.983,
+          -336.168
         ],
         "max": [
-          1421.812,
-          910.0,
-          256.25
+          1752.13,
+          910.016,
+          333.832
         ]
       },
       "expectedBoundsCm": {
         "min": [
-          -1428.188,
-          -910.0,
-          -413.75
+          -1097.87,
+          -909.983,
+          -336.168
         ],
         "max": [
-          1421.812,
-          910.0,
-          256.25
+          1752.131,
+          910.016,
+          333.832
         ]
       },
-      "trianglesAtImport": 2946,
+      "trianglesAtImport": 2494,
+      "material": "/Game/Generated/Materials/Assets/M_Spacecraft_Explorer_LOD0",
+      "textures": {
+        "BaseColor": "/Game/Generated/Textures/Assets/SM_Spacecraft_Explorer_LOD0/T_Spacecraft_Explorer_BaseColor.T_Spacecraft_Explorer_BaseColor",
+        "ORM": "/Game/Generated/Textures/Assets/SM_Spacecraft_Explorer_LOD0/T_Spacecraft_Explorer_ORM.T_Spacecraft_Explorer_ORM",
+        "Normal": "/Game/Generated/Textures/Assets/SM_Spacecraft_Explorer_LOD0/T_Spacecraft_Explorer_Normal.T_Spacecraft_Explorer_Normal",
+        "Emissive": "/Game/Generated/Textures/Assets/SM_Spacecraft_Explorer_LOD0/T_Spacecraft_Explorer_Emissive.T_Spacecraft_Explorer_Emissive"
+      },
       "passed": true
     }
   ]

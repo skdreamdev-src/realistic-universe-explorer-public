@@ -609,3 +609,48 @@
   - Cast shadows from terrain.
   - Detail below the grid and map resolution: 0.25° cells for landing; 2.7 km per pixel for shading on the Moon, 5.2 km on Mars, 3.7 km on Mercury.
   - Close to the ground the patch is smooth at 7.6 km per cell on the Moon.
+
+## ADR-033 — Production models: ship v003, station v002, asteroid v002, astronaut and rover (M14)
+
+- Date: 2026-12-01
+- Status: Accepted (M14).
+  - The owner wrote: "the model is not realistic, all model and characters must be perfect and realistic".
+  - The M3–M9 models were blockouts: primitives with flat colours and no textures.
+  - The design boards also show an astronaut and a rover. These were "Out (first release)" in `DESIGN_BOARDS.md`, so the owner's "characters" are read as those two.
+  - All five models are original designs: no franchise resemblance, no agency insignia, flags or names.
+- **Toolkit** (`Tools/Blender/scripts/rue_pbr.py` 1.0.0):
+  - **Modelling:** hard-surface primitives (lofts, lathes, chamfered boxes, grid boxes, tubes). Every part is a closed shell welded on its own; there is no asset-wide weld, which would join coaxial rings into non-manifold edges.
+  - **Panel lines:** plates are sunk 5–8 mm inside a 2.5–5 cm rim, so the seams read as painted lines. An explicit per-face inset is used: `bmesh.ops.inset_individual` returned zero offsets for runs of adjacent faces in Blender 5.2.
+  - **Surfaces:** 22 physically based surfaces (paint, metal, glass, radiator, MLI foil, solar cells, suit fabric, rock, emissive lights). Each computes colour, roughness, metallic, a bump normal and emission from procedural nodes: per-panel tone and object-space grime.
+  - **Texturing:**
+    - one UV atlas (smart project, packed);
+    - a Cycles CPU bake into float images (colour, roughness, metallic and emission through an emission shader; ambient occlusion; tangent-space normal);
+    - NumPy composites them: base colour × softened AO, because space has no sky light; ORM; emissive;
+    - a minimal PNG encoder writes the maps, so no colour management alters the data maps.
+  - **Preview:** studio-free renders (hard key sun, faint fill, AgX).
+- **Models** (all pass the closed-mesh, UV and dimension checks):
+
+  | Asset | Script | Triangles | Notes |
+  |---|---|---|---|
+  | Ship | `make_spacecraft_explorer_v003.py` 3.0.0 | 13,600 | Exactly 28.5 × 18.2 × 6.7 m.<br>• Faceted two-tone hull with panel seams, an accent band and lit cabin windows<br>• Framed canopy; swept wings with radiators and wingtip pods carrying the navigation lights<br>• Twin nacelles with nozzle bells and glow; a stern thruster; a dorsal radiator fin with a strobe<br>• Spine, greebles, dish, antennas, sensor dome, RCS clusters, running lights<br>• Landing gear: pad soles 3.36 m below the pivot |
+  | Station | `make_space_station_v002.py` 2.0.0 | 33,796 | Same 76.9 m span as v001, so the catalog's radius is unchanged.<br>• Plated hub with a gold MLI midsection, docking ports and approach lights<br>• Segmented habitat ring (18 m radius) with 192 lit window panes in pairs; four spokes with conduits<br>• Open lattice truss: longerons, frames, diagonal braces<br>• Four solar wings of 192 framed cells each; radiators, a high-gain antenna, navigation lights |
+  | Asteroid | `make_asteroid_v002.py` 2.0.0 | 20,480 / 1,280 | Seed 7341. Six-octave relief (ridged at fine scales) and 34 power-law craters with rims; dark rock (albedo about 0.08) |
+  | Astronaut | `make_astronaut_v001.py` 1.0.0 | 14,592 | 1.90 m, generic EVA suit:<br>• bearings, knee and elbow convolutes, hard upper torso with chest module and umbilicals<br>• life-support backpack, gloves with curled fingers, boots<br>• helmet: clear bubble, white visor assembly, gold sun visor, lights<br>• red thigh stripes. Pivot between the soles |
+  | Rover | `make_rover_v001.py` 1.0.0 | 16,464 | Six wheels with chevron treads on struts and rockers; a windowed cabin with seams and an accent band; roof solar array; camera mast, beacon, dish, headlights. Pivot on the ground |
+
+- **Unreal** (`import_assets.py` 1.1.0):
+  - **Textures:** the baked maps are imported with the classic texture factory (Interchange stores absolute paths). BaseColor and Emissive are sRGB; ORM is linear masks; Normal is BC5 with green flipped (Blender bakes OpenGL normals).
+  - **Material:** one lit material per asset under `/Game/Generated/Materials/Assets`, assigned to the mesh's single slot. Its `EmissiveStrength` comes from the manifest: ship 2.2, station 2.5, rover 2.5, astronaut 2. Blender's strength of 8 blew the engine glows and windows out to white in the first gallery. The engine glow also gets a dark saturated base colour, so sunlight does not wash it out.
+  - **Path check:** every created package is checked for absolute local paths.
+  - **Selective import:** `RUE_IMPORT_ASSETS` imports only the named manifests.
+- **In the app:**
+  - **Ship:** `FRueFlightTuning::ClearanceM` is 3.37 m. `RUE.Assets.GeneratedMeshes` checks it against the manifest's `landingClearanceM`.
+  - **Crew:** while the ship is landed, the spacecraft view places the astronaut and the rover beside it. They stand on the local horizontal through the pad soles: the astronaut 8 m ahead and 7.5 m to the right, facing the ship; the rover 4 m ahead and 12.5 m to the right. Both are in view of the chase camera, clear of the nacelle and the wing. They are lit by the same key and fill lights. They are static props: no walking, no driving.
+  - **Parked ship:** a landed ship now stays drawn at its body-fixed landing pose when the camera leaves it (free or orbit camera), until it is launched again. Before, it vanished. A parked ship rests on the terrain: the same settle as the flight model's landed branch. A gallery stop had placed the ship on the mean sphere, and before this fix the ship and its crew floated about 4 km above a low Martian site. A new gallery framing (`LandedCrew`) uses this: a free camera at eye height on the terrain, about 19 m from the astronaut.
+  - **Free camera:** within 0.2 radii of a body the free camera's up axis (roll, yaw, vertical movement) is the local vertical, so the horizon is level near a surface. Before, it was always ecliptic north, which tilted the horizon on most of a planet. A `-RueGalleryOnly=<a>+<b>` option runs selected gallery framings (development aid).
+  - **Station:** the catalog's source identifier names v002.
+- **Not done:**
+  - These are procedural, hand-tuned models, not sculpted or photoscanned. Up close, the astronaut and the rover read as good game props, not film-grade characters.
+  - No animation or rigging; no on-foot or rover gameplay.
+  - The asteroid is still not drawn in the app (as in M3).
+  - The ship's engine glow is static.

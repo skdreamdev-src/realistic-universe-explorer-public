@@ -2,7 +2,7 @@
 
 The design boards ask for a space station in Earth orbit. It is a fictional object (classification
 "fictional" throughout, "(fictional)" in its name) drawn with the Blender asset SM_Space_Station_LOD0
-(Tools/Blender/scripts/make_space_station_v001.py). Its orbit is invented: circular, 600 km above
+(Tools/Blender/scripts/make_space_station_v002.py). Its orbit is invented: circular, 600 km above
 the equatorial radius, 47 degrees to the equator. The catalog stores orbits in the mean ecliptic and
 equinox of J2000, so the equatorial elements are rotated by the J2000 obliquity here. The mean motion
 is left to the parent's GM (two-body; no J2 nodal drift). The dataset names Earth as an external
@@ -65,7 +65,7 @@ def main():
     inclination, node, argument = ecliptic_elements()
     provenance = {
         "sourceName": "Realistic Universe Explorer: fictional design (design boards, ADR-023)",
-        "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v001.py 1.0.0)",
+        "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v002.py 2.0.0)",
         "license": "Original work of this project; no third-party assets or data.",
         "originalUnit": "m, rad",
         "referenceFrame": "Earth equator and equinox of J2000 (invented elements), rotated to the mean ecliptic of J2000",

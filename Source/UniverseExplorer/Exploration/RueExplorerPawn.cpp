@@ -146,6 +146,26 @@ double ARueExplorerPawn::ComfortableDistanceM(const FRueObjectId& Id) const
 	return GetBodyState(Id, Position, Radius) ? Radius * 4.0 : 1.0e9;
 }
 
+FVector3d ARueExplorerPawn::FreeCameraUp(const FVector3d& PositionM) const
+{
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	if (Simulation)
+	{
+		const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+		const TArray<FRueBodyState>& States = Simulation->GetStates();
+		for (int32 Index = 0; Index < States.Num(); ++Index)
+		{
+			const double Radius = BodyRadiusM(Ephemeris.GetRecord(Index));
+			const FVector3d Offset = PositionM - States[Index].PositionM;
+			if (Radius > 0.0 && Offset.Size() < 1.2 * Radius)
+			{
+				return Offset.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, 0.0, 1.0));
+			}
+		}
+	}
+	return FVector3d(0.0, 0.0, 1.0);
+}
+
 double ARueExplorerPawn::NearestSurfaceDistanceM(const FVector3d& FromM) const
 {
 	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
@@ -342,8 +362,8 @@ void ARueExplorerPawn::AddLookInput(const FVector2D& DeltaPixels)
 	}
 	else
 	{
-		// Yaw about ecliptic north, pitch about the camera's right axis.
-		const FVector3d Up(0.0, 0.0, 1.0);
+		// Yaw about the free camera's up (the local vertical near a surface, else ecliptic north), pitch about its right axis.
+		const FVector3d Up = FreeCameraUp(CameraPositionM);
 		FVector3d Look = FreeLookDirection.GetSafeNormal();
 		Look = FQuat4d(Up, -DeltaPixels.X * LookSensitivity).RotateVector(Look);
 		const FVector3d Right = Look.Cross(Up).GetSafeNormal();
@@ -538,6 +558,26 @@ double ARueExplorerPawn::GetShipAltitudeM() const
 	return MakeFlightBody(Body, BodyPosition) ? Rue::Flight::AltitudeM(Ship, Body) : -1.0;
 }
 
+bool ARueExplorerPawn::GetParkedShip(FVector3d& OutShipM, FQuat4d& OutOrientation) const
+{
+	if (CameraMode == ERueCameraMode::Ship || Ship.Phase != ERueShipPhase::Landed)
+	{
+		return false;
+	}
+	FRueFlightBody Body;
+	FVector3d BodyPosition;
+	if (!MakeFlightBody(Body, BodyPosition))
+	{
+		return false;
+	}
+	// On the terrain, as the flight model's landed branch would re-settle it (a pose saved or placed on the mean sphere).
+	const FVector3d Direction = Ship.LandedBodyFixedM.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, 0.0, 1.0));
+	const FVector3d Landed = Direction * (Rue::Flight::SurfaceRadiusBodyFixedM(Body, Direction) + FRueFlightTuning().ClearanceM);
+	OutShipM = BodyPosition + Body.BodyToEcliptic.RotateVector(Landed);
+	OutOrientation = (Body.BodyToEcliptic * Ship.LandedBodyFixedOrientation).GetNormalized();
+	return true;
+}
+
 bool ARueExplorerPawn::GetShipGroundElevation(double& OutElevationM, FString& OutModel) const
 {
 	FRueFlightBody Body;
@@ -684,7 +724,7 @@ bool ARueExplorerPawn::ApplyView(const FRueSavedView& View, FString* OutError)
 		CameraPositionM = AnchorPosition + View.OffsetFromAnchorM;
 		FreeLookDirection = View.LookDirection.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(-1.0, 0.0, 0.0));
 		CameraMode = ERueCameraMode::Free;
-		ApplyViewRotation(FreeLookDirection);
+		ApplyViewRotation(FreeLookDirection, FreeCameraUp(CameraPositionM));
 		break;
 	case ERueSavedViewMode::Ship:
 		Ship = FRueShipState();
@@ -760,14 +800,15 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 	}
 	else
 	{
-		const FVector3d Up(0.0, 0.0, 1.0);
+		// Near a surface the free camera keeps a level horizon (local vertical); elsewhere ecliptic north is up.
+		const FVector3d Up = FreeCameraUp(CameraPositionM);
 		const FVector3d Forward = FreeLookDirection.GetSafeNormal();
-		const FVector3d Right = Forward.Cross(Up).GetSafeNormal();
+		const FVector3d Right = Forward.Cross(Up).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, -1.0, 0.0));
 		const double Speed = FMath::Max(NearestSurfaceDistanceM(CameraPositionM), MinCameraDistanceM) * 0.6 * MoveSpeedMultiplier * (bBoost ? 10.0 : 1.0);
 		// LocalDirection: X forward, Y right, Z up. In right-handed domain axes Forward x Up points right.
 		const FVector3d Move = Forward * PendingMove.X + Right * PendingMove.Y + Up * PendingMove.Z;
 		CameraPositionM += Move * Speed * DeltaSeconds;
-		ApplyViewRotation(Forward);
+		ApplyViewRotation(Forward, Up);
 	}
 	PendingMove = FVector::ZeroVector;
 	PendingShipRotation = FVector3d::ZeroVector;

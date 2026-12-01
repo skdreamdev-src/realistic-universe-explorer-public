@@ -85,8 +85,9 @@ struct FRueFlightTuning
 	/** Velocity response time constant (s). */
 	double ResponseTimeS = 0.6;
 	double TurnRateRadPerS = 1.2;
-	/** Height of the ship's reference point (the v002 mesh pivot) above the surface when landed: its pad soles are 4.14 m below it. */
-	double ClearanceM = 4.15;
+	/** Height of the ship's reference point (the v003 mesh pivot) above the surface when landed: its pad soles are 3.36 m below it
+	 * (Art/Manifests/SM_Spacecraft_Explorer_LOD0.json "landingClearanceM"; RUE.Assets.GeneratedMeshes keeps the two consistent). */
+	double ClearanceM = 3.37;
 	/** Landing autopilot: descent speed = height above the gear / this (s). */
 	double DescentTimeConstantS = 4.0;
 	double MinDescentSpeedMPerS = 1.5;

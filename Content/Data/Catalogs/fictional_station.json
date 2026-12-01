@@ -26,7 +26,7 @@
       "meanRadiusM": 38.45,
       "source": {
         "sourceName": "Realistic Universe Explorer: fictional design (design boards, ADR-023)",
-        "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v001.py 1.0.0)",
+        "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v002.py 2.0.0)",
         "license": "Original work of this project; no third-party assets or data.",
         "originalUnit": "m, rad",
         "referenceFrame": "Earth equator and equinox of J2000 (invented elements), rotated to the mean ecliptic of J2000",
@@ -46,7 +46,7 @@
         "classification": "fictional",
         "source": {
           "sourceName": "Realistic Universe Explorer: fictional design (design boards, ADR-023)",
-          "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v001.py 1.0.0)",
+          "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v002.py 2.0.0)",
           "license": "Original work of this project; no third-party assets or data.",
           "originalUnit": "m, rad",
           "referenceFrame": "Earth equator and equinox of J2000 (invented elements), rotated to the mean ecliptic of J2000",

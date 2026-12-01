@@ -119,7 +119,7 @@ void FRuePolishSpec::Define()
 			Input.bBoost = true;
 			const double Speed = Rue::Flight::CruiseSpeedMPerS(1.0e20, Input, Tuning);
 			TestTrue(ValueMessage(TEXT("cap (c)"), Speed / 299792458.0, 0.35), FMath::IsNearlyEqual(Speed / 299792458.0, 0.35, 1.0e-12));
-			TestTrue(TEXT("landing clearance matches the v002 pads (4.14 m)"), Tuning.ClearanceM >= 4.14 && Tuning.ClearanceM < 4.3);
+			TestTrue(TEXT("landing clearance matches the v003 pads (3.36 m)"), Tuning.ClearanceM >= 3.36 && Tuning.ClearanceM < 3.45);
 		});
 	});
 }

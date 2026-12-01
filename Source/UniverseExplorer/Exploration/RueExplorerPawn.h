@@ -100,6 +100,12 @@ public:
 	FVector3d GetShipPositionM() const { return ShipPositionM; }
 	/** Height of the ship's reference point above the reference body's mean surface (m); < 0 when unknown. */
 	double GetShipAltitudeM() const;
+	/**
+	 * M14: a landed ship stays parked on the surface when the camera leaves it (free or orbit camera), until the ship is
+	 * launched again. True when parked (landed, camera not in the ship, reference body loaded), with its absolute position
+	 * and orientation (ship axes to ecliptic) from the body-fixed landing pose.
+	 */
+	bool GetParkedShip(FVector3d& OutShipM, FQuat4d& OutOrientation) const;
 	/** M13: elevation (m above the datum) of the terrain below the ship and the elevation model's name; false without relief. */
 	bool GetShipGroundElevation(double& OutElevationM, FString& OutModel) const;
 	/** Last flight event (touchdown, surface contact, take-off) and a counter that increments with each event. */
@@ -141,6 +147,8 @@ private:
 	/** Reference body environment for the flight model; false when the reference body is not loaded. */
 	bool MakeFlightBody(FRueFlightBody& OutBody, FVector3d& OutBodyPositionM) const;
 	void ApplyViewRotation(const FVector3d& LookDirectionDomain, const FVector3d& UpDomain = FVector3d(0.0, 0.0, 1.0));
+	/** M14: the free camera's up axis: the local vertical within 0.2 radii of a body's surface (a level horizon), else ecliptic north. */
+	FVector3d FreeCameraUp(const FVector3d& PositionM) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Universe")
 	TObjectPtr<UCameraComponent> Camera;

@@ -24,6 +24,9 @@ namespace Rue::Assets
 	inline const TCHAR* SpaceStation = TEXT("SM_Space_Station_LOD0");
 	inline const TCHAR* AsteroidLod0 = TEXT("SM_Asteroid_A_LOD0");
 	inline const TCHAR* AsteroidLod1 = TEXT("SM_Asteroid_A_LOD1");
+	/** M14: the EVA-suited astronaut and the pressurised rover shown beside the landed ship (pivots on the ground). */
+	inline const TCHAR* Astronaut = TEXT("SM_Astronaut_LOD0");
+	inline const TCHAR* Rover = TEXT("SM_Rover_LOD0");
 
 	/** Loads a generated mesh; when missing, logs a warning and loads FallbackPath (an engine primitive) instead. */
 	UStaticMesh* LoadGeneratedMesh(const TCHAR* AssetName, const TCHAR* FallbackPath);

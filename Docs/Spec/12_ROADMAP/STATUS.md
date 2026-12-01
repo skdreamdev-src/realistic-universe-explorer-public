@@ -1,7 +1,7 @@
 # Project Status
 
 Status: RELEASE 1.2 built and verified (M13 terrain relief; `Docs/RELEASE_AUDIT_1.2.md`); GitHub release uploads are pending the owner  
-Current milestone: M13 — Terrain relief (post-release)  
+Current milestone: M14 — Production models (post-release)  
 Last updated: 2026-12-01
 
 ## Milestone status
@@ -18,6 +18,7 @@ Last updated: 2026-12-01
 - [x] M9 Polish and release. Evidence: see "M9 evidence"; tag `m9`. The owner approved the release on 2026-12-01 ("complete this project end to end", in reply to the release question).
 - [x] M10 Completion (post-release-candidate remediation, ADR-029): in-app key rebinding, star proper motion, eclipse ground tracks; Shipping package. Evidence: see "M10 evidence"; tag `m10`.
 - [x] M12 Mapped planetary imagery (after the release, ADR-031): public-domain NASA/USGS global maps of Mercury, Earth, the Moon, Mars and Jupiter. Evidence: see "M12 evidence"; tag `m12`. Not in the 1.0.0 zip.
+- [x] M14 Production models (after the release, ADR-033): the ship (v003), the station (v002) and the asteroid (v002) rebuilt with real detail and baked PBR textures, and the boards' astronaut and rover modelled and shown beside the landed ship. Evidence: see "M14 evidence"; tag `m14`. Not in the 1.2.0 zip.
 - [x] M13 Terrain relief (after the release, ADR-032): LOLA, MOLA and MESSENGER elevation models shade the Moon, Mars and Mercury with their true slopes, and the ship lands on the terrain. Evidence: see "M13 evidence"; tag `m13`. Not in the 1.1.0 zip.
 - [x] M11 Stellar populations (after the release, ADR-030): red giants and white dwarfs in the procedural galaxy, and systems around them laid out from their progenitors. Evidence: see "M11 evidence"; tag `m11`. Not in the 1.0.0 zip.
 
@@ -28,6 +29,20 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
+
+## M14 evidence (2026-12-01)
+
+Scope: ADR-033. The owner found the models unrealistic. The M3–M9 blockouts (primitives, flat colours) are replaced by production models with baked PBR textures, and the design boards' astronaut and rover are added.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Blender | `Tools\Blender\run_blender.ps1 Tools\Blender\scripts\<script>` for the five scripts (toolkit `rue_pbr.py`) | All pass the closed-mesh, UV, slot and dimension checks:<br>• ship v003: 13,600 triangles, exactly 28.5 × 18.2 × 6.7 m, pad soles 3.3617 m below the pivot<br>• station v002: 33,796 triangles, 76.9 m span as in the catalog<br>• asteroid v002: 20,480 / 1,280 triangles<br>• astronaut: 14,592 triangles, 1.900 m<br>• rover: 16,464 triangles, 3.75 × 2.64 × 2.87 m<br>Previews: `Art/Previews/SM_*.png` |
+| Unreal import | `$env:RUE_IMPORT_ASSETS=...`; `Tools\Unreal\run_python.ps1 Tools\Unreal\import_assets.py` | All passed: meshes, 4 baked maps each (BC5 normals with green flipped, linear ORM), one lit material each, no absolute path in any created package |
+| Build | `Tools\build.ps1`; `Tools\build.ps1 -Target UniverseExplorer` | Succeeded |
+| Unit tests | `Tools\test.ps1` | **175 / 175 passed**. `RUE.Assets.GeneratedMeshes` now also checks each production asset's material and texture settings, and that the flight clearance (3.37 m) rests the v003 pads on the ground |
+| Runtime | `Tools\test.ps1 -Runtime` | **11 / 11 passed**. `RUE.Runtime.ReliefScenario` now checks the crew on the Olympus Mons summit: the astronaut and the rover stand at 19,723.83 m, exactly on the terrain, 11.5 m and 13.6 m from the ship |
+| Visual review | `Tools\test.ps1 -Gallery` (68 framings) | Passed. `Docs/Evidence/M14/`:<br>• the ship sunlit over Earth (64) and in orbit (13)<br>• the station (37) and close up (63)<br>• landed on the Moon with the astronaut and the rover (14, 66)<br>• the parked ship, the astronaut and the rover at eye height on the Martian terrain (67), from a free camera with a level horizon<br>Model previews: `Art/Previews/SM_*.png`.<br>The review found and fixed:<br>• engine glows and windows blown out to white (emissive strengths)<br>• a parked ship and its crew floating 4 km above a low site (now settled on the terrain)<br>• a tilted horizon in the free camera (now the local vertical) |
+| Performance | gallery runs | A clean run (the other projects' sessions idle) matched or beat M12 on every comparable framing: Moon 35.2 (M12 33.3), Mars 35.4 (32.3), ship over Earth 30.4 (27.3), ship landed on the Moon 30.4 (30.0), station 27.4 (25.2); the new framings ran at 29–32 FPS. That run's CSV was overwritten by the later runs. The stored `Docs/Evidence/M14/gallery_fps.csv` is from the final run (after the parked-ship and free-camera fixes), when other projects' sessions shared the iGPU again (about 20 FPS throughout) |
 
 ## M13 evidence (2026-12-01)
 
@@ -216,7 +231,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-008 | Met | 169 unit tests and 10 runtime scenarios (M12). The M10 set (159 and 8) also ran inside the packaged build |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
-| RUE-011 | Met | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). M12: public-domain NASA/USGS maps for Mercury, Earth, the Moon, Mars and Jupiter (ADR-031); the other bodies keep the illustrative look, disclosed in the inspector; M13: true slopes of the Moon, Mars and Mercury from LOLA, MOLA and the MESSENGER DEM (ADR-032) |
+| RUE-011 | Met | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). M12: public-domain NASA/USGS maps for Mercury, Earth, the Moon, Mars and Jupiter (ADR-031); the other bodies keep the illustrative look, disclosed in the inspector; M13: true slopes of the Moon, Mars and Mercury from LOLA, MOLA and the MESSENGER DEM (ADR-032); M14: production models of the ship, station, asteroid, astronaut and rover with baked PBR textures (ADR-033) |
 | RUE-012 | Met | Search by exact ID, name, prefix and tag, with parent disambiguation |
 | RUE-013 | Met | Deterministic generator: byte-identical output per seed, golden fixture, seed and generator version recorded in every dataset (ADR-022) |
 | RUE-014 | Met | Distant objects are instanced (GPU-placed sprites, 41 instanced components for ~245,000 sprites, no actor per star) with brightness LOD for stars and size LOD for deep-sky objects; profiling evidence in "M7 evidence" (A/B FPS, ProfileGPU) |
@@ -226,13 +241,14 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M13)
+## Known limitations (after M14)
 
 - Surface appearance: Mercury, Earth, the Moon, Mars and Jupiter show public-domain NASA/USGS maps (M12; Jupiter's longitude placement is approximate). The other bodies are procedural and illustrative (disclosed in the inspector). The Moon, Mars and Mercury are shaded with their true slopes (M13: LOLA, MOLA, MESSENGER DEM), but mountains cast no shadows, and there is no detail texture: up close the maps are soft (about 2.7 km per pixel on the Moon, 10 km on Earth). Earth has no relief layer (its map has shaded topography), no night lights and no real clouds.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
 - The planet shadows the rings, but the rings don't shadow the planet. Eclipse shadows use one occluder per body (the nearest to its Sun line); the umbra's red tint is illustrative.
 - The orbit camera always centres the focused body; horizon views use the ship or the free camera.
 - Spacecraft flight is assisted (speed scales with distance to the nearest surface), not orbital mechanics. There is no gravity or damage model.
+- The models (M14) are procedural, hand-tuned hard-surface models with baked PBR textures, not sculpted or photoscanned. Up close, the astronaut and the rover read as good game props, not film-grade characters. They are static: no rig, no animation, no on-foot or rover gameplay. The engine glow is static. The asteroid model is not drawn in the app. A parked ship is not saved with the view: a load leaves it where it is until the ship is launched again.
 - The near-surface patch follows the elevation grid on the Moon, Mars and Mercury (M13), but the grid has 0.25° cells (7.6 km on the Moon), so close to the ground the terrain is smooth; there is no detail texture, and the ship casts no shadow on the ground. Elevations are drawn on the mean sphere: on Mars, absolute radii differ from the real ones by the areoid's departure from it (up to about 10 km, mostly the flattening). Other bodies land on their mean sphere.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
 - One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
