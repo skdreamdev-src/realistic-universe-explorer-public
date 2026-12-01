@@ -149,6 +149,16 @@ private:
 	void ApplyViewRotation(const FVector3d& LookDirectionDomain, const FVector3d& UpDomain = FVector3d(0.0, 0.0, 1.0));
 	/** M14: the free camera's up axis: the local vertical within 0.2 radii of a body's surface (a level horizon), else ecliptic north. */
 	FVector3d FreeCameraUp(const FVector3d& PositionM) const;
+	/**
+	 * M15: the free camera travels with the nearest body, as if standing on it: it follows that body's motion since the
+	 * last frame, and within 0.2 radii of its surface also its rotation (position and view). Without this the camera was
+	 * left behind at orbital speed (the Moon moves about 1 km/s around the Earth) right after stepping out of a parked ship.
+	 */
+	void FollowFreeAnchor();
+	/** Anchor of the free camera (none outside free flight, after a frame shift or a restored view). */
+	FRueObjectId FreeAnchorId;
+	FVector3d FreeAnchorPositionM = FVector3d::ZeroVector;
+	FQuat4d FreeAnchorOrientation = FQuat4d::Identity;
 
 	UPROPERTY(VisibleAnywhere, Category = "Universe")
 	TObjectPtr<UCameraComponent> Camera;

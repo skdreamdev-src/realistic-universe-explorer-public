@@ -655,3 +655,32 @@
   - No animation or rigging; no on-foot or rover gameplay.
   - The asteroid is still not drawn in the app (as in M3).
   - The ship's engine glow is static.
+
+## ADR-034 — Narrated video guide and first-use fixes (M15)
+
+- Date: 2026-12-01
+- Status: Accepted (M15).
+  - The owner wrote: "I don't understand anything how to use this program, make a video guide for use", then "go end to end".
+- **Video:** `Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4`, with English subtitles in the `.srt` beside it.
+  - It runs about four minutes, in 23 chapters: starting the program, the screen, visiting and looking around a planet, time, search, the system map, flying the ship, landing on the Moon, walking around beside the astronaut and the rover, bookmarks and saving, the galaxy map, coming home, settings, and a quick-reference card of every key.
+  - Everything shown is the real program; nothing is mocked up.
+- **Pipeline** (`Tools/Guide/README.md`), made only with what is on the machine:
+  - **Script:** `video_script.json` holds the narration and overlays.
+  - **Voice:** `make_narration.ps1` uses the offline Windows speech voice (System.Speech).
+  - **Filming:** the automation test `RUE.Runtime.VideoTour` acts out each chapter for as long as its narration lasts. It runs rendered at a fixed 20 fps time step and saves every frame. The landing is filmed as a 4× time-lapse.
+  - **Composing:** `compose_video.py` adds the highlights (one at a time, in step with the narration), key badges, typing in the search box, a caption band with the chapter and subtitles, and title and reference cards. It mixes the narration and encodes H.264 + AAC with ffmpeg.
+  - The tour starts at the full moon of 2024-04-23 and changes settings only in a scratch file.
+- **Capture lessons:**
+  - A screenshot request is fulfilled by the next frame's draw, so each chapter waits one frame before the next one changes the scene. Before this, every still showed the following chapter.
+  - Flying straight at the ground ends in a gentle 2 m/s touchdown of its own, so the tour stops its approach at about 120 km and lets J do the landing.
+  - One capture session hung (one core busy, no frames for 17 minutes) while other projects' editors shared the iGPU. That session was stopped and the capture run again.
+- **First-use fixes found while scripting the narration:**
+  - **Re-entering a parked ship:** near a parked ship (within 100 km), V gets back into it. Before, V launched a new ship at the camera and abandoned the parked one.
+  - **Braking:** assisted flight brakes with a 0.25 s response (`BrakeTimeS`) and still accelerates with 0.6 s. The target speed falls with the altitude, so with the old 0.6 s lag a head-on approach was underdamped. Holding W towards the Moon hit the ground from 95 km at 248 km/s (seen in the tour's HUD). It now slows to a gentle touchdown, which `RUE.Exploration.Flight` checks. Boost can still make a hard contact, as before.
+  - **Free-camera speed:** the free camera and assisted flight take their speed from the distance to the terrain where a body has relief, not to the mean sphere. Near a high site the camera no longer rushes away.
+  - **Walking around a parked ship:** the free camera now travels with the nearest body, and within 0.2 radii of its surface it also turns with it, as if standing on it (`FollowFreeAnchor`).
+    - Before, the free camera stayed fixed in space. Stepping out of a landed ship (V) left it behind at the Moon's orbital speed, and within seconds the screen showed only stars (seen in the tour).
+    - `RUE.Runtime.ReliefScenario` steps out at Tycho and runs time at 3600×. The Moon moves 110,090 km, and the camera stays 34.93 m from the ship with the same bearing.
+    - The step-out message now says how to get back in.
+  - **Building beside another project:** `Tools\build.ps1` passes `-NoHotReloadFromIDE` when only another project's Live Coding session runs. UBT refuses to build during any Live Coding session for the same executable, and every launcher-engine project shares `UnrealEditor.exe`. The guard is kept when this project's own session runs.
+- **Not done:** the narration is a synthetic voice in English only, and there is no interactive in-app tutorial.

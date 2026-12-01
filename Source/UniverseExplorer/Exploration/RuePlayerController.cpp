@@ -738,7 +738,9 @@ void ARuePlayerController::ToggleShip()
 	if (Explorer->IsShipActive())
 	{
 		Explorer->ExitShip();
-		Exploration->PostMessage(TEXT("Left the ship: free camera (Tab: orbit camera)."));
+		Exploration->PostMessage(Explorer->GetShipState().Phase == ERueShipPhase::Landed
+			? TEXT("Left the ship: free camera (W A S D to move). Near the ship, press V to get back in.")
+			: TEXT("Left the ship: free camera (Tab: orbit camera)."));
 		return;
 	}
 	FString Message;

@@ -84,6 +84,12 @@ struct FRueFlightTuning
 	double BoostFactor = 10.0;
 	/** Velocity response time constant (s). */
 	double ResponseTimeS = 0.6;
+	/**
+	 * Response time when slowing down (s). Shorter than ResponseTimeS so that a head-on approach is overdamped: the
+	 * target speed falls with the altitude (0.6 per second of it), and with a 0.6 s lag the ship overshot into the ground
+	 * at hundreds of km/s; with 0.25 s it slows to a gentle touchdown instead (M15). Boost can still make a hard contact.
+	 */
+	double BrakeTimeS = 0.25;
 	double TurnRateRadPerS = 1.2;
 	/** Height of the ship's reference point (the v003 mesh pivot) above the surface when landed: its pad soles are 3.36 m below it
 	 * (Art/Manifests/SM_Spacecraft_Explorer_LOD0.json "landingClearanceM"; RUE.Assets.GeneratedMeshes keeps the two consistent). */

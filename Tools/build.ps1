@@ -9,6 +9,11 @@
 .NOTES
   Engine location defaults to the audited UE 5.8 launcher install; override with -EngineDir
   or the RUE_ENGINE_DIR environment variable. Exit code is UBT's exit code.
+
+  UBT refuses to build while any Live Coding session runs for the same executable, and every project on
+  the launcher engine shares UnrealEditor.exe: another project's open editor would block this build.
+  The guard is kept when this project's own Live Coding session runs (it could load half-built modules);
+  otherwise it is skipped with -NoHotReloadFromIDE (M15).
 #>
 param(
     [string]$Target = 'UniverseExplorerEditor',
@@ -29,7 +34,14 @@ Write-Host "Building $Target $Platform $Configuration"
 Write-Host "  Engine : $EngineDir"
 Write-Host "  Project: $uproject"
 
-& $buildBat $Target $Platform $Configuration "-Project=$uproject" -WaitMutex
+$extra = @()
+$liveCoding = @(Get-CimInstance Win32_Process -Filter "Name = 'LiveCodingConsole.exe'" -ErrorAction SilentlyContinue)
+if ($liveCoding.Count -gt 0 -and -not ($liveCoding | Where-Object { $_.CommandLine -match 'ProjectName="?UniverseExplorer"?' })) {
+    Write-Host "  Live Coding runs for another project only: its guard is skipped (-NoHotReloadFromIDE)"
+    $extra += '-NoHotReloadFromIDE'
+}
+
+& $buildBat $Target $Platform $Configuration "-Project=$uproject" -WaitMutex @extra
 $code = $LASTEXITCODE
 Write-Host "UBT exit code: $code"
 exit $code

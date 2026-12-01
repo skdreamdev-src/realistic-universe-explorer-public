@@ -252,6 +252,73 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
+	// 4) M15: stepping out (V), the free camera stays beside the parked ship while time runs (it travels and turns with the Moon).
+	struct FParkedView
+	{
+		double DistanceM = 0.0;
+		double CosAngle = 0.0;
+		FVector3d MoonM = FVector3d::ZeroVector;
+	};
+	TSharedRef<FParkedView> Parked = MakeShared<FParkedView>();
+	auto MeasureParked = [](const FReliefContext& C, FParkedView& Out) -> bool
+	{
+		FVector3d ShipM;
+		FQuat4d Orientation;
+		const FRueBodyState* Moon = C.Simulation->FindState(ReliefId(TEXT("moon")));
+		if (!Moon || !C.Pawn->GetParkedShip(ShipM, Orientation))
+		{
+			return false;
+		}
+		const FVector3d ToShip = ShipM - C.Pawn->GetCameraPositionM();
+		Out.DistanceM = ToShip.Size();
+		Out.CosAngle = ToShip.GetSafeNormal().Dot(C.Pawn->GetViewDirectionDomain().GetSafeNormal());
+		Out.MoonM = Moon->PositionM;
+		return true;
+	};
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		C.Controller->ToggleShip(); // V: step out with the free camera
+		Test->TestTrue(TEXT("stepped out into the free camera"), C.Pawn->GetCameraMode() == ERueCameraMode::Free);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.2f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Parked, MeasureParked]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		Test->TestTrue(TEXT("the landed ship is parked on the Moon"), MeasureParked(C, *Parked));
+		Test->AddInfo(FString::Printf(TEXT("free camera %.1f m from the parked ship (cos %.3f to the view)"), Parked->DistanceM, Parked->CosAngle));
+		C.Clock->ApplyControl(TEXT("ReliefScenarioFreeWalk"), [](FRueSimulationClock& Clock) { Clock.Resume(); return Clock.SetRate(3600.0); });
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]()
+	{
+		FReliefContext::Get().Clock->ApplyControl(TEXT("ReliefScenarioFreeWalkEnd"), [](FRueSimulationClock& Clock) { Clock.Pause(); return ERueClockResult::Ok; });
+		return true;
+	}));
+	// The clock advances after the actors have ticked (the pawn and the views see the same time each frame): measure once
+	// the pawn has seen the paused time, or the last clock step (13 s of Earth's orbit at 3600x and 270 frames/s) shows as a gap.
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.2f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Parked, MeasureParked]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		FParkedView After;
+		if (!Test->TestTrue(TEXT("the ship is still parked after time ran"), MeasureParked(C, After)))
+		{
+			return true;
+		}
+		const double MoonMovedM = (After.MoonM - Parked->MoonM).Size();
+		Test->AddInfo(FString::Printf(TEXT("the Moon moved %.0f km; the camera is %.2f m from the ship (was %.2f m), cos %.4f (was %.4f)"),
+			MoonMovedM / 1000.0, After.DistanceM, Parked->DistanceM, After.CosAngle, Parked->CosAngle));
+		Test->TestTrue(FString::Printf(TEXT("time ran: the Moon moved %.0f km"), MoonMovedM / 1000.0), MoonMovedM > 1.0e6);
+		Test->TestTrue(FString::Printf(TEXT("the camera stays beside the parked ship (%.2f m, was %.2f m)"), After.DistanceM, Parked->DistanceM),
+			FMath::Abs(After.DistanceM - Parked->DistanceM) < 1.0);
+		Test->TestTrue(FString::Printf(TEXT("and keeps it in the same place in view (cos %.4f, was %.4f)"), After.CosAngle, Parked->CosAngle),
+			FMath::Abs(After.CosAngle - Parked->CosAngle) < 0.01);
+		return true;
+	}));
+
 	// Clean up for the following runtime tests.
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]()
 	{

@@ -127,6 +127,30 @@ void FRueFlightSpec::Define()
 		TestTrue(ValueMessage(TEXT("touchdown speed"), Slow.LastTouchdownSpeedMPerS, Tuning.MaxTouchdownSpeedMPerS), Slow.LastTouchdownSpeedMPerS <= Tuning.MaxTouchdownSpeedMPerS);
 	});
 
+	It(TEXT("flying straight at a surface slows down and touches down gently (no overshoot into the ground)"), [this]()
+	{
+		const FRueFlightTuning Tuning;
+		const FRueFlightBody Body = MakeBody(EarthRadiusM);
+		FRueShipState Ship;
+		Ship.PositionM = FVector3d(EarthRadiusM + 5.0e6, 0.0, 0.0);
+		Ship.Orientation = FQuat4d(FVector3d(0.0, 0.0, 1.0), UE_DOUBLE_PI); // nose towards the body centre
+		FRueShipInput Forward;
+		Forward.Translation = FVector3d(1.0, 0.0, 0.0);
+		ERueFlightEvent Contact = ERueFlightEvent::None;
+		double FastestNearGround = 0.0;
+		for (int32 Step = 0; Step < 60 * 120 && Contact == ERueFlightEvent::None; ++Step)
+		{
+			Contact = Rue::Flight::Step(Ship, Forward, Body, StepS, Tuning);
+			if (Rue::Flight::AltitudeM(Ship, Body) < 1000.0)
+			{
+				FastestNearGround = FMath::Max(FastestNearGround, Ship.VelocityMPerS.Size());
+			}
+		}
+		TestTrue(TEXT("reaches the ground as a touchdown, not a hard contact"), Contact == ERueFlightEvent::Touchdown);
+		TestTrue(ValueMessage(TEXT("touchdown speed"), Ship.LastTouchdownSpeedMPerS, Tuning.MaxTouchdownSpeedMPerS), Ship.LastTouchdownSpeedMPerS <= Tuning.MaxTouchdownSpeedMPerS);
+		TestTrue(ValueMessage(TEXT("fastest speed below 1 km (m/s)"), FastestNearGround, 1000.0), FastestNearGround < 1000.0);
+	});
+
 	It(TEXT("lands under the autopilot from 10 km on the Moon with a gentle touchdown (RUE-016)"), [this]()
 	{
 		const FRueFlightTuning Tuning;

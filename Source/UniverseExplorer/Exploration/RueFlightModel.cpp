@@ -147,7 +147,9 @@ ERueFlightEvent Rue::Flight::Step(FRueShipState& State, const FRueShipInput& Inp
 		const double ReferenceDistance = Body.SpeedReferenceDistanceM > 0.0 ? FMath::Min(Body.SpeedReferenceDistanceM, Altitude) : Altitude;
 		TargetVelocity = State.Orientation.RotateVector(Request) * CruiseSpeedMPerS(ReferenceDistance, Input, Tuning);
 	}
-	State.VelocityMPerS += (TargetVelocity - State.VelocityMPerS) * Blend(DeltaS, Tuning.ResponseTimeS);
+	// Brake faster than accelerating (BrakeTimeS): approaching a surface head-on then never overshoots into it.
+	const double TimeConstant = TargetVelocity.SizeSquared() < State.VelocityMPerS.SizeSquared() ? Tuning.BrakeTimeS : Tuning.ResponseTimeS;
+	State.VelocityMPerS += (TargetVelocity - State.VelocityMPerS) * Blend(DeltaS, TimeConstant);
 	State.PositionM += State.VelocityMPerS * DeltaS;
 
 	const double Floor = SurfaceRadiusM(Body, State.PositionM) + Tuning.ClearanceM;

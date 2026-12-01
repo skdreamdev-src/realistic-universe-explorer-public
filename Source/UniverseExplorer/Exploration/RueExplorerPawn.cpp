@@ -137,6 +137,7 @@ void ARueExplorerPawn::ShiftFrame(const FVector3d& DeltaM)
 	CameraPositionM += DeltaM;
 	TransitionStartPositionM += DeltaM;
 	ShipPositionM += DeltaM;
+	FreeAnchorId = FRueObjectId(); // the anchor belonged to the previous system's frame
 }
 
 double ARueExplorerPawn::ComfortableDistanceM(const FRueObjectId& Id) const
@@ -176,13 +177,21 @@ double ARueExplorerPawn::NearestSurfaceDistanceM(const FVector3d& FromM) const
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
 	double Nearest = MaxCameraDistanceM;
+	const URueUniverseSubsystem* Universe = GetUniverse();
 	for (int32 Index = 0; Index < States.Num(); ++Index)
 	{
-		const double Surface = (States[Index].PositionM - FromM).Size() - BodyRadiusM(Ephemeris.GetRecord(Index));
-		Nearest = FMath::Min(Nearest, FMath::Max(Surface, 1.0));
+		const FVector3d Offset = FromM - States[Index].PositionM;
+		double Radius = BodyRadiusM(Ephemeris.GetRecord(Index));
+		// M15: over a body with relief, the surface is the terrain (as for the ship), so speeds near mountains and basins stay sensible.
+		const FRueReliefMap* Relief = Universe ? Universe->FindReliefMap(Ephemeris.GetRecord(Index).Id) : nullptr;
+		if (Relief && Relief->HasHeights() && Offset.Size() < 2.0 * Radius)
+		{
+			Radius += Rue::Relief::SampleHeightM(*Relief, States[Index].BodyToEcliptic.Inverse().RotateVector(Offset));
+		}
+		Nearest = FMath::Min(Nearest, FMath::Max(Offset.Size() - Radius, 1.0));
 	}
 	// Galaxy scale (M7): slow down near deep-sky objects (their visual extent) and near galaxy stars.
-	if (const URueUniverseSubsystem* Universe = GetUniverse())
+	if (Universe)
 	{
 		for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
 		{
@@ -207,6 +216,59 @@ double ARueExplorerPawn::NearestSurfaceDistanceM(const FVector3d& FromM) const
 		}
 	}
 	return Nearest;
+}
+
+void ARueExplorerPawn::FollowFreeAnchor()
+{
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	if (!Simulation)
+	{
+		FreeAnchorId = FRueObjectId();
+		return;
+	}
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+
+	// Carry the camera with its anchor's motion since the last frame (and its spin, close to the surface).
+	const int32 Previous = FreeAnchorId.IsValid() ? Ephemeris.FindIndex(FreeAnchorId) : INDEX_NONE;
+	if (States.IsValidIndex(Previous))
+	{
+		const FRueBodyState& State = States[Previous];
+		FVector3d Offset = CameraPositionM - FreeAnchorPositionM;
+		const double Radius = BodyRadiusM(Ephemeris.GetRecord(Previous));
+		if (Radius > 0.0 && Offset.Size() < 1.2 * Radius)
+		{
+			const FQuat4d Turn = (State.BodyToEcliptic * FreeAnchorOrientation.Inverse()).GetNormalized();
+			Offset = Turn.RotateVector(Offset);
+			FreeLookDirection = Turn.RotateVector(FreeLookDirection);
+		}
+		const FVector3d Carried = State.PositionM + Offset;
+		if (Rue::Coordinates::IsFinite(Carried))
+		{
+			CameraPositionM = Carried;
+		}
+	}
+
+	// The anchor for the next frame: the body whose surface is nearest (stars of the galaxy scale do not move).
+	int32 Nearest = INDEX_NONE;
+	double Best = TNumericLimits<double>::Max();
+	for (int32 Index = 0; Index < States.Num(); ++Index)
+	{
+		const double Surface = (States[Index].PositionM - CameraPositionM).Size() - BodyRadiusM(Ephemeris.GetRecord(Index));
+		if (Surface < Best)
+		{
+			Best = Surface;
+			Nearest = Index;
+		}
+	}
+	if (Nearest == INDEX_NONE)
+	{
+		FreeAnchorId = FRueObjectId();
+		return;
+	}
+	FreeAnchorId = Ephemeris.GetRecord(Nearest).Id;
+	FreeAnchorPositionM = States[Nearest].PositionM;
+	FreeAnchorOrientation = States[Nearest].BodyToEcliptic;
 }
 
 FRueObjectId ARueExplorerPawn::FindNearestBodyId() const
@@ -460,6 +522,23 @@ bool ARueExplorerPawn::EnterShip(FString* OutMessage)
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
 
+	// M15: near a parked ship (within 100 km), V gets back into it instead of launching a new one.
+	FVector3d ParkedM;
+	FQuat4d ParkedOrientation;
+	if (GetParkedShip(ParkedM, ParkedOrientation) && (ParkedM - CameraPositionM).Size() < 1.0e5)
+	{
+		CameraMode = ERueCameraMode::Ship;
+		FocusId = ShipReferenceId;
+		PendingShipRotation = FVector3d::ZeroVector;
+		UpdateShipCamera();
+		if (OutMessage)
+		{
+			const int32 Reference = Ephemeris.FindIndex(ShipReferenceId);
+			*OutMessage = FString::Printf(TEXT("Back in your ship on %s. Press J to lift off."), Reference != INDEX_NONE ? *Ephemeris.GetRecord(Reference).Name : TEXT("the surface"));
+		}
+		return true;
+	}
+
 	// The ship appears ahead of the camera, so the chase camera starts where the view was.
 	FVector3d Look = GetViewDirectionDomain().GetSafeNormal();
 	if (Look.IsNearlyZero())
@@ -708,6 +787,7 @@ bool ARueExplorerPawn::ApplyView(const FRueSavedView& View, FString* OutError)
 		return false;
 	}
 	bTransitioning = false;
+	FreeAnchorId = FRueObjectId(); // the restored pose is current: no motion to carry over
 	MoveSpeedMultiplier = static_cast<float>(FMath::Clamp(View.SpeedMultiplier, 0.01, 100.0));
 	PendingMove = FVector::ZeroVector;
 	PendingShipRotation = FVector3d::ZeroVector;
@@ -749,6 +829,10 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	SetActorLocation(FVector::ZeroVector); // camera-relative rendering: the pawn never leaves the origin
+	if (bTransitioning || CameraMode != ERueCameraMode::Free)
+	{
+		FreeAnchorId = FRueObjectId();
+	}
 
 	if (bTransitioning)
 	{
@@ -800,6 +884,7 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 	}
 	else
 	{
+		FollowFreeAnchor();
 		// Near a surface the free camera keeps a level horizon (local vertical); elsewhere ecliptic north is up.
 		const FVector3d Up = FreeCameraUp(CameraPositionM);
 		const FVector3d Forward = FreeLookDirection.GetSafeNormal();
