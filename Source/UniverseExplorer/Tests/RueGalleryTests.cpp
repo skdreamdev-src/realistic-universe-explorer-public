@@ -416,6 +416,9 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("48_settings_panel_high_contrast.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SettingsPanel },
 		{ TEXT("m31"), 70000.0 * 3.0857e16, 0.0, 0.6, TEXT("49_andromeda_realistic_brightness.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::ObjectDisc, false, -1, true },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("50_back_to_sol.png") },
+		// M10: the central line of the 2024-04-08 total eclipse drawn on Earth (NASA: greatest at 25N 104W, 268 s, 198 km).
+		{ TEXT("earth"), 0.0, 0.0, 0.0, TEXT("51_eclipse_path_2024-04-08.png"), 765872309.0, -1.0, false, 0.0, -1, FGalleryStop::EView::Eclipse },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("52_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))

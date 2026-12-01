@@ -68,8 +68,18 @@ FRueInspectorModel Rue::Inspector::BuildDeepSky(const FRueCelestialBodyRecord& R
 		const FString Tag = Rue::Format::Classification(Record.Astrometry->Classification);
 		FRueInspectorSection& Position = Model.Sections.AddDefaulted_GetRef();
 		Position.Title = TEXT("Position");
-		Position.Rows.Add({ TEXT("Right ascension (ICRS)"), RightAscensionText(Astrometry.RightAscensionRad), Tag });
-		Position.Rows.Add({ TEXT("Declination (ICRS)"), DeclinationText(Astrometry.DeclinationRad), Tag });
+		// M10: a star with a proper motion is drawn at the simulation date; the coordinates shown are the catalogue's, at its epoch.
+		const FString Epoch = Astrometry.HasProperMotion()
+			? FString::Printf(TEXT(", J%.2f"), 2000.0 + *Astrometry.PositionEpochSecondsSinceJ2000 / (365.25 * 86400.0)) : FString();
+		Position.Rows.Add({ FString::Printf(TEXT("Right ascension (ICRS%s)"), *Epoch), RightAscensionText(Astrometry.RightAscensionRad), Tag });
+		Position.Rows.Add({ FString::Printf(TEXT("Declination (ICRS%s)"), *Epoch), DeclinationText(Astrometry.DeclinationRad), Tag });
+		if (Astrometry.HasProperMotion())
+		{
+			constexpr double MasPerYearPerRadPerS = (180.0 * 3.6e6 / UE_DOUBLE_PI) * (365.25 * 86400.0);
+			Position.Rows.Add({ TEXT("Proper motion (RA cos Dec, Dec)"), FString::Printf(TEXT("%+.1f, %+.1f mas/yr"),
+				*Astrometry.ProperMotionRaCosDecRadPerS * MasPerYearPerRadPerS, *Astrometry.ProperMotionDecRadPerS * MasPerYearPerRadPerS), Tag });
+			Model.Notices.Add(TEXT("Drawn at the simulation date: the catalogue position moved by its proper motion (linear; no radial velocity)."));
+		}
 		double L = 0.0, B = 0.0;
 		Rue::Galactic::GalacticLongitudeLatitude(Rue::Galactic::IcrsToGalactic().Apply(Rue::Galactic::IcrsDirection(Astrometry.RightAscensionRad, Astrometry.DeclinationRad)), L, B);
 		Position.Rows.Add({ TEXT("Galactic l, b"), FString::Printf(TEXT("%.3f°, %+.3f°"), FMath::RadiansToDegrees(L), FMath::RadiansToDegrees(B)), TEXT("derived") });

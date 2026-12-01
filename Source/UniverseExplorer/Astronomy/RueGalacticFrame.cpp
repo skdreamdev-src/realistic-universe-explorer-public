@@ -1,5 +1,7 @@
 #include "Astronomy/RueGalacticFrame.h"
 
+#include "Astronomy/RueCelestialBody.h"
+
 #include "Astronomy/RueRotation.h"
 #include "Astronomy/RueUnits.h"
 
@@ -111,4 +113,28 @@ FVector3d FRueGalacticFrame::SystemToGalactocentricPc(const FVector3d& SystemOri
 FVector3d FRueGalacticFrame::GalactocentricPcToSystemM(const FVector3d& SystemOriginPc, const FVector3d& PointPc) const
 {
 	return EclipticToGalactocentric.ApplyInverse(PointPc - SystemOriginPc) * Rue::Units::MetersPerParsec;
+}
+
+FVector3d Rue::Galactic::PropagateIcrsPc(double RightAscensionRad, double DeclinationRad, double DistancePc,
+	double ProperMotionRaCosDecRadPerS, double ProperMotionDecRadPerS, double DeltaS)
+{
+	const double SinA = FMath::Sin(RightAscensionRad), CosA = FMath::Cos(RightAscensionRad);
+	const double SinD = FMath::Sin(DeclinationRad), CosD = FMath::Cos(DeclinationRad);
+	const FVector3d Direction(CosD * CosA, CosD * SinA, SinD);
+	// Unit vectors towards increasing right ascension and declination at the catalogue position.
+	const FVector3d East(-SinA, CosA, 0.0);
+	const FVector3d North(-SinD * CosA, -SinD * SinA, CosD);
+	const FVector3d VelocityPcPerS = (East * ProperMotionRaCosDecRadPerS + North * ProperMotionDecRadPerS) * DistancePc;
+	return Direction * DistancePc + VelocityPcPerS * DeltaS;
+}
+
+FVector3d Rue::Galactic::AstrometryIcrsPc(const FRueAstrometry& Astrometry, double SecondsSinceJ2000)
+{
+	const double DistancePc = Astrometry.DistanceM / Rue::Units::MetersPerParsec;
+	if (!Astrometry.HasProperMotion() || !FMath::IsFinite(SecondsSinceJ2000))
+	{
+		return IcrsDirection(Astrometry.RightAscensionRad, Astrometry.DeclinationRad) * DistancePc;
+	}
+	return PropagateIcrsPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad, DistancePc, *Astrometry.ProperMotionRaCosDecRadPerS,
+		*Astrometry.ProperMotionDecRadPerS, SecondsSinceJ2000 - *Astrometry.PositionEpochSecondsSinceJ2000);
 }

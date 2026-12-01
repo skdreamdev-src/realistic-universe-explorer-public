@@ -148,6 +148,15 @@ struct FRueAstrometry
 	double DistanceM = 0.0;
 	/** One-sigma (largest of the stated +/-) distance uncertainty; unset when the source states none. */
 	TOptional<double> DistanceUncertaintyM;
+	/**
+	 * M10 proper motion: mu_alpha* = mu_alpha cos(delta) and mu_delta (rad/s), with the epoch of the
+	 * position (s from J2000, TT). All three or none. Applied as linear space motion
+	 * (Rue::Galactic::PropagateIcrsPc); there is no radial velocity.
+	 */
+	TOptional<double> ProperMotionRaCosDecRadPerS;
+	TOptional<double> ProperMotionDecRadPerS;
+	TOptional<double> PositionEpochSecondsSinceJ2000;
+	bool HasProperMotion() const { return ProperMotionRaCosDecRadPerS.IsSet() && ProperMotionDecRadPerS.IsSet() && PositionEpochSecondsSinceJ2000.IsSet(); }
 };
 
 /** Integrated brightness (schema v2 "photometry", M7). */

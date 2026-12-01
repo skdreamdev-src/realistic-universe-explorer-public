@@ -122,6 +122,8 @@ public:
 	 * radius (m). False for unknown IDs and for bodies of the loaded system (use the simulation).
 	 */
 	bool LocateGalaxyObject(const FRueObjectId& Id, FVector3d& OutPositionSystemM, double& OutRadiusM) const;
+	/** The world clock's simulation time (s from J2000 TDB; 0 without a world): proper motions run to it (M10). */
+	double GetSimulationSecondsSinceJ2000() const;
 	/** Record from the system catalog or the galaxy catalog. */
 	const FRueCelestialBodyRecord* FindRecordAnywhere(const FRueObjectId& Id) const;
 	/** Selectable without switching systems: a loaded system body, a deep-sky object or a galaxy star. */

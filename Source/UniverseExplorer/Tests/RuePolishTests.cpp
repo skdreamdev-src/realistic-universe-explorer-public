@@ -18,6 +18,8 @@
 #include "Rendering/RueGalaxyView.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Framework/Application/SlateApplication.h"
+#include "UI/SRueMainOverlay.h"
 
 using Rue::Tests::ValueMessage;
 
@@ -55,7 +57,7 @@ void FRuePolishSpec::Define()
 		{
 			const FString Text = TEXT("{\"schema\":\"rue.user-settings\",\"schemaVersion\":1,\"uiScale\":5,\"lookSensitivity\":\"fast\",\"movementSpeed\":0.5,")
 				TEXT("\"quality\":\"ultra\",\"displayMode\":\"borderless\",\"highContrast\":1,\"colour\":\"red\",")
-				TEXT("\"keyBindings\":{\"Pause\":\"Gamepad_FaceButton_Bottom\",\"Fly\":\"F\",\"Bookmark\":\"NotAKey\",\"Map\":\"M\"}}");
+				TEXT("\"keyBindings\":{\"Pause\":\"Gamepad_FaceButton_Bottom\",\"Fly\":\"F\",\"Bookmark\":\"NotAKey\",\"Map\":\"K\"}}");
 			FRueUserSettings Settings;
 			TArray<FString> Warnings;
 			TestTrue(TEXT("parses"), FRueUserSettings::ParseJson(Text, Settings, Warnings));
@@ -71,11 +73,42 @@ void FRuePolishSpec::Define()
 			TestTrue(TEXT("gamepad key refused for remapping"), Warned(TEXT("Gamepad_FaceButton_Bottom")) && !Settings.KeyBindings.Contains(TEXT("Pause")));
 			TestTrue(TEXT("unknown action refused"), Warned(TEXT("'Fly'")));
 			TestTrue(TEXT("invalid key refused"), Warned(TEXT("NotAKey")));
-			TestTrue(TEXT("valid remap kept"), Settings.KeyBindings.FindRef(TEXT("Map")) == EKeys::M);
+			TestTrue(TEXT("valid remap kept"), Settings.KeyBindings.FindRef(TEXT("Map")) == EKeys::K);
 			FRueUserSettings Garbage;
 			TArray<FString> GarbageWarnings;
 			TestFalse(TEXT("not a settings file"), FRueUserSettings::ParseJson(TEXT("{\"schema\":\"other\"}"), Garbage, GarbageWarnings));
 			TestTrue(TEXT("defaults after garbage"), Garbage == FRueUserSettings());
+		});
+
+		It(TEXT("validates in-app key rebinding (M10)"), [this]()
+		{
+			FRueUserSettings Settings;
+			for (const FName& Action : FRueUserSettings::RemappableActions())
+			{
+				TestTrue(FString::Printf(TEXT("%s has a keyboard default"), *Action.ToString()), FRueUserSettings::DefaultKey(Action).IsValid());
+				TestEqual(FString::Printf(TEXT("%s owns its default key"), *Action.ToString()), Settings.ActionForKey(Settings.KeyFor(Action)), Action);
+			}
+			TestTrue(TEXT("free key accepted"), Settings.Rebind(TEXT("Pause"), EKeys::P).IsEmpty() && Settings.KeyFor(TEXT("Pause")) == EKeys::P);
+			TestTrue(TEXT("the old key is free again"), Settings.ActionForKey(EKeys::SpaceBar).IsNone());
+			TestTrue(TEXT("key of another action refused, naming it"), Settings.Rebind(TEXT("Land"), EKeys::P).Contains(TEXT("Pause / play")) && Settings.KeyFor(TEXT("Land")) == EKeys::J);
+			TestEqual(TEXT("readable action names"), FRueUserSettings::ActionLabel(TEXT("ToggleShip")), FString(TEXT("Ship")));
+			TestFalse(TEXT("movement key refused"), Settings.Rebind(TEXT("Land"), EKeys::W).IsEmpty());
+			TestFalse(TEXT("mouse button refused"), Settings.Rebind(TEXT("Land"), EKeys::LeftMouseButton).IsEmpty());
+			TestFalse(TEXT("gamepad key refused"), Settings.Rebind(TEXT("Land"), EKeys::Gamepad_FaceButton_Top).IsEmpty());
+			TestFalse(TEXT("unknown action refused"), Settings.Rebind(TEXT("Fly"), EKeys::K).IsEmpty());
+			TestTrue(TEXT("rebinding to the default removes the entry"), Settings.Rebind(TEXT("Pause"), EKeys::SpaceBar).IsEmpty() && Settings.KeyBindings.IsEmpty());
+			Settings.Rebind(TEXT("Map"), EKeys::K);
+			Settings.ResetKeyBindings();
+			TestTrue(TEXT("reset restores every default"), Settings == FRueUserSettings());
+
+			// A file that gives two actions one key keeps both defaults and says so.
+			const FString Text = TEXT("{\"schema\":\"rue.user-settings\",\"schemaVersion\":1,\"keyBindings\":{\"Pause\":\"K\",\"Map\":\"K\",\"Land\":\"W\",\"Bookmark\":\"B\"}}");
+			FRueUserSettings Parsed;
+			TArray<FString> Warnings;
+			TestTrue(TEXT("parses"), FRueUserSettings::ParseJson(Text, Parsed, Warnings));
+			TestTrue(TEXT("shared key warned"), Warnings.ContainsByPredicate([](const FString& W) { return W.Contains(TEXT("both use K")); }));
+			TestTrue(TEXT("reserved key warned"), Warnings.ContainsByPredicate([](const FString& W) { return W.Contains(TEXT("reserved")); }));
+			TestTrue(TEXT("conflicting and reserved entries dropped; the default-valued one is not stored"), Parsed.KeyBindings.IsEmpty());
 		});
 
 		It(TEXT("caps assisted flight at the design boards' 0.35 c"), [this]()
@@ -165,6 +198,52 @@ bool FRuePolishScenarioTest::RunTest(const FString& Parameters)
 		Test->TestTrue(TEXT("settings saved to the file"), IFileManager::Get().FileExists(*Settings->GetFilePath()));
 		Controller->ToggleSettingsPanel();
 		Test->TestTrue(TEXT("settings panel opens"), Controller->IsSettingsPanelVisible());
+
+		// M10 in-app rebinding: every default key is mapped; a rebind applies at once.
+		for (const FName& Action : FRueUserSettings::RemappableActions())
+		{
+			Test->TestTrue(FString::Printf(TEXT("%s mapped to its default key"), *Action.ToString()), Controller->IsKeyMapped(Action, FRueUserSettings::DefaultKey(Action)));
+		}
+		Test->TestTrue(TEXT("rebind Pause to P"), Controller->RebindKey(TEXT("Pause"), EKeys::P).IsEmpty());
+		Test->TestTrue(TEXT("P now pauses"), Controller->IsKeyMapped(TEXT("Pause"), EKeys::P));
+		Test->TestFalse(TEXT("Space no longer pauses"), Controller->IsKeyMapped(TEXT("Pause"), EKeys::SpaceBar));
+		Test->TestTrue(TEXT("the gamepad pause button stays"), Controller->IsKeyMapped(TEXT("Pause"), EKeys::Gamepad_Special_Right));
+		Test->TestFalse(TEXT("a key in use is refused"), Controller->RebindKey(TEXT("Land"), EKeys::P).IsEmpty());
+		Test->TestTrue(TEXT("Land keeps J"), Controller->IsKeyMapped(TEXT("Land"), EKeys::J));
+
+		// The settings panel's capture: the next key press (through Slate) becomes the key.
+		const TSharedPtr<SRueMainOverlay> Overlay = Controller->GetOverlayWidget();
+		if (Test->TestTrue(TEXT("overlay"), Overlay.IsValid()))
+		{
+			Overlay->BeginKeyCapture(TEXT("GalaxyMap"));
+			const bool bFocused = Overlay->HasKeyboardFocus();
+			if (bFocused)
+			{
+				FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(EKeys::K, FModifierKeysState(), 0, false, 0, 0));
+				FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(EKeys::K, FModifierKeysState(), 0, false, 0, 0));
+			}
+			else
+			{
+				Test->AddInfo(TEXT("No keyboard focus in this session: the captured key is handed over directly"));
+				Overlay->HandleCapturedKey(EKeys::K);
+			}
+			Test->AddInfo(FString::Printf(TEXT("Capture through Slate key events: %s; status: %s"), bFocused ? TEXT("yes") : TEXT("no"), *Overlay->GetCaptureStatus()));
+			Test->TestTrue(TEXT("capture finished"), Overlay->GetCapturingAction().IsNone());
+			Test->TestTrue(TEXT("K opens the galaxy map"), Controller->IsKeyMapped(TEXT("GalaxyMap"), EKeys::K));
+			Overlay->BeginKeyCapture(TEXT("Land"));
+			Overlay->HandleCapturedKey(EKeys::Escape);
+			Test->TestTrue(TEXT("Escape cancels the capture"), Overlay->GetCapturingAction().IsNone() && Controller->IsKeyMapped(TEXT("Land"), EKeys::J));
+			Overlay->BeginKeyCapture(TEXT("Land"));
+			Overlay->HandleCapturedKey(EKeys::W);
+			Test->TestTrue(TEXT("a movement key is refused with a reason"), Overlay->GetCaptureStatus().StartsWith(TEXT("Not changed")) && Controller->IsKeyMapped(TEXT("Land"), EKeys::J));
+		}
+		Test->TestTrue(TEXT("rebinding saved"), Settings->Get().KeyFor(TEXT("Pause")) == EKeys::P && Settings->Get().KeyFor(TEXT("GalaxyMap")) == EKeys::K);
+		FRueUserSettings Reset = Settings->Get();
+		Reset.ResetKeyBindings();
+		Settings->Set(Reset);
+		Controller->ApplyUserSettings();
+		Test->TestTrue(TEXT("reset keys: Space pauses again"), Controller->IsKeyMapped(TEXT("Pause"), EKeys::SpaceBar) && !Controller->IsKeyMapped(TEXT("Pause"), EKeys::P));
+		Test->TestTrue(TEXT("reset keys: other settings kept"), Settings->Get().Quality == ERueQualityLevel::Low && FMath::IsNearlyEqual(Settings->Get().MovementSpeed, 3.0f));
 		Controller->ToggleSettingsPanel();
 		return true;
 	}));

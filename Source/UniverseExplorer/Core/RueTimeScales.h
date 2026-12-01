@@ -45,6 +45,12 @@ public:
 	/** UTC calendar time for a TDB time (seconds since J2000.0). */
 	ERueUtcStatus TdbToUtc(double TdbSecondsSinceJ2000, FDateTime& OutUtc) const;
 
+	/**
+	 * M10: TT - UTC (s) = 32.184 + (TAI - UTC) at a TDB time; false before 1972 (no UTC). bOutEstimated
+	 * when past the table's expiry. With UT1 ~ UTC (|UT1 - UTC| < 0.9 s) this is Delta T for Earth's rotation.
+	 */
+	bool TtMinusUtcS(double TdbSecondsSinceJ2000, double& OutSeconds, bool& bOutEstimated) const;
+
 	/** "2026-11-30 00:00:00 UTC", "... UTC (estimate)", or the TDB text before 1972. */
 	FString FormatUtc(double TdbSecondsSinceJ2000) const;
 

@@ -34,8 +34,23 @@ public:
 	/** UI text scale (accessibility). */
 	void SetTextScale(float Scale);
 
+	// M10 in-app key rebinding: "Change" puts the panel in capture mode; the next key press is the new key.
+	virtual bool SupportsKeyboardFocus() const override { return !CapturingAction.IsNone(); }
+	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	/** Starts waiting for a key for the action (focus moves to the overlay). */
+	void BeginKeyCapture(FName Action);
+	/** The key pressed during capture: Escape cancels, anything else is validated and applied. */
+	void HandleCapturedKey(const FKey& Key);
+	FName GetCapturingAction() const { return CapturingAction; }
+	const FString& GetCaptureStatus() const { return CaptureStatus; }
+
 private:
-	TSharedRef<SWidget> MakeButton(const FText& Label, TFunction<void()> OnClick, const FText& ToolTip = FText::GetEmpty());
+	TSharedRef<SWidget> MakeButton(const FText& Label, TFunction<void()> OnClick, const TAttribute<FText>& ToolTip = FText::GetEmpty());
+	/** The current keyboard key of a remappable action, for tooltips and hints (follows rebinding). */
+	FText KeyName(FName Action) const;
+	TAttribute<FText> KeyTip(const TCHAR* Action, const FText& What = FText::GetEmpty()) const;
+	FText GetHintsText() const;
+	void EndKeyCapture(const FString& Status);
 	TSharedRef<SWidget> MakePanel(TSharedRef<SWidget> Content);
 	FSlateFontInfo Font(int32 Size, bool bBold = false) const;
 
@@ -87,4 +102,6 @@ private:
 	double InspectorRefreshAt = 0.0;
 	uint32 ObjectListRevision = MAX_uint32;
 	float TextScale = 1.0f;
+	FName CapturingAction;
+	FString CaptureStatus;
 };

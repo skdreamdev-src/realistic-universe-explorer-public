@@ -92,7 +92,7 @@ TSharedRef<SWidget> SRueMainOverlay::MakePanel(TSharedRef<SWidget> Content)
 	return SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(10.0f, 8.0f))[Content];
 }
 
-TSharedRef<SWidget> SRueMainOverlay::MakeButton(const FText& Label, TFunction<void()> OnClick, const FText& ToolTip)
+TSharedRef<SWidget> SRueMainOverlay::MakeButton(const FText& Label, TFunction<void()> OnClick, const TAttribute<FText>& ToolTip)
 {
 	return SNew(SButton)
 		.IsFocusable(false)
@@ -103,6 +103,79 @@ TSharedRef<SWidget> SRueMainOverlay::MakeButton(const FText& Label, TFunction<vo
 		[
 			SNew(STextBlock).Text(Label).Font(Font(10)).ColorAndOpacity(TextColor)
 		];
+}
+
+FText SRueMainOverlay::KeyName(FName Action) const
+{
+	const URueUserSettingsSubsystem* Subsystem = UserSettingsOf(Controller);
+	const FKey Key = Subsystem ? Subsystem->Get().KeyFor(Action) : FRueUserSettings::DefaultKey(Action);
+	return Key.GetDisplayName();
+}
+
+TAttribute<FText> SRueMainOverlay::KeyTip(const TCHAR* Action, const FText& What) const
+{
+	const FName ActionName(Action);
+	return TAttribute<FText>::CreateLambda([this, ActionName, What]()
+	{
+		return What.IsEmpty() ? KeyName(ActionName) : FText::Format(LOCTEXT("KeyTipFormat", "{0}: {1}"), KeyName(ActionName), What);
+	});
+}
+
+FText SRueMainOverlay::GetHintsText() const
+{
+	auto K = [this](const TCHAR* Action) { return KeyName(FName(Action)).ToString(); };
+	return FText::FromString(FString::Printf(
+		TEXT("RMB drag: orbit / look / steer  \u00B7  Wheel: zoom or speed  \u00B7  Click: select, double-click: focus  \u00B7  %s: focus  \u00B7  %s: free camera  \u00B7  %s: ship (WASD/QE, Z/C roll, %s)  \u00B7  %s: land  \u00B7  %s: system map  \u00B7  %s: galaxy map  \u00B7  %s: new system  \u00B7  %s: Sol  \u00B7  %s: bookmark  \u00B7  %s / %s: save / load  \u00B7  %s: pause  \u00B7  %s / %s: slower / faster  \u00B7  %s: reverse  \u00B7  %s: hide UI  \u00B7  %s: developer overlay  \u00B7  %s: settings and keys"),
+		*K(TEXT("Focus")), *K(TEXT("ToggleMode")), *K(TEXT("ToggleShip")), *K(TEXT("Boost")), *K(TEXT("Land")), *K(TEXT("Map")), *K(TEXT("GalaxyMap")),
+		*K(TEXT("NewSystem")), *K(TEXT("HomeSystem")), *K(TEXT("Bookmark")), *K(TEXT("QuickSave")), *K(TEXT("QuickLoad")), *K(TEXT("Pause")),
+		*K(TEXT("Slower")), *K(TEXT("Faster")), *K(TEXT("Reverse")), *K(TEXT("ToggleUi")), *K(TEXT("ToggleDebug")), *K(TEXT("Settings"))));
+}
+
+void SRueMainOverlay::BeginKeyCapture(FName Action)
+{
+	CapturingAction = Action;
+	CaptureStatus = FString::Printf(TEXT("Press the new key for %s (Esc cancels)."), *FRueUserSettings::ActionLabel(Action));
+	if (FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().SetKeyboardFocus(SharedThis(this), EFocusCause::SetDirectly);
+	}
+}
+
+void SRueMainOverlay::EndKeyCapture(const FString& Status)
+{
+	CapturingAction = NAME_None;
+	CaptureStatus = Status;
+	if (FSlateApplication::IsInitialized() && HasKeyboardFocus())
+	{
+		FSlateApplication::Get().SetAllUserFocusToGameViewport();
+	}
+}
+
+void SRueMainOverlay::HandleCapturedKey(const FKey& Key)
+{
+	if (CapturingAction.IsNone())
+	{
+		return;
+	}
+	if (Key == EKeys::Escape)
+	{
+		EndKeyCapture(TEXT("Rebinding cancelled."));
+		return;
+	}
+	const FName Action = CapturingAction;
+	const FString Error = Controller.IsValid() ? Controller->RebindKey(Action, Key) : FString(TEXT("no player controller"));
+	EndKeyCapture(Error.IsEmpty() ? FString::Printf(TEXT("%s is now on %s."), *FRueUserSettings::ActionLabel(Action), *Key.GetDisplayName().ToString())
+		: FString::Printf(TEXT("Not changed: %s."), *Error));
+}
+
+FReply SRueMainOverlay::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (CapturingAction.IsNone())
+	{
+		return FReply::Unhandled();
+	}
+	HandleCapturedKey(InKeyEvent.GetKey());
+	return FReply::Handled(); // the key is not also delivered to the game
 }
 
 void SRueMainOverlay::Construct(const FArguments& InArgs)
@@ -183,11 +256,11 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 							[
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-								[MakeButton(LOCTEXT("NewSystem", "New system"), [Weak]() { if (Weak.IsValid()) { Weak->GenerateSystem(); } }, LOCTEXT("NewSystemTip", "G: visit a random procedural star within 50 pc (not observed)"))]
+								[MakeButton(LOCTEXT("NewSystem", "New system"), [Weak]() { if (Weak.IsValid()) { Weak->GenerateSystem(); } }, KeyTip(TEXT("NewSystem"), LOCTEXT("NewSystemTip", "visit a random procedural star within 50 pc (not observed)")))]
 								+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-								[MakeButton(LOCTEXT("HomeSystem", "Sol"), [Weak]() { if (Weak.IsValid()) { Weak->ReturnToSol(); } }, LOCTEXT("HomeSystemTip", "Home: back to the solar system"))]
+								[MakeButton(LOCTEXT("HomeSystem", "Sol"), [Weak]() { if (Weak.IsValid()) { Weak->ReturnToSol(); } }, KeyTip(TEXT("HomeSystem"), LOCTEXT("HomeSystemTip", "back to the solar system")))]
 								+ SHorizontalBox::Slot().AutoWidth()
-								[MakeButton(LOCTEXT("GalaxyMap", "Galaxy"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleGalaxyMap(); } }, LOCTEXT("GalaxyMapTip", "N: galaxy map (the Milky Way face-on)"))]
+								[MakeButton(LOCTEXT("GalaxyMap", "Galaxy"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleGalaxyMap(); } }, KeyTip(TEXT("GalaxyMap"), LOCTEXT("GalaxyMapTip", "galaxy map (the Milky Way face-on)")))]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 							[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(AlertAmber).AutoWrapText(true).Text(this, &SRueMainOverlay::GetSystemText)]
@@ -197,7 +270,7 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 						[
 							SNew(SVerticalBox)
 							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-							[MakeButton(LOCTEXT("AddBookmark", "+ Bookmark this view"), [Weak]() { if (Weak.IsValid()) { Weak->AddBookmark(); } }, LOCTEXT("AddBookmarkTip", "B"))]
+							[MakeButton(LOCTEXT("AddBookmark", "+ Bookmark this view"), [Weak]() { if (Weak.IsValid()) { Weak->AddBookmark(); } }, KeyTip(TEXT("Bookmark")))]
 							+ SVerticalBox::Slot().FillHeight(1.0f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(BookmarkList, SVerticalBox)]]
 						]
 						+ SWidgetSwitcher::Slot()[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(DiscoveryList, SVerticalBox)]]
@@ -208,7 +281,7 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 		// M9: settings panel (centre).
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(560.0f * TextScale).Visibility(this, &SRueMainOverlay::GetSettingsVisibility)[MakeSettingsPanel()]
+			SNew(SBox).WidthOverride(620.0f * TextScale).MaxDesiredHeight(660.0f).Visibility(this, &SRueMainOverlay::GetSettingsVisibility)[MakeSettingsPanel()]
 		]
 		// Right: inspector.
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0.0f, 92.0f, 10.0f, 0.0f))
@@ -228,41 +301,41 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Reset", "Reset"), Time(ERueTimeControl::Reset), LOCTEXT("ResetTip", "Back to the scenario start date"))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("StepBack", "-1 d"), Time(ERueTimeControl::StepBackDay))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Slower", "<< Slower"), Time(ERueTimeControl::Slower), LOCTEXT("SlowerTip", "Comma"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Pause", "Pause / Play"), Time(ERueTimeControl::TogglePause), LOCTEXT("PauseTip", "Space"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Faster", "Faster >>"), Time(ERueTimeControl::Faster), LOCTEXT("FasterTip", "Period"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Slower", "<< Slower"), Time(ERueTimeControl::Slower), KeyTip(TEXT("Slower")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Pause", "Pause / Play"), Time(ERueTimeControl::TogglePause), KeyTip(TEXT("Pause")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Faster", "Faster >>"), Time(ERueTimeControl::Faster), KeyTip(TEXT("Faster")))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("StepFwd", "+1 d"), Time(ERueTimeControl::StepForwardDay))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Reverse", "Reverse"), Time(ERueTimeControl::Reverse), LOCTEXT("ReverseTip", "R"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Reverse", "Reverse"), Time(ERueTimeControl::Reverse), KeyTip(TEXT("Reverse")))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("RealTime", "Real time"), Time(ERueTimeControl::RealTime))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0).VAlign(VAlign_Center)
 					[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Text(this, &SRueMainOverlay::GetRateText)]
 					+ SHorizontalBox::Slot().FillWidth(1.0f)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("SettingsBtn", "Settings"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleSettingsPanel(); } },
-						LOCTEXT("SettingsTip", "F10: text size, contrast, sensitivity, speed, quality, display and gravity mode"))]
+						KeyTip(TEXT("Settings"), LOCTEXT("SettingsTip", "text size, contrast, sensitivity, speed, quality, display and gravity mode, keys")))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Gravity", "Gravity mode"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleGravityMode(); } },
 						LOCTEXT("GravityTip", "Kepler orbits or selective N-body (Sun, planets and the Moon integrated together)"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Orbits", "Orbits"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleOrbits(); } }, LOCTEXT("OrbitsTip", "O"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Labels", "Labels"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleLabels(); } }, LOCTEXT("LabelsTip", "L"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Orbits", "Orbits"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleOrbits(); } }, KeyTip(TEXT("ToggleOrbits")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Labels", "Labels"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleLabels(); } }, KeyTip(TEXT("ToggleLabels")))]
 				]
 				// Exploration (M5): camera modes, map, ship, landing, bookmarks, save / load.
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Mode", "Orbit / Free"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleCameraMode(); } }, LOCTEXT("ModeTip", "Tab"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Map", "System map"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleMapView(); } }, LOCTEXT("MapTip", "M"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Ship", "Ship"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleShip(); } }, LOCTEXT("ShipTip", "V"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Land", "Land / Lift-off"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleLanding(); } }, LOCTEXT("LandTip", "J"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("BookmarkBtn", "Bookmark"), [Weak]() { if (Weak.IsValid()) { Weak->AddBookmark(); } }, LOCTEXT("BookmarkBtnTip", "B"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Mode", "Orbit / Free"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleCameraMode(); } }, KeyTip(TEXT("ToggleMode")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Map", "System map"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleMapView(); } }, KeyTip(TEXT("Map")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Ship", "Ship"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleShip(); } }, KeyTip(TEXT("ToggleShip")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Land", "Land / Lift-off"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleLanding(); } }, KeyTip(TEXT("Land")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("BookmarkBtn", "Bookmark"), [Weak]() { if (Weak.IsValid()) { Weak->AddBookmark(); } }, KeyTip(TEXT("Bookmark")))]
 					+ SHorizontalBox::Slot().FillWidth(1.0f)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Save", "Quick save"), [Weak]() { if (Weak.IsValid()) { Weak->SaveToSlot(URueExplorationSubsystem::QuickSaveSlot); } }, LOCTEXT("SaveTip", "F5"))]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Load", "Quick load"), [Weak]() { if (Weak.IsValid()) { Weak->LoadFromSlot(URueExplorationSubsystem::QuickSaveSlot); } }, LOCTEXT("LoadTip", "F9"))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Save", "Quick save"), [Weak]() { if (Weak.IsValid()) { Weak->SaveToSlot(URueExplorationSubsystem::QuickSaveSlot); } }, KeyTip(TEXT("QuickSave")))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Load", "Quick load"), [Weak]() { if (Weak.IsValid()) { Weak->LoadFromSlot(URueExplorationSubsystem::QuickSaveSlot); } }, KeyTip(TEXT("QuickLoad")))]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
 				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(AlertAmber).AutoWrapText(true).Text(this, &SRueMainOverlay::GetScaleText)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
 				[
 					SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
-					.Text(LOCTEXT("Hints", "RMB drag: orbit / look / steer  ·  Wheel: zoom or speed  ·  Click: select, double-click: focus  ·  F: focus  ·  Tab: free camera  ·  V: ship (WASD/QE, Z/C roll, Shift)  ·  J: land  ·  M: system map  ·  N: galaxy map  ·  G: new system  ·  Home: Sol  ·  B: bookmark  ·  F5 / F9: save / load  ·  Space: pause  ·  , / . : slower / faster  ·  R: reverse  ·  H: hide UI  ·  F3: developer overlay"))
+					.Text(this, &SRueMainOverlay::GetHintsText)
 				])
 		]
 	];
@@ -398,20 +471,78 @@ TSharedRef<SWidget> SRueMainOverlay::MakeSettingsPanel()
 			[this]() { ChangeSettings([](FRueUserSettings& S) { S.bNBodyGravity = false; }); })]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[Choice(LOCTEXT("GNBody", "N-body"), [Current]() { return Current().bNBodyGravity; },
 			[this]() { ChangeSettings([](FRueUserSettings& S) { S.bNBodyGravity = true; }); })]);
-	FString Remappable;
-	for (const FName& Action : FRueUserSettings::RemappableActions())
+	// M10: in-app key rebinding. Two columns of actions; "Change" waits for the next key press.
+	Rows->AddSlot().AutoHeight().Padding(0, 8, 0, 2)
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Header(LOCTEXT("Keys", "KEYBOARD"))]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[MakeButton(LOCTEXT("ResetKeys", "Reset keys"), [this]()
+			{
+				EndKeyCapture(TEXT("Default keys restored."));
+				ChangeSettings([](FRueUserSettings& S) { S.ResetKeyBindings(); });
+			}, LOCTEXT("ResetKeysTip", "Every action back to its default key"))]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2, 0)[MakeButton(LOCTEXT("ResetAll", "Reset all settings"), [this]()
+			{
+				EndKeyCapture(TEXT("All settings restored to their defaults."));
+				ChangeSettings([](FRueUserSettings& S) { S = FRueUserSettings(); });
+			}, LOCTEXT("ResetAllTip", "Text size, contrast, sensitivity, speed, quality, display, brightness, gravity and keys back to their defaults"))]
+	];
+	Rows->AddSlot().AutoHeight().Padding(0, 0, 0, 4)
+	[
+		SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
+		.Text(LOCTEXT("KeysNote", "Movement (WASD/QE), roll (Z/C), the mouse and the gamepad are fixed. A key already in use must be freed first."))
+	];
+	Rows->AddSlot().AutoHeight().Padding(0, 0, 0, 4)
+	[
+		SNew(STextBlock).Font(Font(10, true)).AutoWrapText(true)
+		.Text_Lambda([this]() { return FText::FromString(CaptureStatus); })
+		.ColorAndOpacity_Lambda([this]() { return FSlateColor(CaptureStatus.StartsWith(TEXT("Not changed")) ? AlertAmber : NebulaCyan); })
+		.Visibility_Lambda([this]() { return CaptureStatus.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+	];
+	const TConstArrayView<FName> Remappable = FRueUserSettings::RemappableActions();
+	TSharedRef<SHorizontalBox> Columns = SNew(SHorizontalBox);
+	const int32 PerColumn = (Remappable.Num() + 1) / 2;
+	for (int32 Column = 0; Column < 2; ++Column)
 	{
-		Remappable += (Remappable.IsEmpty() ? TEXT("") : TEXT(", ")) + Action.ToString();
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		for (int32 Index = Column * PerColumn; Index < FMath::Min(Remappable.Num(), (Column + 1) * PerColumn); ++Index)
+		{
+			const FName Action = Remappable[Index];
+			List->AddSlot().AutoHeight().Padding(0, 1)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(TextColor).Text(FText::FromString(FRueUserSettings::ActionLabel(Action)))]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0)
+				[
+					SNew(SBox).MinDesiredWidth(74.0f * TextScale)
+					[
+						SNew(SButton).IsFocusable(false).ButtonColorAndOpacity(ButtonColor).ContentPadding(FMargin(6.0f, 2.0f))
+						.ToolTipText(LOCTEXT("ChangeKeyTip", "Change this key: click, then press the new key (Esc cancels)"))
+						.OnClicked_Lambda([this, Action]() { BeginKeyCapture(Action); return FReply::Handled(); })
+						[
+							// While waiting, the button says so in words (not only by colour).
+							SNew(STextBlock).Font(Font(10, true)).Justification(ETextJustify::Center)
+							.Text_Lambda([this, Action]() { return CapturingAction == Action ? LOCTEXT("PressKey", "press a key") : KeyName(Action); })
+							.ColorAndOpacity_Lambda([this, Action]() { return FSlateColor(CapturingAction == Action ? AlertAmber : TextColor); })
+						]
+					]
+				]
+			];
+		}
+		Columns->AddSlot().FillWidth(1.0f).Padding(Column == 0 ? FMargin(0, 0, 10, 0) : FMargin(10, 0, 0, 0))[List];
 	}
+	Rows->AddSlot().AutoHeight()[Columns];
+
 	const URueUserSettingsSubsystem* Subsystem = UserSettingsOf(Controller);
-	FString Notes = FString::Printf(TEXT("Saved automatically to %s. Keys: add a \"keyBindings\" object there (for example \"Pause\": \"P\") to remap a keyboard key (applied at the next start). Remappable: %s."),
-		*(TEXT("Saved/") + FPaths::GetCleanFilename(Subsystem ? Subsystem->GetFilePath() : FString(TEXT("rue_user_settings.json")))), *Remappable);
+	FString Notes = FString::Printf(TEXT("Saved automatically to %s (keys too, under \"keyBindings\")."),
+		*(TEXT("Saved/") + FPaths::GetCleanFilename(Subsystem ? Subsystem->GetFilePath() : FString(TEXT("rue_user_settings.json")))));
 	if (Subsystem && !Subsystem->GetLoadWarnings().IsEmpty())
 	{
 		Notes += TEXT("\nProblems in the file (defaults used): ") + FString::Join(Subsystem->GetLoadWarnings(), TEXT("; "));
 	}
 	Rows->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true).Text(FText::FromString(Notes))];
-	return MakePanel(Rows);
+	return MakePanel(SNew(SScrollBox) + SScrollBox::Slot()[Rows]);
 }
 
 TSharedRef<SWidget> SRueMainOverlay::MakeTab(const FText& Label, int32 Index)
@@ -537,6 +668,33 @@ void SRueMainOverlay::RebuildEventList()
 		const double Days = (Eclipse.GreatestSecondsSinceJ2000 - Now) / 86400.0;
 		const FString When = FMath::Abs(Days) < 1.0 ? FString(TEXT("today")) : Days > 0.0 ? FString::Printf(TEXT("in %.0f d"), Days) : FString::Printf(TEXT("%.0f d ago"), -Days);
 		const FString Title = FString::Printf(TEXT("%s %s"), LexToString(Eclipse.Type), Eclipse.Kind == ERueEclipseKind::Solar ? TEXT("solar") : TEXT("lunar"));
+		// M10: where a solar eclipse is seen on the ground (greatest eclipse; for central eclipses the duration and path width).
+		FString Ground;
+		if (Eclipse.Kind == ERueEclipseKind::Solar)
+		{
+			const FRueSolarEclipseGround& G = Simulation->GetSolarEclipseGround(Eclipse);
+			auto Coordinate = [](double Rad, const TCHAR* Positive, const TCHAR* Negative)
+			{
+				return FString::Printf(TEXT("%.1f°%s"), FMath::Abs(FMath::RadiansToDegrees(Rad)), Rad >= 0.0 ? Positive : Negative);
+			};
+			if (!G.bValid)
+			{
+				Ground = TEXT("Ground track: needs UTC (1972 onward)");
+			}
+			else if (G.bCentral)
+			{
+				const int32 Seconds = FMath::RoundToInt(G.CentralDurationS);
+				Ground = FString::Printf(TEXT("Greatest at %s %s, Sun %.0f° up  ·  %dm%02ds  ·  path %.0f km%s"),
+					*Coordinate(G.LatitudeRad, TEXT("N"), TEXT("S")), *Coordinate(G.LongitudeRad, TEXT("E"), TEXT("W")), FMath::RadiansToDegrees(G.SunAltitudeRad),
+					Seconds / 60, Seconds % 60, G.PathWidthM / 1000.0, G.bEstimatedUt1 ? TEXT(" (estimated UT1)") : TEXT(""));
+			}
+			else
+			{
+				Ground = FString::Printf(TEXT("Greatest at %s %s (Sun on the horizon)  ·  magnitude %.3f%s"),
+					*Coordinate(G.LatitudeRad, TEXT("N"), TEXT("S")), *Coordinate(G.LongitudeRad, TEXT("E"), TEXT("W")), G.Magnitude,
+					G.bEstimatedUt1 ? TEXT(" (estimated UT1)") : TEXT(""));
+			}
+		}
 		const FString Detail = Eclipse.Kind == ERueEclipseKind::Solar
 			? FString::Printf(TEXT("%s  ·  gamma %.3f  ·  %s"), *Universe->GetLeapSeconds().FormatUtc(Eclipse.GreatestSecondsSinceJ2000).Left(16), Eclipse.Gamma, *When)
 			: FString::Printf(TEXT("%s  ·  umbral mag. %.2f  ·  %s"), *Universe->GetLeapSeconds().FormatUtc(Eclipse.GreatestSecondsSinceJ2000).Left(16), Eclipse.Magnitude, *When);
@@ -548,10 +706,12 @@ void SRueMainOverlay::RebuildEventList()
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(Days < 0.0 ? SecondaryText : TextColor).Text(FText::FromString(Title))]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(8)).ColorAndOpacity(SecondaryText).Text(FText::FromString(Detail))]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(8)).ColorAndOpacity(SecondaryText).AutoWrapText(true)
+					.Visibility(Ground.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(Ground))]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[MakeButton(LOCTEXT("GoEvent", "Go"), [Weak, Eclipse]() { if (Weak.IsValid()) { Weak->GoToEclipse(Eclipse); } },
-				LOCTEXT("GoEventTip", "Jump to the greatest eclipse (time paused) and frame it"))]
+				LOCTEXT("GoEventTip", "Jump to the greatest eclipse (time paused) and frame it; a central eclipse's path is drawn on Earth"))]
 		];
 	}
 }
@@ -588,6 +748,10 @@ void SRueMainOverlay::SetTextScale(float Scale)
 void SRueMainOverlay::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+	if (!CapturingAction.IsNone() && !(Controller.IsValid() && Controller->IsSettingsPanelVisible()))
+	{
+		EndKeyCapture(FString()); // the panel was closed while waiting for a key
+	}
 	if (URueSimulationSubsystem* Simulation = SimulationOf(Controller))
 	{
 		if (Simulation->GetCatalogRevision() != ObjectListRevision)
@@ -808,8 +972,8 @@ void SRueMainOverlay::RebuildInspector()
 	TWeakObjectPtr<ARuePlayerController> Weak = Controller;
 	const FRueObjectId Id = InspectorShownId;
 	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Focus", "Focus"), [Weak, Id]() { if (Weak.IsValid()) { Weak->FocusOn(Id); } }, LOCTEXT("FocusTip", "F"))]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Deselect", "Deselect"), [Weak]() { if (Weak.IsValid()) { Weak->ClearSelection(); } }, LOCTEXT("DeselectTip", "Esc"))]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Focus", "Focus"), [Weak, Id]() { if (Weak.IsValid()) { Weak->FocusOn(Id); } }, KeyTip(TEXT("Focus")))]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("Deselect", "Deselect"), [Weak]() { if (Weak.IsValid()) { Weak->ClearSelection(); } }, KeyTip(TEXT("Clear")))]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[MakeButton(LOCTEXT("BookmarkSelected", "Bookmark view"), [Weak, Name = Model.Title]() { if (Weak.IsValid()) { Weak->AddBookmark(Name); } },
 			LOCTEXT("BookmarkSelectedTip", "Bookmarks the current camera view under this object's name"))];
 	if (bVisitable)
@@ -819,7 +983,7 @@ void SRueMainOverlay::RebuildInspector()
 	}
 	if (bHome)
 	{
-		Buttons->AddSlot().AutoWidth()[MakeButton(LOCTEXT("GoHome", "Sol"), [Weak]() { if (Weak.IsValid()) { Weak->ReturnToSol(); } }, LOCTEXT("GoHomeTip", "Home"))];
+		Buttons->AddSlot().AutoWidth()[MakeButton(LOCTEXT("GoHome", "Sol"), [Weak]() { if (Weak.IsValid()) { Weak->ReturnToSol(); } }, KeyTip(TEXT("HomeSystem")))];
 	}
 	Inspector->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Buttons];
 

@@ -59,6 +59,7 @@ namespace
 	// M7 blocks for objects outside the star system (ADR-025).
 	const TCHAR* const AstrometryKeys[] = {
 		TEXT("referenceFrame"), TEXT("rightAscensionRad"), TEXT("declinationRad"), TEXT("distanceM"), TEXT("distanceUncertaintyM"),
+		TEXT("properMotionRaCosDecRadPerS"), TEXT("properMotionDecRadPerS"), TEXT("positionEpochSecondsSinceJ2000"),
 		TEXT("classification"), TEXT("source") };
 	const TCHAR* const PhotometryKeys[] = { TEXT("apparentMagnitudeV"), TEXT("classification"), TEXT("source") };
 	const TCHAR* const MorphologyKeys[] = {
@@ -928,6 +929,20 @@ namespace
 			if (ReadNumber(*Block, TEXT("distanceUncertaintyM"), P, Astrometry.DistanceUncertaintyM) && Astrometry.DistanceUncertaintyM.IsSet())
 			{
 				Require(*Astrometry.DistanceUncertaintyM >= 0.0, Field(P, TEXT("distanceUncertaintyM")), TEXT("must be >= 0"));
+			}
+			// M10 proper motion: both components and the position epoch, or none of them.
+			ReadNumber(*Block, TEXT("properMotionRaCosDecRadPerS"), P, Astrometry.ProperMotionRaCosDecRadPerS);
+			ReadNumber(*Block, TEXT("properMotionDecRadPerS"), P, Astrometry.ProperMotionDecRadPerS);
+			ReadNumber(*Block, TEXT("positionEpochSecondsSinceJ2000"), P, Astrometry.PositionEpochSecondsSinceJ2000);
+			const int32 MotionFields = int32(Astrometry.ProperMotionRaCosDecRadPerS.IsSet()) + int32(Astrometry.ProperMotionDecRadPerS.IsSet())
+				+ int32(Astrometry.PositionEpochSecondsSinceJ2000.IsSet());
+			Require(MotionFields == 0 || MotionFields == 3, Field(P, TEXT("properMotionRaCosDecRadPerS")),
+				TEXT("a proper motion needs both components and positionEpochSecondsSinceJ2000"));
+			if (MotionFields == 3)
+			{
+				// 1e-11 rad/s is about 65 arcsec/yr (1 mas/yr = 1.54e-16 rad/s); the fastest known star (Barnard's) moves 10.3 arcsec/yr.
+				const double Rate = FMath::Sqrt(FMath::Square(*Astrometry.ProperMotionRaCosDecRadPerS) + FMath::Square(*Astrometry.ProperMotionDecRadPerS));
+				Require(Rate < 1.0e-11, Field(P, TEXT("properMotionRaCosDecRadPerS")), TEXT("proper motion above 1e-11 rad/s (65 arcsec/yr) is not plausible for a star"));
 			}
 			ReadClassification(*Block, P, Sourced.Classification);
 			ReadProvenance(*Block, P, Sourced.Source);

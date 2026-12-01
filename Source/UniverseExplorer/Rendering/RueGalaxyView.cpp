@@ -167,6 +167,47 @@ void ARueGalaxyView::FillLayer(FLayer& Layer, const TArray<float>& CustomData)
 	Component->SetVisibility(true);
 }
 
+void ARueGalaxyView::PackCatalogStars(double SecondsSinceJ2000, TArray<float>& OutData) const
+{
+	const URueUniverseSubsystem* Universe = GetUniverse();
+	const FRueStarCatalog& Catalog = Universe->GetStarCatalog();
+	const FRueGalacticFrame& Frame = Universe->GetGalacticFrame();
+	const Rue::Galactic::FRueRotation3& EclipticToGc = Frame.GetEclipticToGalactocentric();
+	const Rue::Galactic::FRueRotation3& IcrsToGc = Frame.GetIcrsToGalactocentric();
+	OutData.Reset(Catalog.GetStars().Num() * FloatsPerInstance);
+	for (const FRueCatalogStar& Star : Catalog.GetStars())
+	{
+		// The luminosity is fixed by the catalogue magnitude and distance; the distance changes (slightly) with the motion.
+		const FVector3d OffsetPc = IcrsToGc.Apply(Catalog.IcrsPositionPcAt(Star, SecondsSinceJ2000));
+		PackInstance(OutData, GalactocentricToUnreal(EclipticToGc, OffsetPc), FRueStarCatalog::LuminositySolarV(Star.ApparentMagnitudeV, Star.DistancePc), 0.0,
+			FRueStarCatalog::ColorFromBV(Star.ColorIndexBV));
+	}
+}
+
+void ARueGalaxyView::UpdateCatalogStars()
+{
+	const URueUniverseSubsystem* Universe = GetUniverse();
+	const double NowRealS = FPlatformTime::Seconds();
+	if (CatalogLayer == INDEX_NONE || !Universe || NowRealS < NextCatalogCheckRealS)
+	{
+		return;
+	}
+	NextCatalogCheckRealS = NowRealS + 0.25;
+	const double TimeS = Universe->GetSimulationSecondsSinceJ2000();
+	if (FMath::Abs(TimeS - CatalogStarsTimeS) < CatalogRepackSeconds)
+	{
+		return;
+	}
+	TArray<float> Data;
+	PackCatalogStars(TimeS, Data);
+	FLayer& Layer = Layers[CatalogLayer];
+	if (Layer.Component && Data.Num() == Layer.Instances * FloatsPerInstance && Layer.Instances > 0)
+	{
+		Layer.Component->SetCustomData(0, Layer.Instances - 1, MakeArrayView(Data.GetData(), Data.Num()), true);
+		CatalogStarsTimeS = TimeS;
+	}
+}
+
 bool ARueGalaxyView::CreateLayers()
 {
 	URueUniverseSubsystem* Universe = GetUniverse();
@@ -246,23 +287,19 @@ bool ARueGalaxyView::CreateLayers()
 	}
 
 	// 3) The real naked-eye sky (M8): Hipparcos stars brighter than V 6.5, anchored at the Sun. The
-	//    luminosity reproduces the catalogue's V magnitude from the Sun; colour from B-V.
+	//    luminosity reproduces the catalogue's V magnitude from the Sun; colour from B-V. M10: placed at
+	//    the simulation date by their proper motions (UpdateCatalogStars follows the clock).
 	if (Universe->GetStarCatalog().IsValid())
 	{
-		const Rue::Galactic::FRueRotation3& IcrsToGc = Frame.GetIcrsToGalactocentric();
-		Data.Reset(Universe->GetStarCatalog().GetStars().Num() * FloatsPerInstance);
-		for (const FRueCatalogStar& Star : Universe->GetStarCatalog().GetStars())
-		{
-			const FVector3d OffsetPc = IcrsToGc.Apply(Rue::Galactic::IcrsDirection(Star.RightAscensionRad, Star.DeclinationRad)) * Star.DistancePc;
-			PackInstance(Data, GalactocentricToUnreal(EclipticToGc, OffsetPc), FRueStarCatalog::LuminositySolarV(Star.ApparentMagnitudeV, Star.DistancePc), 0.0,
-				FRueStarCatalog::ColorFromBV(Star.ColorIndexBV));
-		}
+		CatalogStarsTimeS = Universe->GetSimulationSecondsSinceJ2000();
+		PackCatalogStars(CatalogStarsTimeS, Data);
 		FLayer& Catalog = AddLayer(ELayerKind::DeepSky, TEXT("CatalogStars"), StarExposure, 1.3f, StarMaxPixels);
 		Catalog.Material->SetScalarParameterValue(TEXT("BoostSlope"), StarBoostSlope);
 		Catalog.AnchorPc = Frame.GetSunPositionPc();
 		Catalog.bCatalogStars = true;
 		FillLayer(Catalog, Data);
 		Stats.StarInstances += Catalog.Instances;
+		CatalogLayer = Layers.Num() - 1;
 	}
 
 	// 4) The Sun as a galaxy point, shown while another star system is loaded.
@@ -640,6 +677,7 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 	const FVector3d CameraSystemM = Pawn->GetCameraPositionM();
 	const FVector3d CameraPc = Universe->SystemToGalactocentricPc(CameraSystemM);
 	UpdateBands(CameraPc);
+	UpdateCatalogStars();
 
 	const bool bEnabled = CVarGalaxyEnable.GetValueOnGameThread() != 0;
 	const double PixelsPerRad = PixelsPerRadian();

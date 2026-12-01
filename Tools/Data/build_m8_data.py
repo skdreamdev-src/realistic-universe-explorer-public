@@ -5,6 +5,8 @@ Outputs:
   Content/Data/Catalogs/bright_stars.json         Hipparcos stars V < 6.5, compact (the real night sky)
   Content/Data/Catalogs/named_stars.json          IAU-named bright stars as a schema-v2 dataset (search, inspector)
   Data/TestVectors/nasa_eclipses_2021_2030.json   NASA/GSFC eclipse catalogue (eclipse-finder validation)
+  Data/TestVectors/simbad_high_pm_j2000.json      SIMBAD J2000 positions of six high-proper-motion stars (M10)
+  Data/TestVectors/nasa_solar_eclipse_ground_2021_2030.json   NASA Five Millennium Catalog rows (M10 eclipse paths)
   Content/Data/Ephemerides/moon_geocentric_1950_2050.json  JPL Horizons daily geocentric Moon states (tabulated ephemeris)
   Data/Reports/m8_import_report.md
 
@@ -20,7 +22,7 @@ import sys
 from pathlib import Path
 
 GENERATOR = "Tools/Data/build_m8_data.py"
-VERSION = "1.1.0"  # 1.1.0: tabulated Moon ephemeris
+VERSION = "1.2.0"  # 1.1.0: tabulated Moon ephemeris; 1.2.0: Hipparcos proper motions, SIMBAD J2000 and eclipse-ground test vectors (M10)
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "Data" / "Sources" / "m8"
 PARSEC_M = 648000.0 / math.pi * 149597870700.0
@@ -119,6 +121,49 @@ def build_eclipses(manifest, report):
     report.append(f"- Eclipse test vectors: {len(solar)} solar and {len(lunar)} lunar eclipses (2021-2030).")
 
 
+def build_eclipse_ground(manifest, report):
+    """Greatest-eclipse ground data 2021-2030 from the Five Millennium Catalog (Espenak & Meeus)."""
+    entry = manifest["nasa_solar_eclipse_catalog_2001_2100.html"]
+    plain = html.unescape(re.sub(r"<[^>]+>", "", (SOURCES / "nasa_solar_eclipse_catalog_2001_2100.html").read_text(encoding="utf-8", errors="replace")))
+    row = re.compile(r"^\s*(\d{5})\s+(\d{4}) (" + "|".join(MONTHS) + r") (\d{2})\s+(\d{2}):(\d{2}):(\d{2})\s+(-?\d+)\s+(-?\d+)\s+(\d+)\s+"
+                     r"([PATH][A-Za-z0-9+\-]*)\s+(\S+)\s+(-?\d\.\d{4})\s+(\d\.\d{4})\s+(\d+)([NS])\s+(\d+)([EW])\s+(\d+)"
+                     r"(?:\s+(\d+)\s+(\d{2})m(\d{2})s)?\s*$")
+    vectors = []
+    for line in plain.splitlines():
+        m = row.match(line)
+        if not m or not ("2021" <= m.group(2) <= "2030"):
+            continue
+        g = m.groups()
+        jd_td = jd_from_calendar(int(g[1]), MONTHS[g[2]], int(g[3]) + (int(g[4]) + int(g[5]) / 60 + int(g[6]) / 3600) / 24)
+        vector = {
+            "catalogNumber": int(g[0]), "dateTd": f"{g[1]}-{MONTHS[g[2]]:02d}-{g[3]}T{g[4]}:{g[5]}:{g[6]}",
+            "secondsSinceJ2000Td": round((jd_td - J2000_JD) * 86400.0, 3), "deltaTS": int(g[7]), "type": g[10],
+            "gamma": float(g[12]), "magnitude": float(g[13]),
+            "latitudeDeg": int(g[14]) * (1 if g[15] == "N" else -1), "longitudeDeg": int(g[16]) * (1 if g[17] == "E" else -1),
+            "sunAltitudeDeg": int(g[18]),
+        }
+        if g[19] is not None:
+            vector["pathWidthKm"] = int(g[19])
+            vector["centralDurationS"] = int(g[20]) * 60 + int(g[21])
+        vectors.append(vector)
+    if len(vectors) != 22:
+        fail(f"expected 22 solar eclipses 2021-2030 in the Five Millennium Catalog, got {len(vectors)}")
+    out = {
+        "schema": "rue.test-vectors.solar-eclipse-ground", "schemaVersion": 1,
+        "description": "Greatest eclipse of every solar eclipse 2021-2030: gamma and magnitude (4 decimals), the greatest-eclipse point "
+                       "(whole degrees; longitudes east positive), the Sun's altitude there, and for central eclipses the path width and the "
+                       "central duration. Computed by NASA with predicted Delta T (deltaTS).",
+        "generator": {"script": GENERATOR, "version": VERSION},
+        "source": provenance(entry, "Five Millennium Catalog of Solar Eclipses: 2001 to 2100 (F. Espenak and J. Meeus, NASA/GSFC)",
+                             "SEcat5/SE2001-2100", "NASA eclipse predictions by Fred Espenak (NASA/GSFC); credit as requested on the site.",
+                             "deg, km, s", "geodetic (WGS 84 class)", "TD", "Copied as published; sign of latitude N+, longitude E+."),
+        "vectors": vectors,
+    }
+    (ROOT / "Data" / "TestVectors" / "nasa_solar_eclipse_ground_2021_2030.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    central = sum(1 for v in vectors if "pathWidthKm" in v)
+    report.append(f"- Eclipse ground vectors: {len(vectors)} solar eclipses 2021-2030 ({central} central) from the Five Millennium Catalog.")
+
+
 def hermite(p0, v0, p1, v1, h, s):
     """Cubic Hermite interpolation at fraction s of an interval of length h (positions and velocities)."""
     h00, h10, h01, h11 = 2 * s**3 - 3 * s**2 + 1, s**3 - 2 * s**2 + s, -2 * s**3 + 3 * s**2, s**3 - s**2
@@ -176,6 +221,11 @@ def parse_float(text):
     return float(text) if text else None
 
 
+# Hipparcos epoch J1991.25 in seconds from J2000 (TT; Julian years of 365.25 d).
+HIPPARCOS_EPOCH_S = (1991.25 - 2000.0) * 365.25 * 86400.0
+MAS_PER_YEAR_TO_RAD_PER_S = math.radians(1.0 / 3.6e6) / (365.25 * 86400.0)
+
+
 def build_stars(manifest, report):
     entry = manifest["hipparcos_v6.5.tsv"]
     stars = {}
@@ -183,25 +233,28 @@ def build_stars(manifest, report):
         if line.startswith("#") or not line.strip() or not re.match(r"\s*\d", line):
             continue
         cells = line.split("\t")
-        if len(cells) < 7:
+        if len(cells) < 9:
             continue
-        hip, ra, dec, vmag, plx, eplx, bv = (c.strip() for c in cells[:7])
+        hip, ra, dec, vmag, plx, eplx, bv, pmra, pmde = (c.strip() for c in cells[:9])
         if not (hip and ra and dec and vmag):
             continue
-        stars[int(hip)] = [int(hip), float(ra), float(dec), float(vmag), parse_float(plx), parse_float(eplx), parse_float(bv)]
+        stars[int(hip)] = [int(hip), float(ra), float(dec), float(vmag), parse_float(plx), parse_float(eplx), parse_float(bv),
+                           parse_float(pmra), parse_float(pmde)]
     if len(stars) < 8000:
         fail(f"only {len(stars)} Hipparcos stars parsed")
     rows = [stars[k] for k in sorted(stars)]
     catalog = {
-        "schema": "rue.star-catalog", "schemaVersion": 1,
+        "schema": "rue.star-catalog", "schemaVersion": 2,
         "catalogId": "rue.bright-stars.hipparcos",
         "description": "Stars brighter than V = 6.5 from the Hipparcos Catalogue: the real naked-eye sky. Positions ICRS at epoch J1991.25 "
-                       "(proper motion not applied); distance from parallax where it is reliable.",
+                       "with proper motions (mu_alpha* = mu_alpha cos delta), applied at runtime as linear space motion "
+                       "(the catalogue has no radial velocities); distance from parallax where it is reliable.",
+        "positionEpochSecondsSinceJ2000": HIPPARCOS_EPOCH_S,
         "limitingMagnitudeV": 6.5,
         "generator": {"script": GENERATOR, "version": VERSION},
-        "source": provenance(entry, "Hipparcos Catalogue, ESA 1997 (VizieR I/239/hip_main)", "Vmag < 6.5; HIP, RAICRS, DEICRS, Vmag, Plx, e_Plx, B-V",
-                             VIZIER_LICENSE, "deg, mag, mas", "ICRS", "J1991.25", "Copied as published; null where the catalogue has no value."),
-        "columns": ["hip", "raDeg", "decDeg", "vmag", "parallaxMas", "parallaxErrorMas", "bv"],
+        "source": provenance(entry, "Hipparcos Catalogue, ESA 1997 (VizieR I/239/hip_main)", "Vmag < 6.5; HIP, RAICRS, DEICRS, Vmag, Plx, e_Plx, B-V, pmRA, pmDE",
+                             VIZIER_LICENSE, "deg, mag, mas, mas/yr", "ICRS", "J1991.25", "Copied as published; null where the catalogue has no value."),
+        "columns": ["hip", "raDeg", "decDeg", "vmag", "parallaxMas", "parallaxErrorMas", "bv", "pmRaCosDecMasPerYr", "pmDecMasPerYr"],
         "rows": rows,
     }
     path = ROOT / "Content" / "Data" / "Catalogs" / "bright_stars.json"
@@ -229,16 +282,22 @@ def build_stars(manifest, report):
         if hip in seen:
             continue
         seen.add(hip)
-        _, ra, dec, vmag, plx, eplx, _ = stars[hip]
+        _, ra, dec, vmag, plx, eplx, _, pmra, pmde = stars[hip]
         if plx is None or plx <= 0.0:
             continue
         distance_pc = 1000.0 / plx
         astrometry = {
             "referenceFrame": "icrs", "rightAscensionRad": math.radians(ra), "declinationRad": math.radians(dec),
             "distanceM": distance_pc * PARSEC_M, "classification": "derived",
-            "source": provenance(entry, "Hipparcos Catalogue, ESA 1997 (VizieR I/239)", f"HIP {hip}", VIZIER_LICENSE, "deg, mas", "ICRS", "J1991.25",
-                                 f"Distance = 1000 / parallax ({plx} mas) pc; position at J1991.25, proper motion not applied."),
+            "source": provenance(entry, "Hipparcos Catalogue, ESA 1997 (VizieR I/239)", f"HIP {hip}", VIZIER_LICENSE, "deg, mas, mas/yr", "ICRS", "J1991.25",
+                                 f"Distance = 1000 / parallax ({plx} mas) pc; position at J1991.25"
+                                 + (f"; proper motion ({pmra}, {pmde}) mas/yr converted to rad/s (linear space motion, no radial velocity)."
+                                    if pmra is not None and pmde is not None else "; no proper motion in the catalogue.")),
         }
+        if pmra is not None and pmde is not None:
+            astrometry["properMotionRaCosDecRadPerS"] = pmra * MAS_PER_YEAR_TO_RAD_PER_S
+            astrometry["properMotionDecRadPerS"] = pmde * MAS_PER_YEAR_TO_RAD_PER_S
+            astrometry["positionEpochSecondsSinceJ2000"] = HIPPARCOS_EPOCH_S
         if eplx is not None:
             astrometry["distanceUncertaintyM"] = distance_pc * min(eplx / plx, 10.0) * PARSEC_M
         objects.append({
@@ -253,7 +312,7 @@ def build_stars(manifest, report):
     dataset = {
         "schemaVersion": 2, "datasetId": "rue.named-stars.hipparcos", "classification": "observed",
         "description": "Bright stars with IAU names (positions, parallax distances and V magnitudes from Hipparcos).",
-        "epoch": "J1991.25 (Hipparcos positions, ICRS)",
+        "epoch": "J1991.25 (Hipparcos positions, ICRS; proper motion applied at runtime)",
         "generator": {"script": GENERATOR, "version": VERSION},
         "source": provenance(entry, "Hipparcos Catalogue (ESA 1997) and IAU Catalog of Star Names", "I/239 + IAU-CSN", VIZIER_LICENSE, "deg, mas, mag", "ICRS", "J1991.25", "See the import report."),
         "notes": ["This research has made use of the VizieR catalogue access tool, CDS, Strasbourg (Ochsenbein et al. 2000).",
@@ -262,8 +321,46 @@ def build_stars(manifest, report):
     }
     (ROOT / "Content" / "Data" / "Catalogs" / "named_stars.json").write_text(json.dumps(dataset, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     with_parallax = sum(1 for r in rows if r[4] is not None and r[4] > 0 and r[5] is not None and r[5] < 0.5 * r[4])
-    report.append(f"- Bright stars: {len(rows)} Hipparcos stars with V < 6.5 ({with_parallax} with parallax better than 50%); "
+    with_pm = sum(1 for r in rows if r[7] is not None and r[8] is not None)
+    fastest = max(rows, key=lambda r: math.hypot(r[7] or 0.0, r[8] or 0.0))
+    report.append(f"- Bright stars: {len(rows)} Hipparcos stars with V < 6.5 ({with_parallax} with parallax better than 50%, "
+                  f"{with_pm} with proper motion; fastest HIP {fastest[0]} at {math.hypot(fastest[7], fastest[8]) / 1000.0:.2f} arcsec/yr); "
                   f"{len(objects)} carry an IAU name.")
+    build_pm_vectors(manifest, report, stars)
+
+
+def build_pm_vectors(manifest, report, stars):
+    """SIMBAD J2000 positions (mostly Gaia EDR3, propagated by SIMBAD): independent checks of the proper-motion propagation."""
+    entry = manifest["simbad_high_pm_j2000.tsv"]
+    vectors = []
+    lines = (SOURCES / "simbad_high_pm_j2000.tsv").read_text(encoding="utf-8").splitlines()
+    if not lines or not lines[0].startswith("id\t"):
+        fail("simbad_high_pm_j2000.tsv: unexpected header")
+    for line in lines[1:]:
+        cells = [c.strip().strip('"') for c in line.split("\t")]
+        if len(cells) < 7 or not cells[0].startswith("HIP "):
+            continue
+        hip = int(cells[0][4:])
+        if hip not in stars:
+            fail(f"SIMBAD vector HIP {hip} is not in the bright-star catalogue")
+        hip_row = stars[hip]
+        vectors.append({"hip": hip, "simbadId": cells[1], "raDegJ2000": float(cells[2]), "decDegJ2000": float(cells[3]),
+                        "simbadPmRaCosDecMasPerYr": float(cells[4]), "simbadPmDecMasPerYr": float(cells[5]), "coordinateBibcode": cells[6],
+                        "hipparcosPmRaCosDecMasPerYr": hip_row[7], "hipparcosPmDecMasPerYr": hip_row[8]})
+    if len(vectors) != 6:
+        fail(f"expected 6 SIMBAD vectors, got {len(vectors)}")
+    out = {
+        "schema": "rue.test-vectors.proper-motion", "schemaVersion": 1,
+        "description": "ICRS positions at epoch J2000.0 of six bright high-proper-motion stars from SIMBAD (basic.ra/dec). The Hipparcos "
+                       "J1991.25 positions propagated 8.75 years must land on them; the unpropagated positions are 9 to 61 arcsec away.",
+        "generator": {"script": GENERATOR, "version": VERSION},
+        "source": provenance(entry, "SIMBAD astronomical database (CDS, Strasbourg; Wenger et al. 2000)", "basic.ra, basic.dec, basic.pmra, basic.pmdec",
+                             "SIMBAD: free use with acknowledgement (CDS).", "deg, mas/yr", "ICRS", "J2000", "Copied as published."),
+        "vectors": vectors,
+    }
+    path = ROOT / "Data" / "TestVectors" / "simbad_high_pm_j2000.json"
+    path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    report.append(f"- Proper-motion test vectors: {len(vectors)} SIMBAD J2000 positions ({', '.join(sorted({v['coordinateBibcode'] for v in vectors}))}).")
 
 
 def main():
@@ -271,6 +368,7 @@ def main():
     report = ["# M8 data import report", "", f"Generator: `{GENERATOR}` {VERSION}; sources in `Data/Sources/m8/manifest.json`.", ""]
     build_leap_seconds(manifest, report)
     build_eclipses(manifest, report)
+    build_eclipse_ground(manifest, report)
     build_stars(manifest, report)
     build_moon_table(manifest, report)
     report += ["", "Mean temperatures and J2000 state vectors are added to the solar-system catalog by `Tools/Data/build_solar_system_catalog.py` 1.1.0."]

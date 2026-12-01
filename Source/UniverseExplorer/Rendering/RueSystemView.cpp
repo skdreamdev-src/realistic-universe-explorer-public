@@ -102,6 +102,8 @@ ARueSystemView::ARueSystemView()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	OrbitLines = CreateDefaultSubobject<ULineBatchComponent>(TEXT("OrbitLines"));
 	OrbitLines->SetupAttachment(RootComponent);
+	EclipsePathLines = CreateDefaultSubobject<ULineBatchComponent>(TEXT("EclipsePathLines"));
+	EclipsePathLines->SetupAttachment(RootComponent);
 	Starfield = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Starfield"));
 	Starfield->SetupAttachment(RootComponent);
 	Starfield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -590,6 +592,46 @@ void ARueSystemView::Tick(float DeltaSeconds)
 
 	UpdateSurfacePatch(CameraM);
 	UpdateOrbitLines(CameraM, SelectedIndex);
+	UpdateEclipsePath(CameraM);
+}
+
+void ARueSystemView::UpdateEclipsePath(const FVector3d& CameraPositionM)
+{
+	EclipsePathLines->Flush();
+	EclipsePathSegments = 0;
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	const double Time = Simulation->GetStatesTime();
+	const FRueSolarEclipseGround* Path = Simulation->FindActiveEclipsePath(Time);
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const int32 EarthIndex = Path ? Ephemeris.FindIndex(Simulation->GetEclipseSource().GetPlanetId()) : INDEX_NONE;
+	if (!Path || EarthIndex == INDEX_NONE || !Ephemeris.GetRecord(EarthIndex).Rotation.IsSet())
+	{
+		return;
+	}
+	const FRueBodyState& Earth = Simulation->GetStates()[EarthIndex];
+	const FRueRotationElements& Rotation = Ephemeris.GetRecord(EarthIndex).Rotation->Value;
+	// Drawn like the globe itself: placed at the planet's scaled-space position, offsets scaled with it,
+	// so the line stays on the rendered surface at any distance. Each point is fixed on the ground: its
+	// body-fixed position at its own instant, shown with Earth's current orientation, 0.2% above the surface.
+	const Rue::ScaledSpace::FPlacement Centre = Rue::ScaledSpace::Place(Earth.PositionM - CameraPositionM);
+	const double UnitsPerMetre = Centre.SizeScale * 100.0;
+	TArray<FBatchedLine> Lines;
+	FVector Previous = FVector::ZeroVector;
+	for (int32 Point = 0; Point < Path->CentralLineTimes.Num(); ++Point)
+	{
+		const FVector3d BodyFixed = Rue::Rotation::BodyFixedToEclipticJ2000(Rotation, Path->CentralLineTimes[Point]).Inverse().RotateVector(Path->CentralLineEclipticM[Point]);
+		const FVector3d Offset = Earth.BodyToEcliptic.RotateVector(BodyFixed * 1.002);
+		const FVector Current = ToVector(Centre.PositionUU + Rue::ScaledSpace::DomainDirectionToUnreal(Offset) * UnitsPerMetre);
+		if (Point > 0)
+		{
+			// The part of the track the shadow has already crossed is drawn brighter.
+			const bool bCrossed = Path->CentralLineTimes[Point] <= Time;
+			Lines.Emplace(Previous, Current, bCrossed ? FLinearColor(1.0f, 0.55f, 0.15f, 1.0f) : FLinearColor(0.95f, 0.72f, 0.29f, 0.55f), 0.0f, 0.0f, SDPG_World);
+		}
+		Previous = Current;
+	}
+	EclipsePathSegments = Lines.Num();
+	EclipsePathLines->DrawLines(Lines);
 }
 
 void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)

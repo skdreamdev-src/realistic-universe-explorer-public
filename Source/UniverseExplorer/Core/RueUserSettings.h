@@ -54,7 +54,10 @@ struct UNIVERSEEXPLORER_API FRueUserSettings
 	 */
 	bool bEnhancedVisibility = true;
 	bool bNBodyGravity = false;
-	/** Keyboard key per remappable action (see RemappableActions); applied at the next start. */
+	/**
+	 * Keyboard key per remappable action (see RemappableActions). Only keys that differ from the
+	 * default are stored. Applied live by the player controller (M10; the settings panel rebinds them).
+	 */
 	TMap<FName, FKey> KeyBindings;
 
 	FString ToJson() const;
@@ -63,6 +66,25 @@ struct UNIVERSEEXPLORER_API FRueUserSettings
 
 	/** Single-key actions whose keyboard key can be remapped (movement axes keep WASD/QE). */
 	static TConstArrayView<FName> RemappableActions();
+	/** Readable name of a remappable action for the UI ("ToggleShip" -> "Ship"); the name itself for others. */
+	static FString ActionLabel(FName Action);
+	/** Default keyboard key of a remappable action (an invalid key for any other name). */
+	static FKey DefaultKey(FName Action);
+	/** Keyboard keys of the fixed bindings (WASD/QE movement, Z/C roll); no action can take them. */
+	static TConstArrayView<FKey> ReservedKeys();
+	/** The key that triggers a remappable action: the user's binding, else the default. */
+	FKey KeyFor(FName Action) const;
+	/** The remappable action whose current key is Key (NAME_None if none). */
+	FName ActionForKey(const FKey& Key) const;
+	/**
+	 * Empty when Action may use Key; otherwise the reason it may not: not a remappable action, not a
+	 * keyboard key, reserved for movement, or the current key of another action.
+	 */
+	FString ValidateBinding(FName Action, const FKey& Key) const;
+	/** Binds Action to Key after ValidateBinding (the default key removes the entry). Returns the error, empty on success. */
+	FString Rebind(FName Action, const FKey& Key);
+	/** Restores every default key binding (the other settings are kept). */
+	void ResetKeyBindings() { KeyBindings.Reset(); }
 
 	bool operator==(const FRueUserSettings& Other) const;
 };

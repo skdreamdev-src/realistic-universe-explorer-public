@@ -142,6 +142,19 @@ ERueUtcStatus FRueLeapSecondTable::TdbToUtc(double TdbSecondsSinceJ2000, FDateTi
 	return Utc > Expiry + FTimespan::FromDays(1.0) ? ERueUtcStatus::Estimated : ERueUtcStatus::Defined;
 }
 
+bool FRueLeapSecondTable::TtMinusUtcS(double TdbSecondsSinceJ2000, double& OutSeconds, bool& bOutEstimated) const
+{
+	FDateTime Utc;
+	const ERueUtcStatus Status = TdbToUtc(TdbSecondsSinceJ2000, Utc);
+	if (Status == ERueUtcStatus::BeforeUtc)
+	{
+		return false;
+	}
+	OutSeconds = TtMinusTaiS + TaiMinusUtcAt(Utc.GetModifiedJulianDay());
+	bOutEstimated = Status == ERueUtcStatus::Estimated;
+	return true;
+}
+
 FString FRueLeapSecondTable::FormatUtc(double TdbSecondsSinceJ2000) const
 {
 	FDateTime Utc;

@@ -1,5 +1,7 @@
 #include "Simulation/RueSimulationSubsystem.h"
 
+#include "Simulation/RueEclipseGround.h"
+
 #include "CoreGlobals.h"
 
 #include "Core/RueClockSubsystem.h"
@@ -60,6 +62,10 @@ void URueSimulationSubsystem::Refresh()
 			}
 		}
 		EclipseSource = FRueEclipseSource();
+		EclipseGrounds.Reset();
+		ActivePathSearchFromS = 1.0;
+		ActivePathSearchToS = 0.0;
+		ActivePathCandidates.Reset();
 		for (const TPair<int32, const FRueEphemerisTable*>& Binding : TableBindings)
 		{
 			if (EclipseSource.Initialize(Ephemeris, *Binding.Value))
@@ -158,6 +164,69 @@ const FRueEclipseSource& URueSimulationSubsystem::GetEclipseSource()
 {
 	Refresh();
 	return EclipseSource;
+}
+
+const FRueSolarEclipseGround& URueSimulationSubsystem::GetSolarEclipseGround(const FRueEclipse& Eclipse)
+{
+	Refresh();
+	const int64 Key = FMath::RoundToInt64(Eclipse.GreatestSecondsSinceJ2000);
+	if (const FRueSolarEclipseGround* Cached = EclipseGrounds.Find(Key))
+	{
+		return *Cached;
+	}
+	FRueSolarEclipseGround Ground;
+	const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const URueUniverseSubsystem* Universe = GameInstance ? GameInstance->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	if (Universe && EclipseSource.IsValid() && Eclipse.Kind == ERueEclipseKind::Solar)
+	{
+		const FRueLeapSecondTable& Leap = Universe->GetLeapSeconds();
+		Ground = Rue::EclipseGround::Compute(Eclipse,
+			[this](double T, FVector3d& Sun, FVector3d& Moon) { return EclipseSource.GetApparentPositions(T, Sun, Moon); },
+			[&Leap](double Tdb, double& OutUt1, bool& bOutEstimated)
+			{
+				double TtMinusUtc = 0.0;
+				if (!Leap.TtMinusUtcS(Tdb, TtMinusUtc, bOutEstimated))
+				{
+					return false;
+				}
+				OutUt1 = Tdb - TtMinusUtc; // UT1 ~ UTC (|UT1 - UTC| < 0.9 s)
+				return true;
+			},
+			EclipseSource.GetBodies());
+	}
+	return EclipseGrounds.Add(Key, MoveTemp(Ground));
+}
+
+const FRueSolarEclipseGround* URueSimulationSubsystem::FindActiveEclipsePath(double Time)
+{
+	Refresh();
+	if (!EclipseSource.IsValid() || !FMath::IsFinite(Time))
+	{
+		return nullptr;
+	}
+	if (Time < ActivePathSearchFromS || Time > ActivePathSearchToS)
+	{
+		// Search a two-day window once; within it, only the cached candidates are checked.
+		ActivePathSearchFromS = Time - 86400.0;
+		ActivePathSearchToS = Time + 86400.0;
+		ActivePathCandidates.Reset();
+		for (const FRueEclipse& Eclipse : EclipseSource.Find(ActivePathSearchFromS - 86400.0, ActivePathSearchToS + 86400.0))
+		{
+			if (Eclipse.Kind == ERueEclipseKind::Solar && GetSolarEclipseGround(Eclipse).bCentral)
+			{
+				ActivePathCandidates.Add(FMath::RoundToInt64(Eclipse.GreatestSecondsSinceJ2000));
+			}
+		}
+	}
+	for (const int64 Key : ActivePathCandidates)
+	{
+		const FRueSolarEclipseGround* Ground = EclipseGrounds.Find(Key);
+		if (Ground && Ground->CentralLineTimes.Num() > 1 && Time >= Ground->CentralLineTimes[0] - 1800.0 && Time <= Ground->CentralLineTimes.Last() + 1800.0)
+		{
+			return Ground;
+		}
+	}
+	return nullptr;
 }
 
 const FRueEphemerisTable* URueSimulationSubsystem::FindTableFor(int32 EphemerisIndex)

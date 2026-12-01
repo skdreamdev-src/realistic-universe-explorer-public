@@ -45,7 +45,7 @@ Galaxies, nebulae and clusters are placed by their sky position, not by an orbit
 
 | Block | Fields | Meaning |
 |---|---|---|
-| astrometry | referenceFrame (`icrs`), rightAscensionRad, declinationRad, distanceM, distanceUncertaintyM (optional) | ICRS J2000 position and distance from the Sun. Excludes `orbit` and `parentId`. Proper motions are not modelled |
+| astrometry | referenceFrame (`icrs`), rightAscensionRad, declinationRad, distanceM, distanceUncertaintyM (optional); M10 optional, all three or none: properMotionRaCosDecRadPerS, properMotionDecRadPerS, positionEpochSecondsSinceJ2000 | ICRS position and distance from the Sun. Excludes `orbit` and `parentId`. A proper motion (mu_alpha cos delta, mu_delta in rad/s; above 1e-11 rad/s is refused) moves the star from the position epoch as linear space motion (no radial velocity) |
 | photometry | apparentMagnitudeV | Integrated V magnitude |
 | morphology | model (barred-spiral, spiral, lenticular, elliptical, irregular, emission-nebula, planetary-nebula, supernova-remnant, open-cluster, globular-cluster), angularMajorAxisRad, angularMinorAxisRad, positionAngleRad, visualRadiusM | Size and orientation on the sky. The particle imagery generated from it is illustrative |
 
@@ -66,8 +66,10 @@ Other files (each strictly validated by its own loader, with provenance and gene
 |---|---|---|
 | `Content/Data/Time/leap_seconds.json` | `rue.leap-seconds` v1 | IERS TAI − UTC entries (`mjd`, `taiMinusUtcS`) since 1972-01-01 and the table's expiry |
 | `Content/Data/Ephemerides/moon_geocentric_1950_2050.json` | `rue.ephemeris-table` v1 | `body`, `center`, `referenceFrame`, `timeScale` (TDB), `startSecondsSinceJ2000`, `stepS`, `count`, `interpolation` (`cubic-hermite`), rows `[xM, yM, zM, vxMPerS, vyMPerS, vzMPerS]` |
-| `Content/Data/Catalogs/bright_stars.json` | `rue.star-catalog` v1 | Columns `hip, raDeg, decDeg, vmag, parallaxMas, parallaxErrorMas, bv` (null when absent); Hipparcos, V < 6.5, ICRS J1991.25 |
-| `Content/Data/Catalogs/named_stars.json` | schema v2 dataset | IAU-named stars as `star` objects with astrometry (1000 / parallax) and photometry; IDs `hip.<n>` |
+| `Content/Data/Catalogs/bright_stars.json` | `rue.star-catalog` v2 | Columns `hip, raDeg, decDeg, vmag, parallaxMas, parallaxErrorMas, bv, pmRaCosDecMasPerYr, pmDecMasPerYr` (null when absent) and `positionEpochSecondsSinceJ2000`; Hipparcos, V < 6.5, ICRS J1991.25. Version 1 (7 columns, no motion) is still read |
+| `Content/Data/Catalogs/named_stars.json` | schema v2 dataset | IAU-named stars as `star` objects with astrometry (1000 / parallax, proper motion since M10) and photometry; IDs `hip.<n>` |
+| `Data/TestVectors/simbad_high_pm_j2000.json` | `rue.test-vectors.proper-motion` v1 | SIMBAD J2000 positions and proper motions of six high-proper-motion stars, with the Hipparcos motions (tests only) |
+| `Data/TestVectors/nasa_solar_eclipse_ground_2021_2030.json` | `rue.test-vectors.solar-eclipse-ground` v1 | NASA Five Millennium Catalog rows 2021–2030: gamma, magnitude, greatest-eclipse latitude/longitude and Sun altitude, path width and central duration (tests only) |
 | `Content/Data/Catalogs/fictional_station.json` | schema v2 dataset | One `spacecraft` object, classified fictional, invented orbit around `earth` |
 
 ## Schema versioning

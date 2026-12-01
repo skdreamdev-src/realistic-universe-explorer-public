@@ -16,6 +16,8 @@
  * in the galactocentric frame by their origin in parsecs; their axes are always ecliptic J2000.
  * All functions are pure double-precision maths.
  */
+struct FRueAstrometry;
+
 namespace Rue::Galactic
 {
 	/** Row-major 3x3 rotation (rows are the target axes expressed in the source frame). */
@@ -43,6 +45,18 @@ namespace Rue::Galactic
 
 	/** Ecliptic J2000 -> ICRS rotation (inverse of the obliquity rotation in Rue::Rotation). */
 	UNIVERSEEXPLORER_API FRueRotation3 EclipticToIcrs();
+
+	/**
+	 * M10: ICRS position (pc, from the Sun) of a star DeltaS seconds after its catalogue epoch, by linear
+	 * space motion: the tangential velocity from the proper motion (mu_alpha* = mu_alpha cos delta, and
+	 * mu_delta, rad/s) at the catalogue distance. Without a radial velocity the distance changes only
+	 * through the tangential motion (second order); ESA 1997 Vol. 1 Sect. 1.5.5 gives the rigorous form.
+	 */
+	UNIVERSEEXPLORER_API FVector3d PropagateIcrsPc(double RightAscensionRad, double DeclinationRad, double DistancePc,
+		double ProperMotionRaCosDecRadPerS, double ProperMotionDecRadPerS, double DeltaS);
+
+	/** ICRS position (pc) of an astrometry block at a simulation time: propagated when it has a proper motion. */
+	UNIVERSEEXPLORER_API FVector3d AstrometryIcrsPc(const ::FRueAstrometry& Astrometry, double SecondsSinceJ2000);
 }
 
 /**

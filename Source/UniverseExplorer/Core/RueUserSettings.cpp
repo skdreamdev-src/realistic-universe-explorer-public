@@ -66,6 +66,99 @@ TConstArrayView<FName> FRueUserSettings::RemappableActions()
 	return MakeArrayView(Actions);
 }
 
+FString FRueUserSettings::ActionLabel(FName Action)
+{
+	static const TMap<FName, FString> Labels = {
+		{ TEXT("Focus"), TEXT("Focus selection") }, { TEXT("Clear"), TEXT("Deselect") }, { TEXT("Pause"), TEXT("Pause / play") },
+		{ TEXT("Faster"), TEXT("Faster time") }, { TEXT("Slower"), TEXT("Slower time") }, { TEXT("Reverse"), TEXT("Reverse time") },
+		{ TEXT("ToggleUi"), TEXT("Hide UI") }, { TEXT("ToggleOrbits"), TEXT("Orbit lines") }, { TEXT("ToggleLabels"), TEXT("Labels") },
+		{ TEXT("ToggleMode"), TEXT("Orbit / free camera") }, { TEXT("ToggleDebug"), TEXT("Developer overlay") }, { TEXT("ToggleShip"), TEXT("Ship") },
+		{ TEXT("Land"), TEXT("Land / lift-off") }, { TEXT("Bookmark"), TEXT("Bookmark view") }, { TEXT("Map"), TEXT("System map") },
+		{ TEXT("QuickSave"), TEXT("Quick save") }, { TEXT("QuickLoad"), TEXT("Quick load") }, { TEXT("NewSystem"), TEXT("New system") },
+		{ TEXT("HomeSystem"), TEXT("Back to Sol") }, { TEXT("GalaxyMap"), TEXT("Galaxy map") }, { TEXT("Boost"), TEXT("Boost") },
+		{ TEXT("Settings"), TEXT("Settings") } };
+	const FString* Label = Labels.Find(Action);
+	return Label ? *Label : Action.ToString();
+}
+
+FKey FRueUserSettings::DefaultKey(FName Action)
+{
+	// Keep in step with ARuePlayerController::CreateInputActions (the runtime polish scenario checks the mapping).
+	static const TMap<FName, FKey> Defaults = {
+		{ TEXT("Focus"), EKeys::F }, { TEXT("Clear"), EKeys::Escape }, { TEXT("Pause"), EKeys::SpaceBar }, { TEXT("Faster"), EKeys::Period },
+		{ TEXT("Slower"), EKeys::Comma }, { TEXT("Reverse"), EKeys::R }, { TEXT("ToggleUi"), EKeys::H }, { TEXT("ToggleOrbits"), EKeys::O },
+		{ TEXT("ToggleLabels"), EKeys::L }, { TEXT("ToggleMode"), EKeys::Tab }, { TEXT("ToggleDebug"), EKeys::F3 }, { TEXT("ToggleShip"), EKeys::V },
+		{ TEXT("Land"), EKeys::J }, { TEXT("Bookmark"), EKeys::B }, { TEXT("Map"), EKeys::M }, { TEXT("QuickSave"), EKeys::F5 },
+		{ TEXT("QuickLoad"), EKeys::F9 }, { TEXT("NewSystem"), EKeys::G }, { TEXT("HomeSystem"), EKeys::Home }, { TEXT("GalaxyMap"), EKeys::N },
+		{ TEXT("Boost"), EKeys::LeftShift }, { TEXT("Settings"), EKeys::F10 } };
+	const FKey* Key = Defaults.Find(Action);
+	return Key ? *Key : FKey();
+}
+
+TConstArrayView<FKey> FRueUserSettings::ReservedKeys()
+{
+	static const FKey Keys[] = { EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::Q, EKeys::E, EKeys::Z, EKeys::C };
+	return MakeArrayView(Keys);
+}
+
+FKey FRueUserSettings::KeyFor(FName Action) const
+{
+	const FKey* Bound = KeyBindings.Find(Action);
+	return Bound ? *Bound : DefaultKey(Action);
+}
+
+FName FRueUserSettings::ActionForKey(const FKey& Key) const
+{
+	for (const FName& Action : RemappableActions())
+	{
+		if (KeyFor(Action) == Key)
+		{
+			return Action;
+		}
+	}
+	return NAME_None;
+}
+
+FString FRueUserSettings::ValidateBinding(FName Action, const FKey& Key) const
+{
+	if (!RemappableActions().Contains(Action))
+	{
+		return FString::Printf(TEXT("'%s' is not a remappable action"), *Action.ToString());
+	}
+	if (!Key.IsValid() || Key.IsGamepadKey() || Key.IsMouseButton() || Key.IsAxis1D() || Key.IsAxis2D() || Key.IsAxis3D() || Key.IsTouch())
+	{
+		return FString::Printf(TEXT("'%s' is not a keyboard key"), *Key.GetFName().ToString());
+	}
+	if (ReservedKeys().Contains(Key))
+	{
+		return FString::Printf(TEXT("%s is reserved for movement (WASD/QE) and roll (Z/C)"), *Key.GetDisplayName().ToString());
+	}
+	const FName Owner = ActionForKey(Key);
+	if (Owner != NAME_None && Owner != Action)
+	{
+		return FString::Printf(TEXT("%s is already the key of %s"), *Key.GetDisplayName().ToString(), *ActionLabel(Owner));
+	}
+	return FString();
+}
+
+FString FRueUserSettings::Rebind(FName Action, const FKey& Key)
+{
+	const FString Error = ValidateBinding(Action, Key);
+	if (!Error.IsEmpty())
+	{
+		return Error;
+	}
+	if (Key == DefaultKey(Action))
+	{
+		KeyBindings.Remove(Action);
+	}
+	else
+	{
+		KeyBindings.Add(Action, Key);
+	}
+	return FString();
+}
+
 bool FRueUserSettings::operator==(const FRueUserSettings& Other) const
 {
 	if (KeyBindings.Num() != Other.KeyBindings.Num())
@@ -196,13 +289,37 @@ bool FRueUserSettings::ParseJson(const FString& Text, FRueUserSettings& Out, TAr
 			{
 				OutWarnings.Add(FString::Printf(TEXT("keyBindings: '%s' is not a remappable action"), *Pair.Key));
 			}
-			else if (!Key.IsValid() || Key.IsGamepadKey() || Key.IsMouseButton() || Key.IsAxis1D() || Key.IsAxis2D())
+			else if (!Key.IsValid() || Key.IsGamepadKey() || Key.IsMouseButton() || Key.IsAxis1D() || Key.IsAxis2D() || Key.IsAxis3D() || Key.IsTouch())
 			{
 				OutWarnings.Add(FString::Printf(TEXT("keyBindings: '%s' is not a keyboard key"), *Pair.Value->AsString()));
 			}
-			else
+			else if (ReservedKeys().Contains(Key))
+			{
+				OutWarnings.Add(FString::Printf(TEXT("keyBindings: %s is reserved for movement and roll; '%s' keeps its default"), *Pair.Value->AsString(), *Pair.Key));
+			}
+			else if (Key != DefaultKey(Action))
 			{
 				Settings.KeyBindings.Add(Action, Key);
+			}
+		}
+		// Two actions on one key: drop the user bindings involved (their defaults return) until no key is shared.
+		for (bool bConflict = true; bConflict;)
+		{
+			bConflict = false;
+			TMap<FKey, FName> Owners;
+			for (const FName& Action : RemappableActions())
+			{
+				const FKey Key = Settings.KeyFor(Action);
+				if (const FName* Other = Owners.Find(Key))
+				{
+					OutWarnings.Add(FString::Printf(TEXT("keyBindings: %s and %s both use %s; their default keys are kept"),
+						*Other->ToString(), *Action.ToString(), *Key.GetFName().ToString()));
+					Settings.KeyBindings.Remove(*Other);
+					Settings.KeyBindings.Remove(Action);
+					bConflict = true;
+					break;
+				}
+				Owners.Add(Key, Action);
 			}
 		}
 	}

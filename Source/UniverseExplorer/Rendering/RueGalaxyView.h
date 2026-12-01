@@ -86,6 +86,11 @@ public:
 	void SetEnhancedVisibility(bool bEnhanced);
 	bool IsEnhancedVisibility() const { return bEnhancedVisibility; }
 
+	/** M10: simulation time between proper-motion updates of the catalogue stars (0.1 yr: at most 0.7 arcsec for the fastest, HIP 57939). */
+	static constexpr double CatalogRepackSeconds = 0.1 * 365.25 * 86400.0;
+	/** Simulation time the catalogue stars are currently placed for (tests). */
+	double GetCatalogStarsTimeS() const { return CatalogStarsTimeS; }
+
 	/** Display gains (presentation only, disclosed in the UI): stars and nebulae vs galaxy-scale integrated light. */
 	float StarExposure = 25.0f;
 	float GalaxyLightExposure = 3000.0f;
@@ -150,6 +155,10 @@ private:
 	};
 
 	bool CreateLayers();
+	/** M10: packs the catalogue stars at a simulation time (proper motion), offsets from the Sun. */
+	void PackCatalogStars(double SecondsSinceJ2000, TArray<float>& OutData) const;
+	/** M10: re-packs the catalogue layer when the date has moved on by more than CatalogRepackSeconds. */
+	void UpdateCatalogStars();
 	FLayer& AddLayer(ELayerKind Kind, const FString& Name, float Exposure, float MinPixels, float MaxPixels);
 	void FillLayer(FLayer& Layer, const TArray<float>& CustomData);
 	void UpdateBands(const FVector3d& CameraPc);
@@ -173,6 +182,10 @@ private:
 
 	TArray<FLayer> Layers;
 	int32 SunLayer = INDEX_NONE;
+	/** M10: the catalogue-star layer and the simulation time its positions were computed for. */
+	int32 CatalogLayer = INDEX_NONE;
+	double CatalogStarsTimeS = 0.0;
+	double NextCatalogCheckRealS = 0.0;
 	/** M9: the Milky Way light layer and its full packed data (rebuilt with a stride at Low quality). */
 	int32 MilkyWayLayer = INDEX_NONE;
 	TArray<float> MilkyWayData;

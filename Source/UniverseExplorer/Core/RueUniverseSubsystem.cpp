@@ -1,6 +1,8 @@
 #include "Core/RueUniverseSubsystem.h"
 
 #include "Core/RueSettings.h"
+#include "Core/RueClockSubsystem.h"
+#include "Engine/World.h"
 #include "Astronomy/RueUnits.h"
 #include "Misc/Paths.h"
 #include "Procedural/RueStarSystemGenerator.h"
@@ -186,6 +188,13 @@ bool URueUniverseSubsystem::IsKnownObject(const FRueObjectId& Id) const
 	return FindGalaxyStar(Id, Star);
 }
 
+double URueUniverseSubsystem::GetSimulationSecondsSinceJ2000() const
+{
+	const UWorld* World = GetWorld();
+	const URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	return Clock ? Clock->GetClock().GetSecondsSinceJ2000() : 0.0;
+}
+
 bool URueUniverseSubsystem::LocateGalaxyObject(const FRueObjectId& Id, FVector3d& OutPositionSystemM, double& OutRadiusM) const
 {
 	if (!GalacticFrame.IsValid())
@@ -205,9 +214,9 @@ bool URueUniverseSubsystem::LocateGalaxyObject(const FRueObjectId& Id, FVector3d
 		{
 			return false;
 		}
-		const FRueAstrometry& Astrometry = Record->Astrometry->Value;
-		const FVector3d PositionPc = GalacticFrame.SkyToGalactocentricPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad,
-			Astrometry.DistanceM / Rue::Units::MetersPerParsec);
+		// M10: stars with a proper motion are placed at the simulation date (the sprite layer moves with them).
+		const FVector3d PositionPc = GalacticFrame.GetSunPositionPc()
+			+ GalacticFrame.GetIcrsToGalactocentric().Apply(Rue::Galactic::AstrometryIcrsPc(Record->Astrometry->Value, GetSimulationSecondsSinceJ2000()));
 		OutPositionSystemM = GalactocentricPcToSystemM(PositionPc);
 		// Catalog stars carry no size: a nominal solar radius lets the camera come close (M8).
 		OutRadiusM = Record->Morphology.IsSet() ? Record->Morphology->Value.VisualRadiusM

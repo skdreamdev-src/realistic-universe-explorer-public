@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Simulation/RueEphemeris.h"
+#include "Simulation/RueEclipseGround.h"
 #include "Simulation/RueEclipses.h"
 #include "Simulation/RueNBody.h"
 #include "RueSimulationSubsystem.generated.h"
@@ -67,6 +68,15 @@ public:
 	/** Eclipse predictions for the loaded system (invalid when it has no tabulated moon, e.g. procedural systems). */
 	const FRueEclipseSource& GetEclipseSource();
 
+	/**
+	 * M10: where a solar eclipse is seen on the ground (greatest-eclipse point, magnitude, central
+	 * duration, path width, central line); computed once per eclipse. Invalid (bValid false) for lunar
+	 * eclipses and before 1972 (no UTC, so no UT1 for Earth's rotation).
+	 */
+	const FRueSolarEclipseGround& GetSolarEclipseGround(const FRueEclipse& Eclipse);
+	/** M10: the central eclipse whose shadow is on the ground at Time (within its central line, +/- 30 min), or nullptr. */
+	const FRueSolarEclipseGround* FindActiveEclipsePath(double TimeSecondsSinceJ2000);
+
 	/** Tabulated ephemeris bound to a body of the loaded system, or nullptr. */
 	const FRueEphemerisTable* FindTableFor(int32 EphemerisIndex);
 
@@ -88,6 +98,11 @@ private:
 	/** Ephemeris index -> table (game-instance owned, stable for the session). */
 	TArray<TPair<int32, const FRueEphemerisTable*>> TableBindings;
 	FRueEclipseSource EclipseSource;
+	/** M10: ground circumstances per eclipse (key: greatest instant, whole seconds), and the window last searched for an active path. */
+	TMap<int64, FRueSolarEclipseGround> EclipseGrounds;
+	double ActivePathSearchFromS = 1.0;
+	double ActivePathSearchToS = 0.0;
+	TArray<int64> ActivePathCandidates;
 	ERueGravityMode GravityMode = ERueGravityMode::Kepler;
 	ERueGravityMode StatesMode = ERueGravityMode::Kepler;
 	bool bStatesFromNBody = false;

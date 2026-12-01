@@ -33,7 +33,9 @@
   - Flying to the station: mesh drawn.
   - The real-sky layer.
 - Polish (M9, `RUE.Polish`): user-settings JSON round trip; bad values reported with defaults kept (no silent clamping; strict booleans); key-binding validation (keyboard keys only, remappable actions only); the 0.35 c flight cap and the v002 landing clearance.
-- Polish runtime (M9, `RUE.Runtime.PolishScenario`): settings applied in a live session (sensitivity, speed, realistic brightness, Low quality with far fewer star sprites), saved and reloaded from a scratch file, settings panel toggle.
+- Polish runtime (M9, `RUE.Runtime.PolishScenario`): settings applied in a live session (sensitivity, speed, realistic brightness, Low quality with far fewer star sprites), saved and reloaded from a scratch file, settings panel toggle. M10: every default key mapped; live rebinding through the controller and through the panel's Slate key capture; Escape cancels; movement keys refused with a reason; reset keys keeps the other settings.
+- Completion (M10, `RUE.Completion`): proper motion as linear space motion (sign, rate, reversibility); Hipparcos stars propagated to SIMBAD's J2000 positions (tolerance 0.1 arcsec plus the Hipparcos-Gaia motion difference over 24.75 yr); named stars move like their sprites over ±500 yr; incomplete or implausible motions refused; GMST and IAU 1976 precession against Meeus examples 12.a and 21.b; WGS 84 round trips; all 22 solar eclipses of 2021–2030 against NASA's Five Millennium Catalog (gamma 0.003, magnitude 0.003, point and Sun altitude 1 deg, width and duration within 0.12% / |magnitude - 1| plus 2 km / 1 s).
+- Completion runtime (M10, `RUE.Runtime.CompletionScenario`): "Go" to the next central solar eclipse draws its central line on Earth and none a day later; after a 100-year jump the catalogue layer is re-placed and Arcturus has moved 227.9 arcsec.
 - Packaged build (M9): `Tools\package.ps1 -Smoke` runs every `RUE.Runtime` scenario inside the packaged Win64 Development game (headless).
 
 ## Runtime acceptance scenarios

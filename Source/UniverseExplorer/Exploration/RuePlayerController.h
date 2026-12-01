@@ -96,6 +96,15 @@ public:
 	void ApplyUserSettings(bool bForce = false);
 	/** Base look rate (rad per pixel) that the user's sensitivity multiplies. */
 	static constexpr float BaseLookSensitivity = 0.0035f;
+	/**
+	 * M10 in-app rebinding: gives a remappable action a new keyboard key (validated by
+	 * FRueUserSettings::ValidateBinding), saves it and applies it at once. Returns the error, empty on success.
+	 */
+	FString RebindKey(FName ActionName, const FKey& Key);
+	/** True when the active mapping context maps Key to the action (tests and the settings panel). */
+	bool IsKeyMapped(FName ActionName, const FKey& Key) const;
+	/** The HUD overlay (tests drive its key capture). */
+	TSharedPtr<class SRueMainOverlay> GetOverlayWidget() const { return Overlay; }
 
 	// --- M8 advanced simulation ---
 	/** Switches between Kepler orbits and the selective N-body mode (when the loaded system supports it). */
@@ -185,6 +194,9 @@ private:
 	double NextSystemEntryCheckS = 0.0;
 	// M9 settings state.
 	void RebuildOverlay();
+	/** Swaps in a mapping context built from the current key bindings (M10). */
+	void RebuildKeyMappings();
+	TMap<FName, FKey> AppliedKeyBindings;
 	void OnSettings(const FInputActionValue& Value);
 	bool bSettingsPanelVisible = false;
 	bool bInvertLookY = false;

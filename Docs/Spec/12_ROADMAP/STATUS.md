@@ -1,8 +1,8 @@
 # Project Status
 
-Status: RELEASE CANDIDATE (awaiting the owner's release approval)  
-Current milestone: M9 — Polish and release  
-Last updated: 2026-11-30
+Status: RELEASE 1.0 (owner approval 2026-12-01; ADR-029)  
+Current milestone: M10 — Completion and release  
+Last updated: 2026-12-01
 
 ## Milestone status
 
@@ -15,7 +15,8 @@ Last updated: 2026-11-30
 - [x] M6 Procedural star systems. Evidence: see "M6 evidence"; tag `m6`.
 - [x] M7 Galaxy-scale representation. Evidence: see "M7 evidence"; tag `m7`.
 - [x] M8 Advanced simulation. Evidence: see "M8 evidence"; tag `m8`.
-- [ ] M9 Polish and release. Implementation complete and verified (see "M9 evidence"; tag `m9`); the gate's last item, the owner's release approval, is pending.
+- [x] M9 Polish and release. Evidence: see "M9 evidence"; tag `m9`. The owner approved the release on 2026-12-01 ("complete this project end to end", in reply to the release question).
+- [x] M10 Completion (post-release-candidate remediation, ADR-029): in-app key rebinding, star proper motion, eclipse ground tracks; Shipping package. Evidence: see "M10 evidence"; tag `m10`.
 
 ## Design boards (2026-11-30)
 
@@ -24,6 +25,21 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
+
+## M10 evidence (2026-12-01)
+
+Scope: the M9 remediation items that needed no approval, then the release (ADR-029). Release audit: `Docs/RELEASE_AUDIT_1.0.md`.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Build | `Tools\build.ps1` | Succeeded |
+| Unit tests | `Tools\test.ps1` | **159 / 159 passed**. New `RUE.Completion`:<br>• proper motion: five stars within 0.04 arcsec of SIMBAD J2000, mu Cas 1.0 arcsec (astrometric binary)<br>• GMST and precession against Meeus examples<br>• all 22 solar eclipses of 2021–2030 against NASA: gamma 0.0007, magnitude 0.0016, greatest-eclipse point 0.57 deg, width 3% and duration 6.3 s (hybrid aside, ADR-029)<br>`RUE.Polish`: rebinding rules |
+| Runtime | `Tools\test.ps1 -Runtime` | **8 / 8 passed**. `RUE.Runtime.PolishScenario`: live rebinding, including real Slate key events ("Capture through Slate key events: yes"). New `RUE.Runtime.CompletionScenario`: "Go" to the 2027-02-06 annular eclipse draws its central line (224 segments), none a day later; Arcturus moves 227.9 arcsec in 100 years. No project warnings or errors |
+| Visual review | `Tools\test.ps1 -Gallery` (52 framings) | Kept in `Docs/Evidence/M10/`:<br>• the settings panel with the keyboard section<br>• the 2024-04-08 total eclipse with its central line, the Moon's shadow on it<br>• the 2027-02-06 annular eclipse |
+| Performance | same run, `gallery_fps.csv` | Not comparable: another Unreal project's game session ran on the machine during both M10 gallery runs. Earth at High measured 26.9–28.3 FPS against 32.4 at M9. M10 adds no per-frame work of that size (cached eclipse path lookup, a 4 Hz proper-motion check), so the M9 figures remain the benchmark |
+| Packaged Development | `Tools\package.ps1 -Smoke` | BUILD SUCCESSFUL (982 MB); **8 / 8 runtime scenarios passed inside the packaged game**; no project warnings or errors |
+| Packaged Shipping | `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version 1.0.0` | BUILD SUCCESSFUL (642 MB). Launch check passed: rendered for 40 s, closed cleanly, no crash report; screenshot `Docs/Evidence/M10/shipping_launch_1.0.0.png`. Zip 282 MB, without symbols; SHA-256 in `Docs/RELEASE_AUDIT_1.0.md` |
+| Release | GitHub release `v1.0.0` (private repository) | See `Docs/RELEASE_AUDIT_1.0.md` §7. Public binaries need the executable's embedded source paths removed first |
 
 ## M9 evidence (2026-11-30)
 
@@ -147,7 +163,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-005 | Met | Clock tests plus runtime checks |
 | RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
 | RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
-| RUE-008 | Met | 152 unit tests and 7 runtime scenarios, also run inside the packaged build |
+| RUE-008 | Met | 159 unit tests and 8 runtime scenarios (M10), also run inside the packaged build |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
 | RUE-011 | Met (illustrative) | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). No mapped imagery (disclosed) |
@@ -160,7 +176,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M9)
+## Known limitations (after M10)
 
 - Surface appearance is procedural and illustrative (disclosed in the UI). Up close, surfaces are soft: there is no texture or height data.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
@@ -170,9 +186,9 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - The near-surface patch is a smooth sphere with the illustrative pattern: no terrain relief or detail texture, and the ship casts no shadow on the ground.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
 - One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
-- The naked-eye sky is the real Hipparcos catalogue (points; positions at J1991.25 without proper motion). Procedural galaxy stars are main-sequence only: no giants, remnants, binaries, proper motion or Galactic rotation over time; extinction is applied only to the Milky Way's integrated light seen from inside.
+- The naked-eye sky is the real Hipparcos catalogue (points), moved by its proper motions as linear space motion (M10; no radial velocities, so nearby fast stars drift slightly in distance only to second order). Procedural galaxy stars are main-sequence only: no giants, remnants, binaries, proper motion or Galactic rotation over time; extinction is applied only to the Milky Way's integrated light seen from inside.
 - N-body mode: point masses (no asteroids, Pluto, figures or tides); after a long time jump Kepler is shown for a few dozen frames while it catches up. The Moon's N-body orbit is coarse (0.9–1.9 Mm in 50 years); the Horizons table is used in 1950–2050.
-- Eclipse predictions exist only in 1950–2050 (the Moon table). Visibility paths and local circumstances are not computed. UTC after June 2027 is an estimate (no future leap seconds known).
+- Eclipse predictions exist only in 1950–2050 (the Moon table). Ground tracks (M10: greatest-eclipse point, central line, duration and width at greatest eclipse) need UTC, so they exist from 1972 on; there are no northern/southern limit lines or circumstances for an arbitrary observer, and lunar limb profile is not modelled. UTC after June 2027 is an estimate (no future leap seconds known), and so is UT1 for ground tracks after it.
 - The fictional station flies a two-body orbit (no drag or J2 precession).
 - Deep-sky imagery is illustrative particle models; galaxy light and nebulae use display gains (x120, x16). Nebula and cluster brightness is illustrative (no sourced integrated photometry); the Carina Nebula's size is illustrative.
 - The galaxy layers cost ~8 ms per frame at High on the audited iGPU (about 168,000 sprites near Earth); Medium and Low cut the sprites to 86,000 and 45,000.
@@ -181,14 +197,13 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - The first gallery shot has a one-off hitch of about 0.6 s (first-use shaders and streaming).
 - The clock is per game world (ADR-006).
 - Duplicate JSON keys are not detected.
-- Keyboard remapping is through the settings file (applied at the next start); there is no in-app rebinding screen.
+- Keyboard remapping covers the 22 single-key actions (settings panel, M10); movement (WASD/QE), roll (Z/C), the mouse and the gamepad are fixed.
 - Windows only. Performance figures are from the audited iGPU over RDP; there is no agreed target PC.
 - No mapped planetary imagery: fetching licence-reviewed maps needs the owner's approval.
 
 ## Current blockers
 
-- The release needs the owner's approval (PROMPT_05: no Shipping package or publication without it).
-- Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware.
+- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only) and whether to fetch licence-reviewed planetary imagery.
 
 ## Update rules
 

@@ -2,6 +2,8 @@
 
 Date: 2026-11-30 · Engine: UE 5.8.3 · Platform: Win64 · Audit procedure: `Docs/Spec/09_CLAUDE_CODE/PROMPT_05_RELEASE_AUDIT.md`
 
+> Superseded for the release by `Docs/RELEASE_AUDIT_1.0.md` (M10, 2026-12-01); this file is the release-candidate record.
+
 **Verdict: release candidate, pending the owner's approval.** All P0 and P1 requirements are met with evidence, and every P2 requirement except RUE-020 (P3, VR) is met. No known crash or data-corruption defect is open. Every number below comes from a command that was run for this audit; nothing is carried over unverified.
 
 What still needs a decision:

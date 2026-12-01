@@ -449,3 +449,28 @@
 - Initial target PC hardware: **open; decide before M2.** The dev machine (Intel UHD 630 iGPU, driver deny-listed by UE 5.8, used over RDP) can't support visual review or performance targets.
 - Initial astronomical dataset sources and licenses: **open; needed for M2** orbital elements.
 - Exact rendering quality target: **open**; depends on the hardware decision.
+
+## ADR-029 — Completion (M10): in-app key rebinding, proper motion, eclipse ground tracks, release
+
+- Date: 2026-12-01
+- Status: Accepted (M10). The owner answered the release question (ADR-028) with "complete this project end to end": read as approval to package Shipping and publish to the private repository. The public mirror stays sources-only (the owner's standing choice).
+- **Scope:** the engineering items of the M9 remediation plan (`Docs/RELEASE_AUDIT_M9.md` §11) that need no approval: an in-app key-rebinding screen with reset buttons, proper motion for the real sky, and eclipse visibility paths with local circumstances. Mapped planetary imagery still needs the owner's approval (asset download with licence implications) and stays proposed.
+- **Key rebinding:**
+  - The settings panel lists the 22 remappable single-key actions. "Change" captures the next key press through Slate (Escape cancels), and the new key applies at once: the controller swaps in a rebuilt Enhanced Input mapping context.
+  - `FRueUserSettings::ValidateBinding` refuses non-keyboard keys, the fixed movement and roll keys (WASD/QE, Z/C) and a key held by another action, giving the reason. A file that gives two actions one key keeps both defaults, with a warning.
+  - Only keys that differ from the default are stored. "Reset keys" and "Reset all settings" are in the panel. Tooltips and the hint line show the current keys.
+- **Proper motion:**
+  - Hipparcos `pmRA` (mu_alpha cos delta) and `pmDE` are fetched with the positions. `rue.star-catalog` v2 adds the two columns and `positionEpochSecondsSinceJ2000`. Named stars gain optional astrometry fields in SI: `properMotionRaCosDecRadPerS`, `properMotionDecRadPerS`, `positionEpochSecondsSinceJ2000` (all three or none; above 1e-11 rad/s, 65 arcsec/yr, is refused).
+  - Motion is linear space motion at the catalogue distance (`Rue::Galactic::PropagateIcrsPc`). The catalogue has no radial velocities.
+  - The sprite layer is re-packed when the date moves by 0.1 yr (at most 0.7 arcsec for the fastest star). Named stars are placed at the simulation date by `LocateGalaxyObject`, so labels, markers and fly-to follow their sprites.
+  - Validation: six high-proper-motion stars propagated from J1991.25 land on SIMBAD's independent J2000 positions within 0.04 arcsec. The exception is mu Cas, an astrometric binary whose Hipparcos and Gaia motions differ by 58 mas/yr: it lands within 1.0 arcsec. Without propagation the offsets are 20–62 arcsec.
+- **Eclipse ground tracks (`Rue::EclipseGround`):**
+  - The same apparent Sun and Moon as the eclipse finder are turned into Earth-fixed coordinates with IAU 1976 precession and GMST (IAU 1982) at UT1 ~ UTC from the leap-second table; nutation and polar motion are neglected (< 20 arcsec). Earth is the WGS 84 ellipsoid.
+  - Results: the greatest-eclipse point (the axis on the ground, or the nearest point when it misses), signed gamma, magnitude, the Sun's altitude, the central duration (contacts by bisection), the path width (the umbra footprint projected across the track, so low-Sun footprints are right) and the central line (one point a minute).
+  - The Events tab shows them; "Go" to a central eclipse draws the line on the globe (amber; the part already crossed is brighter). Ground tracks need UTC, so they exist from 1972 on.
+  - Validation against NASA's Five Millennium Catalog for all 22 solar eclipses of 2021–2030: gamma within 0.0007, magnitude within 0.0016, point within 0.57 deg (NASA rounds to whole degrees), Sun altitude within 0.5 deg, central/non-central agrees.
+  - Width and duration agree within 3% and 6.3 s, except the hybrid of 2023-04-20 (52 vs 49 km, 81 vs 76 s). Both scale with 1 / |magnitude - 1|. The residual matches a 0.08% difference in the Moon/Sun diameter ratio, which comes from NASA's solar and lunar radius conventions; this project keeps the IAU nominal Sun and the catalogue's mean Moon. The test tolerance is derived from that sensitivity.
+- **Not done:**
+  - Asteroid and Pluto perturbers, and Earth's J2 for the N-body Moon: the Horizons table is used in 1950–2050 anyway.
+  - Giants and binaries in the procedural galaxy.
+  - Terrain relief (Stretch).

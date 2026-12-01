@@ -1,0 +1,88 @@
+{
+  "schema": "rue.test-vectors.proper-motion",
+  "schemaVersion": 1,
+  "description": "ICRS positions at epoch J2000.0 of six bright high-proper-motion stars from SIMBAD (basic.ra/dec). The Hipparcos J1991.25 positions propagated 8.75 years must land on them; the unpropagated positions are 9 to 61 arcsec away.",
+  "generator": {
+    "script": "Tools/Data/build_m8_data.py",
+    "version": "1.2.0"
+  },
+  "source": {
+    "sourceName": "SIMBAD astronomical database (CDS, Strasbourg; Wenger et al. 2000)",
+    "sourceIdentifier": "basic.ra, basic.dec, basic.pmra, basic.pmdec",
+    "sourceUrl": "https://simbad.idia.ac.za/simbad/sim-tap/sync",
+    "retrievalDate": "2026-12-01T09:18:49Z",
+    "license": "SIMBAD: free use with acknowledgement (CDS).",
+    "originalUnit": "deg, mas/yr",
+    "referenceFrame": "ICRS",
+    "referenceEpoch": "J2000",
+    "transformationNotes": "Copied as published."
+  },
+  "vectors": [
+    {
+      "hip": 104214,
+      "simbadId": "*  61 Cyg A",
+      "raDegJ2000": 316.7247482895925,
+      "decDegJ2000": 38.74941731943694,
+      "simbadPmRaCosDecMasPerYr": 4164.209,
+      "simbadPmDecMasPerYr": 3249.614,
+      "coordinateBibcode": "2020yCat.1350....0G",
+      "hipparcosPmRaCosDecMasPerYr": 4155.1,
+      "hipparcosPmDecMasPerYr": 3258.9
+    },
+    {
+      "hip": 108870,
+      "simbadId": "* eps Ind",
+      "raDegJ2000": 330.8402234423433,
+      "decDegJ2000": -56.785978554364995,
+      "simbadPmRaCosDecMasPerYr": 3966.661,
+      "simbadPmDecMasPerYr": -2536.192,
+      "coordinateBibcode": "2020yCat.1350....0G",
+      "hipparcosPmRaCosDecMasPerYr": 3959.97,
+      "hipparcosPmDecMasPerYr": -2538.84
+    },
+    {
+      "hip": 19849,
+      "simbadId": "* omi02 Eri",
+      "raDegJ2000": 63.817998412477074,
+      "decDegJ2000": -7.652869660838334,
+      "simbadPmRaCosDecMasPerYr": -2240.085,
+      "simbadPmDecMasPerYr": -3421.809,
+      "coordinateBibcode": "2020yCat.1350....0G",
+      "hipparcosPmRaCosDecMasPerYr": -2239.33,
+      "hipparcosPmDecMasPerYr": -3419.86
+    },
+    {
+      "hip": 5336,
+      "simbadId": "* mu. Cas",
+      "raDegJ2000": 17.06792893936375,
+      "decDegJ2000": 54.920155889239716,
+      "simbadPmRaCosDecMasPerYr": 3468.251,
+      "simbadPmDecMasPerYr": -1564.844,
+      "coordinateBibcode": "2020yCat.1350....0G",
+      "hipparcosPmRaCosDecMasPerYr": 3421.44,
+      "hipparcosPmDecMasPerYr": -1599.27
+    },
+    {
+      "hip": 57939,
+      "simbadId": "HD 103095",
+      "raDegJ2000": 178.2448639115646,
+      "decDegJ2000": 37.718681698090286,
+      "simbadPmRaCosDecMasPerYr": 4002.655,
+      "simbadPmDecMasPerYr": -5817.8,
+      "coordinateBibcode": "2020yCat.1350....0G",
+      "hipparcosPmRaCosDecMasPerYr": 4003.69,
+      "hipparcosPmDecMasPerYr": -5813.0
+    },
+    {
+      "hip": 69673,
+      "simbadId": "* alf Boo",
+      "raDegJ2000": 213.915300294925,
+      "decDegJ2000": 19.1824091615312,
+      "simbadPmRaCosDecMasPerYr": -1093.39,
+      "simbadPmDecMasPerYr": -2000.06,
+      "coordinateBibcode": "2007A&A...474..653V",
+      "hipparcosPmRaCosDecMasPerYr": -1093.45,
+      "hipparcosPmDecMasPerYr": -1999.4
+    }
+  ]
+}

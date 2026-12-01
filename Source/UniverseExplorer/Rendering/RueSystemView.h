@@ -59,6 +59,8 @@ public:
 
 	/** Ephemeris index of the body that currently has a near-surface patch, or INDEX_NONE. */
 	int32 GetSurfacePatchBodyIndex() const { return PatchEphemerisIndex; }
+	/** M10: line segments of the eclipse central line drawn this frame (0 when no central eclipse is under way). */
+	int32 GetEclipsePathSegments() const { return EclipsePathSegments; }
 
 	/** The fixed procedural background sky (pre-M7); hidden once the 3D galaxy view is drawn. */
 	void SetBackgroundStarsVisible(bool bVisible);
@@ -108,6 +110,8 @@ private:
 	void UpdateSurfacePatch(const FVector3d& CameraPositionM);
 	void BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad);
 	void UpdateOrbitLines(const FVector3d& CameraPositionM, int32 SelectedIndex);
+	/** M10: the central line of the eclipse whose shadow is on Earth now, drawn on the globe. */
+	void UpdateEclipsePath(const FVector3d& CameraPositionM);
 	UStaticMeshComponent* MakeMeshComponent(UStaticMesh* Mesh, UMaterialInterface* Material, const TCHAR* Name);
 	double PixelsPerRadian() const;
 
@@ -119,6 +123,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Universe")
 	TObjectPtr<ULineBatchComponent> OrbitLines;
+
+	UPROPERTY()
+	TObjectPtr<ULineBatchComponent> EclipsePathLines;
+	int32 EclipsePathSegments = 0;
 
 	UPROPERTY(VisibleAnywhere, Category = "Universe")
 	TObjectPtr<UProceduralMeshComponent> Starfield;

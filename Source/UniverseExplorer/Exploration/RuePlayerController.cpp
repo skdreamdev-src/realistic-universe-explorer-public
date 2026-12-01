@@ -54,6 +54,10 @@ ARuePlayerController::ARuePlayerController()
 
 UInputAction* ARuePlayerController::MakeAction(const TCHAR* Name, int32 ValueType)
 {
+	if (const TObjectPtr<UInputAction>* Existing = Actions.Find(FName(Name)))
+	{
+		return *Existing; // a key-mapping rebuild (M10) keeps the actions the input component is bound to
+	}
 	UInputAction* Action = NewObject<UInputAction>(this, FName(FString(TEXT("IA_")) + Name));
 	Action->ValueType = static_cast<EInputActionValueType>(ValueType);
 	Actions.Add(FName(Name), Action);
@@ -62,32 +66,32 @@ UInputAction* ARuePlayerController::MakeAction(const TCHAR* Name, int32 ValueTyp
 
 void ARuePlayerController::CreateInputActions()
 {
-	if (MappingContext)
-	{
-		return;
-	}
-	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_RueExplorer"));
+	// Each call builds a fresh mapping context (the actions are created once): the M10 in-app
+	// rebinding swaps the whole context in RebuildKeyMappings.
+	MappingContext = NewObject<UInputMappingContext>(this, MakeUniqueObjectName(this, UInputMappingContext::StaticClass(), TEXT("IMC_RueExplorer")));
 	const int32 Bool = static_cast<int32>(EInputActionValueType::Boolean);
 	const int32 Axis1D = static_cast<int32>(EInputActionValueType::Axis1D);
 	const int32 Axis2D = static_cast<int32>(EInputActionValueType::Axis2D);
 	const int32 Axis3D = static_cast<int32>(EInputActionValueType::Axis3D);
 
-	// M9: the user's keyboard remapping (single-key actions; gamepad and mouse bindings stay).
-	TMap<FName, FKey> Remap;
+	// The user's keyboard remapping (M9 file, M10 settings panel): the keyboard key of a remappable
+	// single-key action. Gamepad, mouse and the movement axes stay fixed.
+	FRueUserSettings UserSettings;
 	if (const UGameInstance* GameInstance = GetGameInstance())
 	{
 		if (const URueUserSettingsSubsystem* Settings = GameInstance->GetSubsystem<URueUserSettingsSubsystem>())
 		{
-			Remap = Settings->Get().KeyBindings;
+			UserSettings = Settings->Get();
 		}
 	}
-	auto Map = [this, &Remap](UInputAction* Action, const FKey& DefaultKey, bool bNegate = false, EInputAxisSwizzle Swizzle = EInputAxisSwizzle::YXZ, bool bSwizzle = false)
+	AppliedKeyBindings = UserSettings.KeyBindings;
+	auto Map = [this, &UserSettings](UInputAction* Action, const FKey& DefaultKey, bool bNegate = false, EInputAxisSwizzle Swizzle = EInputAxisSwizzle::YXZ, bool bSwizzle = false)
 	{
 		FKey Key = DefaultKey;
-		const FString ActionName = Action->GetName().RightChop(3); // "IA_<name>"
-		if (const FKey* Bound = Remap.Find(FName(*ActionName)); Bound && !DefaultKey.IsGamepadKey() && !DefaultKey.IsMouseButton() && !DefaultKey.IsAxis1D() && !DefaultKey.IsAxis2D())
+		const FName ActionName(*Action->GetName().RightChop(3)); // "IA_<name>"
+		if (FRueUserSettings::DefaultKey(ActionName) == DefaultKey)
 		{
-			Key = *Bound;
+			Key = UserSettings.KeyFor(ActionName);
 		}
 		FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(Action, Key);
 		if (bSwizzle)
@@ -249,6 +253,51 @@ void ARuePlayerController::RebuildOverlay()
 	Overlay->SetVisibility(bUiVisible ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
 }
 
+void ARuePlayerController::RebuildKeyMappings()
+{
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetLocalPlayer() ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()) : nullptr;
+	if (InputSubsystem && MappingContext)
+	{
+		InputSubsystem->RemoveMappingContext(MappingContext);
+	}
+	CreateInputActions();
+	if (InputSubsystem)
+	{
+		InputSubsystem->AddMappingContext(MappingContext, 0);
+	}
+}
+
+bool ARuePlayerController::IsKeyMapped(FName ActionName, const FKey& Key) const
+{
+	const TObjectPtr<UInputAction>* Action = Actions.Find(ActionName);
+	if (!MappingContext || !Action)
+	{
+		return false;
+	}
+	return MappingContext->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& Mapping) { return Mapping.Action == *Action && Mapping.Key == Key; });
+}
+
+FString ARuePlayerController::RebindKey(FName ActionName, const FKey& Key)
+{
+	URueUserSettingsSubsystem* Subsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
+	if (!Subsystem)
+	{
+		return TEXT("settings are not available");
+	}
+	FRueUserSettings Changed = Subsystem->Get();
+	const FString Error = Changed.Rebind(ActionName, Key);
+	if (Error.IsEmpty())
+	{
+		Subsystem->Set(Changed);
+		ApplyUserSettings(); // swaps the mapping context now
+		if (URueExplorationSubsystem* Exploration = GetExploration())
+		{
+			Exploration->PostMessage(FString::Printf(TEXT("%s is now on %s"), *FRueUserSettings::ActionLabel(ActionName), *Key.GetDisplayName().ToString()));
+		}
+	}
+	return Error;
+}
+
 void ARuePlayerController::ApplyUserSettings(bool bForce)
 {
 	URueUserSettingsSubsystem* Subsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
@@ -268,6 +317,10 @@ void ARuePlayerController::ApplyUserSettings(bool bForce)
 		}
 	}
 	bInvertLookY = S.bInvertLookY;
+	if (MappingContext && !S.KeyBindings.OrderIndependentCompareEqual(AppliedKeyBindings))
+	{
+		RebuildKeyMappings(); // M10: rebinding takes effect immediately
+	}
 	if (bForce || S.UiScale != AppliedUiScale || S.bHighContrast != bAppliedHighContrast)
 	{
 		AppliedUiScale = S.UiScale;
