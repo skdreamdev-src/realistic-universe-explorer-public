@@ -60,7 +60,7 @@ function Invoke-Git([string[]]$GitArgs, [string]$Directory = $root) {
 
 $credentialPatterns = @('gh[pousr]_[A-Za-z0-9]{36,}', 'github_pat_[A-Za-z0-9_]{40,}', 'AKIA[0-9A-Z]{16}',
                         '-----BEGIN [A-Z ]*PRIVATE KEY-----', 'xox[abprs]-[A-Za-z0-9-]{10,}', 'sk-ant-[A-Za-z0-9_-]{20,}')
-$binaryPattern = '\.(uasset|umap|blend1?|fbx|glb|obj|png|jpe?g|tga|exr|hdr|tif|wav|zip)$'
+$binaryPattern = '\.(uasset|umap|blend1?|fbx|glb|obj|png|jpe?g|tga|exr|hdr|tif|wav|zip|gz)$'
 
 function Find-SensitiveText([string]$Directory, [string[]]$Files, [string[]]$Patterns, [switch]$CaseInsensitive) {
     $hits = @()
@@ -105,7 +105,26 @@ function Sync-Private($Config) {
             ForEach-Object {
                 $relative = $_.FullName.Substring($sessionDir.Length + 1) -replace '[\\/]', '__'
                 if ($_.Length -gt 95MB) {
-                    Write-SyncLog "Transcript $relative is $([math]::Round($_.Length / 1MB)) MB (> GitHub's 100 MB limit); not copied."
+                    # Too close to GitHub's 100 MB file limit: store it gzip-compressed (JSONL shrinks ~10x).
+                    # The plain text is scanned for credentials first, because the staged .gz is not.
+                    $gzPath = Join-Path $transcripts ($relative + '.gz')
+                    $plainPath = Join-Path $transcripts $relative
+                    if (Select-String -Path $_.FullName -Pattern $credentialPatterns -CaseSensitive -Quiet) {
+                        Write-SyncLog "Transcript $relative contains credential-like text; not copied."
+                    } else {
+                        $in = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite') # the session may still be writing it
+                        $out = [IO.File]::Create($gzPath)
+                        $gzip = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel]::Optimal)
+                        try { $in.CopyTo($gzip) } finally { $gzip.Dispose(); $out.Dispose(); $in.Dispose() }
+                        $gzSize = (Get-Item $gzPath).Length
+                        if ($gzSize -gt 95MB) {
+                            Remove-Item $gzPath -Force
+                            Write-SyncLog "Transcript $relative is too large even compressed ($([math]::Round($gzSize / 1MB)) MB); not copied."
+                        } else {
+                            if (Test-Path $plainPath) { Remove-Item $plainPath -Force } # superseded by the compressed copy
+                            Write-SyncLog "Transcript $relative is $([math]::Round($_.Length / 1MB)) MB: stored compressed ($([math]::Round($gzSize / 1MB, 1)) MB)."
+                        }
+                    }
                 } else {
                     Copy-Item $_.FullName (Join-Path $transcripts $relative) -Force
                 }
