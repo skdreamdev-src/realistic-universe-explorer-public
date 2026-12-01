@@ -1,6 +1,6 @@
 # Project Status
 
-Status: RELEASE 1.1 built and verified (M11 stellar populations, M12 mapped planetary imagery; `Docs/RELEASE_AUDIT_1.1.md`); GitHub release uploads are pending the owner  
+Status: RELEASE 1.2 built and verified (M13 terrain relief; `Docs/RELEASE_AUDIT_1.2.md`); GitHub release uploads are pending the owner  
 Current milestone: M13 — Terrain relief (post-release)  
 Last updated: 2026-12-01
 
@@ -42,6 +42,8 @@ Scope: ADR-032. Terrain relief of the Moon, Mars and Mercury from public-domain 
 | Runtime | `Tools\test.ps1 -Runtime` | **11 / 11 passed**. New `RUE.Runtime.ReliefScenario`:<br>• Olympus Mons: landed in 23.7 s, 19727.98 m above the mean sphere (ground 19723.83 m plus the 4.15 m clearance); the patch centre is at 19722 m.<br>• Tycho: landed at −2322.29 m (ground −2326.44 m); the patch centre is at −2331 m.<br>• The Mars inspector names MGS MOLA and the areoid.<br>The first run caught a regression: `RUE.Runtime.GalaxyScenario` read "Stellar system" at Earth because the exploration scenario's Moon landing now ends at −738 m and the scale band treated a negative altitude as "no focus". Fixed with `HasFocusBody()` |
 | Visual review | `Tools\test.ps1 -Gallery` (62 framings) | Passed. `Docs/Evidence/M13/`:<br>• the first-quarter Moon (58): craters along the terminator<br>• a low pass with the Sun 7° up (59), and the ship landed 713 m below the Moon's datum (14)<br>• Mars at the terminator with Olympus Mons and the Tharsis volcanoes in relief (60)<br>• Mercury's craters (61) and the Moon close up (12)<br>The run predates the final wording of the inspector's relief range ("−8.6 to 10.4 km" instead of "-8613 m to 10 km") |
 | Performance | same run, `Docs/Evidence/M13/gallery_fps.csv` | **Not measured.** Three other projects' rendered editor sessions shared the iGPU during the run, and the rates swung from 3 FPS (Earth, 29 in M12) to 21 FPS (shot 55, 15 in M12) within it. The relief adds one texture sample and one small node per body pixel |
+| Packaged Development | `Tools\package.ps1 -Smoke` | BUILD SUCCESSFUL (1,035 MB); **11 / 11 runtime scenarios passed inside the packaged game** (including the relief scenario: grids staged, slope textures cooked) |
+| Packaged Shipping 1.2.0 | `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version 1.2.0`, built from a neutral drive letter | BUILD SUCCESSFUL on the second attempt (the first met another project's build mutex). Launch check passed (rendered 40 s, no crash report; `Docs/Evidence/M13/shipping_launch_1.2.0.png`). Zip 333 MB, SHA-256 `94ca9cf2…74d600a`. Every file was scanned: **no local paths** (the executable's own source paths are `R:\Source\...`). `Docs/RELEASE_AUDIT_1.2.md` |
 
 ## M12 evidence (2026-12-01)
 
@@ -251,7 +253,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 
 ## Current blockers
 
-- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only), and whether any binary should be published publicly. Planetary imagery was settled in M12. The GitHub release upload needs the owner: Claude Code's permission check refused it three times.
+- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only), and whether any binary should be published publicly. Planetary imagery was settled in M12. The GitHub release uploads (1.0.0, 1.1.0, 1.2.0) need the owner: Claude Code's permission check refused them three times.
 
 ## Update rules
 
