@@ -63,6 +63,7 @@ As listed in `Docs/Spec/12_ROADMAP/STATUS.md` ("Known limitations (after M10)").
 
 ## 7. Publication
 
-- GitHub release `v1.0.0` in the **private** repository, with the Shipping zip as its asset. The tags `m10` and `v1.0.0` are annotated.
+- The annotated tags `m10` and `v1.0.0` are pushed to the **private** repository.
+- The GitHub release `v1.0.0`, with the Shipping zip as its asset, is **not yet created**: Claude Code's permission check blocked the upload, and it waits for the owner (2026-12-01). The zip is built and verified locally: `Saved/Packaged/UniverseExplorer-1.0.0-Win64-Shipping.zip`, with the SHA-256 in §2.
 - The public mirror stays sources-only (the owner's standing choice): it receives the M10 sources and documents, not the binary.
 - **Before any public binary release:** the Shipping executable contains three source-file paths of the build machine. They come from Unreal's widget-construction debug information (`SNew` records `__FILE__`) and name local folders. Build the public release from a neutral directory (for example `C:\Build\RUE`) or add a path-trimming compiler option, then repeat the zip scan in §2. The content paks, the bootstrap executable and the manifests contain no such paths.

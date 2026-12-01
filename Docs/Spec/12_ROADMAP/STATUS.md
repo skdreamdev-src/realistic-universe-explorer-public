@@ -1,6 +1,6 @@
 # Project Status
 
-Status: RELEASE 1.0 (owner approval 2026-12-01; ADR-029)  
+Status: RELEASE 1.0 built, verified and tagged (owner approval 2026-12-01; ADR-029); the GitHub release upload is pending  
 Current milestone: M10 — Completion and release  
 Last updated: 2026-12-01
 
@@ -39,7 +39,7 @@ Scope: the M9 remediation items that needed no approval, then the release (ADR-0
 | Performance | same run, `gallery_fps.csv` | Not comparable: another Unreal project's game session ran on the machine during both M10 gallery runs. Earth at High measured 26.9–28.3 FPS against 32.4 at M9. M10 adds no per-frame work of that size (cached eclipse path lookup, a 4 Hz proper-motion check), so the M9 figures remain the benchmark |
 | Packaged Development | `Tools\package.ps1 -Smoke` | BUILD SUCCESSFUL (982 MB); **8 / 8 runtime scenarios passed inside the packaged game**; no project warnings or errors |
 | Packaged Shipping | `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version 1.0.0` | BUILD SUCCESSFUL (642 MB). Launch check passed: rendered for 40 s, closed cleanly, no crash report; screenshot `Docs/Evidence/M10/shipping_launch_1.0.0.png`. Zip 282 MB, without symbols; SHA-256 in `Docs/RELEASE_AUDIT_1.0.md` |
-| Release | GitHub release `v1.0.0` (private repository) | See `Docs/RELEASE_AUDIT_1.0.md` §7. Public binaries need the executable's embedded source paths removed first |
+| Release | Tags `m10`, `v1.0.0` pushed (private repository) | The GitHub release with the zip is pending: the upload was blocked by Claude Code's permission check and needs the owner (`Docs/RELEASE_AUDIT_1.0.md` §7). Public binaries also need the executable's embedded source paths removed first |
 
 ## M9 evidence (2026-11-30)
 
