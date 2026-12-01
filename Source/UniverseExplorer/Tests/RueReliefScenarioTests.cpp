@@ -1,0 +1,253 @@
+// M13 runtime scenario: in a game session at Sol, the bodies with relief are shaded with their slope
+// maps; the ship lands on the summit of Olympus Mons (21 km above the Martian datum) and in the crater
+// Tycho (below the Moon's mean sphere), each time resting on the elevation grid's surface; the
+// near-surface patch follows the terrain; the HUD's ground readout and the inspector name the elevation model.
+// Run with Tools/test.ps1 -Runtime.
+
+#include "Tests/RueTestHelpers.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Catalog/RueReliefMaps.h"
+#include "Core/RueClockSubsystem.h"
+#include "Core/RueUniverseSubsystem.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "Exploration/RueExplorerPawn.h"
+#include "Exploration/RueFlightModel.h"
+#include "Exploration/RuePlayerController.h"
+#include "HAL/PlatformTime.h"
+#include "Rendering/RueSystemView.h"
+#include "Save/RueExplorationState.h"
+#include "Simulation/RueSimulationSubsystem.h"
+#include "Tests/AutomationCommon.h"
+#include "UI/RueInspectorModel.h"
+
+namespace
+{
+	FRueObjectId ReliefId(const TCHAR* Text)
+	{
+		FRueObjectId Id;
+		FRueObjectId::TryParse(Text, Id);
+		return Id;
+	}
+
+	struct FReliefContext
+	{
+		UWorld* World = nullptr;
+		ARuePlayerController* Controller = nullptr;
+		ARueExplorerPawn* Pawn = nullptr;
+		URueUniverseSubsystem* Universe = nullptr;
+		URueSimulationSubsystem* Simulation = nullptr;
+		URueClockSubsystem* Clock = nullptr;
+
+		static FReliefContext Get()
+		{
+			FReliefContext C;
+			for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			{
+				if (Context.WorldType == EWorldType::Game && Context.World())
+				{
+					C.World = Context.World();
+				}
+			}
+			if (C.World)
+			{
+				C.Controller = Cast<ARuePlayerController>(C.World->GetFirstPlayerController());
+				C.Pawn = C.Controller ? C.Controller->GetExplorerPawn() : nullptr;
+				C.Universe = C.World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>();
+				C.Simulation = C.World->GetSubsystem<URueSimulationSubsystem>();
+				C.Clock = C.World->GetSubsystem<URueClockSubsystem>();
+			}
+			return C;
+		}
+
+		bool IsValid() const { return Controller && Pawn && Universe && Simulation && Clock && Controller->GetSystemView(); }
+
+		double RadiusOf(const FRueObjectId& Id) const
+		{
+			const int32 Index = Simulation->GetEphemeris().FindIndex(Id);
+			return Index == INDEX_NONE ? 0.0 : Simulation->GetEphemeris().GetRecord(Index).MeanRadiusM.Get(0.0);
+		}
+	};
+
+	struct FReliefState
+	{
+		double StartS = 0.0;
+		double GroundM = 0.0;
+	};
+
+	/** Puts the ship HeightM above the terrain at a feature and engages the landing autopilot. */
+	bool PlaceAndLand(FAutomationTestBase& Test, const FReliefContext& C, const TCHAR* Body, double LatDeg, double LonDeg, double HeightM, FReliefState& State)
+	{
+		const FRueObjectId Id = ReliefId(Body);
+		const FRueReliefMap* Relief = C.Universe->FindReliefMap(Id);
+		const FRueBodyState* BodyState = C.Simulation->FindState(Id);
+		if (!Test.TestNotNull(FString(Body) + TEXT(" relief"), Relief) || !Test.TestNotNull(FString(Body) + TEXT(" state"), BodyState))
+		{
+			return false;
+		}
+		State.GroundM = Rue::Relief::SampleHeightAtM(*Relief, LatDeg, LonDeg);
+		const FVector3d Up = BodyState->BodyToEcliptic.RotateVector(Rue::Relief::DirectionFromLatLon(LatDeg, LonDeg));
+		FRueSavedView View;
+		View.Mode = ERueSavedViewMode::Ship;
+		View.AnchorId = Id;
+		View.OffsetFromAnchorM = Up * (C.RadiusOf(Id) + State.GroundM + HeightM);
+		View.LookDirection = Up.Cross(FVector3d(0.0, 0.0, 1.0)).GetSafeNormal();
+		View.ShipOrientation = FRotationMatrix::MakeFromXZ(FVector(View.LookDirection), FVector(Up)).ToQuat();
+		FString Error;
+		if (!Test.TestTrue(FString(Body) + TEXT(": ship placed ") + Error, C.Pawn->ApplyView(View, &Error)))
+		{
+			return false;
+		}
+		Test.TestTrue(FString::Printf(TEXT("%s: %.0f m above the terrain before landing (%.1f m)"), Body, HeightM, C.Pawn->GetShipAltitudeM()),
+			FMath::Abs(C.Pawn->GetShipAltitudeM() - HeightM) < 1.0);
+		C.Controller->ToggleLanding();
+		State.StartS = FPlatformTime::Seconds();
+		return Test.TestTrue(FString(Body) + TEXT(": landing autopilot engaged"), C.Pawn->GetShipState().Phase == ERueShipPhase::Landing);
+	}
+
+	/** Latent step: waits for the touchdown, then checks the ship rests on the grid's surface. */
+	bool CheckLanded(FAutomationTestBase& Test, const TCHAR* Body, const FReliefState& State, bool& bOutDone)
+	{
+		const FReliefContext C = FReliefContext::Get();
+		const bool bLanded = C.Pawn->GetShipState().Phase == ERueShipPhase::Landed;
+		const double Elapsed = FPlatformTime::Seconds() - State.StartS;
+		bOutDone = bLanded || Elapsed > 90.0;
+		if (!bOutDone)
+		{
+			return false;
+		}
+		const FRueObjectId Id = ReliefId(Body);
+		const double Radius = C.RadiusOf(Id);
+		const FRueFlightTuning Tuning;
+		const double Centre = C.Pawn->GetShipState().PositionM.Size();
+		Test.AddInfo(FString::Printf(TEXT("%s: landed after %.1f s at %.2f m from the mean sphere (ground %.2f m + clearance %.2f m), touchdown %.2f m/s"),
+			Body, Elapsed, Centre - Radius, State.GroundM, Tuning.ClearanceM, C.Pawn->GetShipState().LastTouchdownSpeedMPerS));
+		Test.TestTrue(FString::Printf(TEXT("%s: landed after %.1f s"), Body, Elapsed), bLanded);
+		Test.TestTrue(FString::Printf(TEXT("%s: gentle touchdown (%.2f m/s)"), Body, C.Pawn->GetShipState().LastTouchdownSpeedMPerS), C.Pawn->GetShipState().LastTouchdownSpeedMPerS <= Tuning.MaxTouchdownSpeedMPerS);
+		Test.TestTrue(FString::Printf(TEXT("%s: resting %.2f m from the mean sphere, expected the terrain %.2f m plus the clearance"), Body, Centre - Radius, State.GroundM),
+			FMath::Abs(Centre - (Radius + State.GroundM + Tuning.ClearanceM)) < 0.05);
+		Test.TestTrue(FString::Printf(TEXT("%s: HUD altitude is the clearance above the terrain (%.3f m)"), Body, C.Pawn->GetShipAltitudeM()),
+			FMath::Abs(C.Pawn->GetShipAltitudeM() - Tuning.ClearanceM) < 0.05);
+		double Ground = 0.0;
+		FString Model;
+		Test.TestTrue(FString::Printf(TEXT("%s: ground elevation %.0f m from %s"), Body, Ground, *Model),
+			C.Pawn->GetShipGroundElevation(Ground, Model) && FMath::Abs(Ground - State.GroundM) < 0.5 && !Model.IsEmpty());
+		return true;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRueReliefScenarioTest, "RUE.Runtime.ReliefScenario", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
+{
+	const FReliefContext Start = FReliefContext::Get();
+	if (!TestTrue(TEXT("game world, controller, pawn, system view and subsystems"), Start.IsValid()))
+	{
+		return false;
+	}
+	TestTrue(TEXT("at Sol"), Start.Controller->ReturnToSol());
+	// Pause the clock so that the bodies do not move under the placement steps.
+	Start.Clock->ApplyControl(TEXT("ReliefScenario"), [](FRueSimulationClock& Clock) { Clock.Pause(); return ERueClockResult::Ok; });
+	FAutomationTestBase* Test = this;
+	TSharedRef<FReliefState> State = MakeShared<FReliefState>();
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f)); // the system view rebuilds on its next tick
+
+	// 1) The relief bodies are shaded with their slope maps; the inspector names the model and its datum.
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		const TArray<FRueObjectId> Shaded = C.Controller->GetSystemView()->GetReliefBodyIds();
+		Test->TestEqual(TEXT("every relief map is drawn"), Shaded.Num(), C.Universe->GetReliefMaps().Num());
+		for (const TCHAR* Body : { TEXT("moon"), TEXT("mars"), TEXT("mercury") })
+		{
+			Test->TestTrue(FString(Body) + TEXT(" shaded with its relief"), Shaded.Contains(ReliefId(Body)));
+		}
+		Test->TestFalse(TEXT("Earth has no relief layer (its map has shaded relief)"), Shaded.Contains(ReliefId(TEXT("earth"))));
+		const FRueEphemeris& Ephemeris = C.Simulation->GetEphemeris();
+		const FRueObjectId Mars = ReliefId(TEXT("mars"));
+		const FRueInspectorModel Model = Rue::Inspector::Build(Ephemeris, C.Simulation->GetStates(), Ephemeris.FindIndex(Mars), nullptr,
+			C.Simulation->GetStatesTime(), C.Universe->FindSurfaceMap(Mars), C.Universe->FindReliefMap(Mars));
+		const FString Notices = FString::Join(Model.Notices, TEXT(" | "));
+		Test->TestTrue(TEXT("Mars inspector names the relief model and datum: ") + Notices, Notices.Contains(TEXT("Relief: MGS MOLA")) && Notices.Contains(TEXT("areoid")));
+		return true;
+	}));
+
+	// 2) Olympus Mons: 2 km above the summit, the autopilot lands on the volcano, 21 km above the datum.
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
+	{
+		PlaceAndLand(*Test, FReliefContext::Get(), TEXT("mars"), 18.65, -133.8, 2000.0, *State);
+		Test->TestTrue(FString::Printf(TEXT("Olympus Mons summit cell is over 17 km high (%.0f m)"), State->GroundM), State->GroundM > 17000.0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
+	{
+		bool bDone = false;
+		CheckLanded(*Test, TEXT("mars"), *State, bDone);
+		return bDone;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		const ARueSystemView* View = C.Controller->GetSystemView();
+		const FRueObjectId Mars = ReliefId(TEXT("mars"));
+		Test->TestEqual(TEXT("near-surface patch on Mars"), View->GetSurfacePatchBodyIndex(), C.Simulation->GetEphemeris().FindIndex(Mars));
+		const double PatchGround = View->GetSurfacePatchCentreRadiusM() - C.RadiusOf(Mars);
+		Test->AddInfo(FString::Printf(TEXT("Mars: patch centre %.0f m above the mean sphere (ship's ground %.0f m)"), PatchGround, State->GroundM));
+		Test->TestTrue(FString::Printf(TEXT("the patch is raised to the summit (%.0f m; the ship's ground %.0f m)"), PatchGround, State->GroundM),
+			FMath::Abs(PatchGround - State->GroundM) < 300.0);
+		double Ground = 0.0;
+		FString Model;
+		Test->TestTrue(TEXT("the HUD's ground readout names MGS MOLA: ") + Model, C.Pawn->GetShipGroundElevation(Ground, Model) && Model.Contains(TEXT("MGS MOLA")));
+		return true;
+	}));
+
+	// 3) Tycho: 1.5 km above the crater floor, below the Moon's mean sphere; the patch and the ship follow it down.
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
+	{
+		PlaceAndLand(*Test, FReliefContext::Get(), TEXT("moon"), -43.31, -11.36, 1500.0, *State);
+		Test->TestTrue(FString::Printf(TEXT("Tycho's floor lies below the mean sphere (%.0f m)"), State->GroundM), State->GroundM < -1500.0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
+	{
+		bool bDone = false;
+		CheckLanded(*Test, TEXT("moon"), *State, bDone);
+		return bDone;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		const ARueSystemView* View = C.Controller->GetSystemView();
+		const FRueObjectId Moon = ReliefId(TEXT("moon"));
+		Test->TestEqual(TEXT("near-surface patch on the Moon"), View->GetSurfacePatchBodyIndex(), C.Simulation->GetEphemeris().FindIndex(Moon));
+		const double PatchGround = View->GetSurfacePatchCentreRadiusM() - C.RadiusOf(Moon);
+		Test->AddInfo(FString::Printf(TEXT("Moon: patch centre %.0f m from the mean sphere (ship's ground %.0f m)"), PatchGround, State->GroundM));
+		Test->TestTrue(FString::Printf(TEXT("the patch is lowered into the crater (%.0f m; the ship's ground %.0f m)"), PatchGround, State->GroundM),
+			FMath::Abs(PatchGround - State->GroundM) < 300.0 && PatchGround < 0.0);
+		return true;
+	}));
+
+	// Clean up for the following runtime tests.
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		if (C.IsValid())
+		{
+			if (C.Pawn->IsShipActive())
+			{
+				C.Controller->ToggleShip();
+			}
+			C.Controller->SelectObject(ReliefId(TEXT("earth")));
+			C.Clock->ApplyControl(TEXT("ReliefScenarioRestore"), [](FRueSimulationClock& Clock) { Clock.Resume(); return Clock.SetRate(1.0); });
+		}
+		return true;
+	}));
+	return true;
+}
+
+#endif

@@ -39,6 +39,19 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 				UE_LOG(LogRue, Warning, TEXT("Surface maps %s rejected: %s (bodies keep the procedural look)"), *MapFile, *FString::Join(MapErrors, TEXT("; ")));
 			}
 		}
+		const FString& ReliefFile = GetDefault<URueSettings>()->ReliefMapFile;
+		if (!ReliefFile.IsEmpty())
+		{
+			TArray<FString> ReliefErrors;
+			if (Rue::Relief::LoadFile(ResolveContentPath(ReliefFile), FPaths::ProjectDir(), ReliefMaps, ReliefErrors))
+			{
+				UE_LOG(LogRue, Log, TEXT("Loaded %d relief maps from %s"), ReliefMaps.Num(), *ReliefFile);
+			}
+			else
+			{
+				UE_LOG(LogRue, Warning, TEXT("Relief maps %s rejected: %s (bodies stay smooth spheres)"), *ReliefFile, *FString::Join(ReliefErrors, TEXT("; ")));
+			}
+		}
 		const FString& StarFile = GetDefault<URueSettings>()->StarCatalogFile;
 		if (!StarFile.IsEmpty())
 		{
@@ -84,6 +97,11 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 const FRueSurfaceMap* URueUniverseSubsystem::FindSurfaceMap(const FRueObjectId& BodyId) const
 {
 	return SurfaceMaps.FindByPredicate([&BodyId](const FRueSurfaceMap& Map) { return Map.BodyId == BodyId; });
+}
+
+const FRueReliefMap* URueUniverseSubsystem::FindReliefMap(const FRueObjectId& BodyId) const
+{
+	return ReliefMaps.FindByPredicate([&BodyId](const FRueReliefMap& Map) { return Map.BodyId == BodyId; });
 }
 
 void URueUniverseSubsystem::InitializeGalaxy()

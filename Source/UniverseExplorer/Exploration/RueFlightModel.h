@@ -10,7 +10,8 @@
  * the nearest surface (so the same controls work from 10 m to 10 au) and the velocity relaxes
  * towards it with a fixed response time. The ship state is expressed relative to a reference
  * body's centre (co-moving with that body), so accelerated simulation time does not leave the
- * ship behind. Surfaces are spheres of the body's mean radius.
+ * ship behind. Surfaces are spheres of the body's mean radius, raised or lowered by the body's elevation
+ * grid where it has one (M13 terrain relief: surface radius = mean radius + elevation above the datum).
  *
  * Axes: all vectors are ecliptic-J2000 domain axes (right-handed, metres). Ship axes: X forward,
  * Y left, Z up (right-handed). Inputs use X forward, Y right, Z up to match the keyboard mapping.
@@ -47,10 +48,14 @@ struct FRueShipState
 	double LastTouchdownSpeedMPerS = 0.0;
 };
 
+struct FRueReliefMap;
+
 /** Reference body and surroundings for one step. */
 struct FRueFlightBody
 {
 	double RadiusM = 1.0;
+	/** M13: the body's terrain relief (its elevation grid must be loaded), or null for a smooth sphere. Not owned. */
+	const FRueReliefMap* Relief = nullptr;
 	/** Body-fixed -> ecliptic at the end of the step (identity when the body has no rotation model). */
 	FQuat4d BodyToEcliptic = FQuat4d::Identity;
 	/** Distance used to scale the assisted speed (nearest surface of any body); <= 0 means "use this body's altitude". */
@@ -95,8 +100,14 @@ struct FRueFlightTuning
 
 namespace Rue::Flight
 {
-	/** Height of the ship's reference point above the reference body's mean surface (m). */
+	/** Height of the ship's reference point above the reference body's surface below it (m): above the terrain where the body has relief. */
 	UNIVERSEEXPLORER_API double AltitudeM(const FRueShipState& State, const FRueFlightBody& Body);
+
+	/** Surface radius (m) below a body-fixed direction: the mean radius plus the relief elevation there (0 without relief). */
+	UNIVERSEEXPLORER_API double SurfaceRadiusBodyFixedM(const FRueFlightBody& Body, const FVector3d& BodyFixedDirection);
+
+	/** Surface radius (m) below a body-centred ecliptic position. */
+	UNIVERSEEXPLORER_API double SurfaceRadiusM(const FRueFlightBody& Body, const FVector3d& PositionM);
 
 	/** Assisted cruise speed for a reference distance (m/s), including boost and multiplier. */
 	UNIVERSEEXPLORER_API double CruiseSpeedMPerS(double ReferenceDistanceM, const FRueShipInput& Input, const FRueFlightTuning& Tuning);

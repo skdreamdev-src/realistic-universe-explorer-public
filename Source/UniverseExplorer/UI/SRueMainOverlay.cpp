@@ -895,7 +895,8 @@ void SRueMainOverlay::RebuildInspector()
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const int32 Index = Ephemeris.FindIndex(InspectorShownId);
 	FRueInspectorModel Model = Rue::Inspector::Build(Ephemeris, Simulation->GetStates(), Index,
-		Universe->GetCatalog().FindDatasetContaining(InspectorShownId), Simulation->GetStatesTime(), Universe->FindSurfaceMap(InspectorShownId));
+		Universe->GetCatalog().FindDatasetContaining(InspectorShownId), Simulation->GetStatesTime(), Universe->FindSurfaceMap(InspectorShownId),
+		Universe->FindReliefMap(InspectorShownId));
 
 	// M7: deep-sky objects, galaxy stars and the Sun seen from another system.
 	bool bKnown = Index != INDEX_NONE;
@@ -1142,9 +1143,14 @@ FText SRueMainOverlay::GetSelectionText() const
 		const FRueShipState& Ship = Pawn->GetShipState();
 		const int32 Reference = Ephemeris.FindIndex(Pawn->GetShipReferenceId());
 		const TCHAR* Phase = Ship.Phase == ERueShipPhase::Landed ? TEXT("LANDED") : (Ship.Phase == ERueShipPhase::Landing ? TEXT("LANDING AUTOPILOT") : TEXT("flying"));
-		return FText::FromString(FString::Printf(TEXT("Ship (assisted flight) · near %s · altitude %s · speed %s · %s"),
+		// M13: over a body with relief the altitude is above the terrain, whose elevation is shown with its model.
+		double GroundM = 0.0;
+		FString GroundModel;
+		const FString Ground = Pawn->GetShipGroundElevation(GroundM, GroundModel)
+			? FString::Printf(TEXT(" above the terrain · ground %.0f m (%s)"), GroundM, *GroundModel) : FString();
+		return FText::FromString(FString::Printf(TEXT("Ship (assisted flight) · near %s · altitude %s%s · speed %s · %s"),
 			Reference != INDEX_NONE ? *Ephemeris.GetRecord(Reference).Name : TEXT("?"),
-			*Rue::Format::Distance(Pawn->GetShipAltitudeM()), *(Rue::Format::Speed(Ship.VelocityMPerS.Size())
+			*Rue::Format::Distance(Pawn->GetShipAltitudeM()), *Ground, *(Rue::Format::Speed(Ship.VelocityMPerS.Size())
 				+ (Ship.VelocityMPerS.Size() > 2.99792458e5 ? FString::Printf(TEXT(" (%.3f c)"), Ship.VelocityMPerS.Size() / 299792458.0) : FString())), Phase));
 	}
 	const int32 FocusIndex = Ephemeris.FindIndex(Pawn->GetFocusId());

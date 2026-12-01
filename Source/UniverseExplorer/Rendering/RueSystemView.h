@@ -11,6 +11,7 @@ class ULineBatchComponent;
 class UProceduralMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
+struct FRueReliefMap;
 
 /** Per-body result of the representation pass, used by the HUD (labels/markers) and picking. */
 struct FRueBodyPlacement
@@ -59,6 +60,10 @@ public:
 
 	/** Ephemeris index of the body that currently has a near-surface patch, or INDEX_NONE. */
 	int32 GetSurfacePatchBodyIndex() const { return PatchEphemerisIndex; }
+	/** Radius of the near-surface patch at its centre (m), as last built; 0 before the first build. */
+	double GetSurfacePatchCentreRadiusM() const { return PatchCentreRadiusM; }
+	/** M13: bodies whose material shades terrain relief from a slope map. */
+	TArray<FRueObjectId> GetReliefBodyIds() const;
 	/** M10: line segments of the eclipse central line drawn this frame (0 when no central eclipse is under way). */
 	int32 GetEclipsePathSegments() const { return EclipsePathSegments; }
 	/** M12: bodies drawn with a surface map (its texture loaded and set on the body material). */
@@ -84,6 +89,8 @@ private:
 		int32 EphemerisIndex = INDEX_NONE;
 		/** M12: the body material samples a surface map. */
 		bool bMapped = false;
+		/** M13: terrain relief (slope-map shading and the patch's elevations); owned by the universe subsystem. */
+		const FRueReliefMap* Relief = nullptr;
 		TObjectPtr<UStaticMeshComponent> Mesh;
 		TObjectPtr<UMaterialInstanceDynamic> Material;
 		TObjectPtr<UStaticMeshComponent> Ring;
@@ -112,7 +119,8 @@ private:
 	 * facets sag hundreds of metres below the true surface. Same material as the body.
 	 */
 	void UpdateSurfacePatch(const FVector3d& CameraPositionM);
-	void BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad);
+	/** Relief (may be null) raises each vertex to the mean radius plus the elevation grid's height there (M13). */
+	void BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad, const FRueReliefMap* Relief);
 	void UpdateOrbitLines(const FVector3d& CameraPositionM, int32 SelectedIndex);
 	/** M10: the central line of the eclipse whose shadow is on Earth now, drawn on the globe. */
 	void UpdateEclipsePath(const FVector3d& CameraPositionM);
@@ -142,6 +150,8 @@ private:
 	FVector3d PatchCentreBodyFixed = FVector3d::ZeroVector;
 	double PatchAngularRadiusRad = 0.0;
 	double PatchBuiltAltitudeM = 0.0;
+	/** Radius of the patch's centre vertex when last built (m): the mean radius plus the elevation there. */
+	double PatchCentreRadiusM = 0.0;
 	uint32 PatchCatalogRevision = MAX_uint32;
 
 	/** Blender pipeline spheres (M3): LOD0 for discs larger than SphereLod0MinPixelRadius, LOD1 otherwise. */

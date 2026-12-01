@@ -559,3 +559,53 @@
   - Venus (radar only, no visual surface), Saturn, Uranus, Neptune and the other moons keep the procedural look.
   - Terrain relief and detail textures: about 2.7 km per pixel on the Moon, 10 km on Earth.
   - No night lights; no real clouds over Earth.
+
+## ADR-032 — Terrain relief from altimetry (M13)
+
+- Date: 2026-12-01
+- Status: Accepted (M13).
+  - The owner asked again for the project to be completed "without any condition by yourself end to end". Every spec milestone and every P0–P2 requirement was already met, so the work continues with the documented limitations. Terrain relief appeared three times in that list: no relief on the globes, a smooth near-surface patch, and landings on the mean sphere.
+  - Only public-domain NASA, PDS and USGS products are used, with credit recorded.
+  - The owner-only steps are unchanged: nothing is published publicly as a binary, nothing is spent, and the GitHub release upload stays with the owner.
+- **Sources** (`Tools/Data/fetch_relief_sources.ps1`). Raw files are cached outside the repository; `Data/Sources/relief/manifest.json` records URL, retrieval time, SHA-256 and licence, and `relief_excerpts.json` quotes each datum and unit statement.
+
+  | Body | Model | Datum | Notes |
+  |---|---|---|---|
+  | Moon | LRO LOLA, `ldem_16` (NASA Goddard SVS 4720) | sphere of 1737.4 km | float km, 5760 × 2880, "centered on 0° longitude" |
+  | Mars | MGS MOLA MEGDR `MEGT90N000EB` (PDS Geosciences Node) | areoid (3396.0 km at the equator) | int16 m, MSB, 5760 × 2880; the PDS label gives the layout and the extremes (−8177 and 21171 m) |
+  | Mercury | USGS MESSENGER global DEM 665 m v2 (Becker et al. 2016) | sphere of 2439.4 km | GeoTIFF, int16 × 0.5 m (GDAL scale), 23040 × 11520, 531 MB |
+
+- **Products** (`Tools/Data/build_relief.py`, offline, NumPy and Pillow), all equirectangular with −180° at the left edge:
+  - A **slope map** (4096 × 2048 PNG, imported as a linear BC5 normal map): R and G hold the east and north slopes dh/ds, from central differences on the datum sphere. The encoding is signed-square (slope = sign(c) c² tan 60°), which resolves 0.006° near flat ground. A plain 8-bit normal resolves only 0.45°, too coarse for the gentle Martian plains near the terminator. B completes a unit vector, so a renormalising texture build leaves R and G alone. Within 3° of the poles the east spacing is floored at its 87° value.
+  - An **elevation grid** (1440 × 720 int16 little endian, metres above the datum, 0.25° cells, 2 MB per body) in `Content/Data/Imagery/`, staged with the game. A raw `.r16`, not a PNG, so the editor never auto-imports it as an asset. It is tracked in LFS and treated as binary by the sync gate.
+  - Elevations keep their source datum and are never scaled: the slopes are the true ones at the map's resolution.
+  - **Pillow:** it decodes signed 16-bit TIFFs as 32-bit integers ("image file is truncated"), so the Mercury strips are read directly. The GDAL metadata declares a 0.5 scale (half-metres); the first build refused to run until it was handled.
+- **Checks** (all pass; a shifted, mirrored or flipped model would fail them):
+  - **Extremes:** each body's extremes match the published ones and sit at the right places:
+    - Moon: −8982 m in Antoniadi, +10686 m at the far-side summit;
+    - Mars: −8177 and +21171 m, the label's values;
+    - Mercury: −5382 and +4497 m, matching Becker et al.
+  - **Basins:** Tycho, Copernicus, Argyre, Hellas, Rachmaninoff and Rembrandt all have floors below their rims.
+  - **Orientation:** a hillshade of each slope map matches the M12 imagery (Tycho, Olympus Mons's caldera and scarp, Rachmaninoff's double ring).
+  - **Unit tests:** they repeat the feature checks through the C++ sampler. The slope textures agree in sign with the grids at 1555 of 1557 steep sample points.
+- **Rendering:**
+  - **Material:** `M_RueBody` (create_materials 1.5.0) samples the slope map like the surface map. The Tarini seam gradients are the same; layout −180° east.
+  - **Shading:** it bends the normal by the east and north slopes in the body-fixed frame and lights with Lambert on it, faded across the geometric terminator (|N·L| < 0.02) so that sunlit slopes do not light the night side. Mountains do not cast shadows.
+  - **Other bodies:** at `ReliefStrength` 0 the lighting is exactly M12's.
+  - **Earth:** no relief layer. Its Blue Marble map already has shaded topography, and a second layer would shade it twice.
+- **Landing and the near-surface patch:**
+  - **Surface radius:** the flight model's surface is the mean radius plus the grid's bilinear elevation (`FRueFlightBody::Relief`). Altitude, the landing autopilot, touchdown and surface contact all use it.
+  - **Saves:** a landed pose from a save made on the mean sphere moves onto the terrain.
+  - **Patch:** its vertices are displaced to the same surface, with normals left radial because the slope map shades it.
+  - **Globe:** while a relief body's patch is shown, its globe sinks below the deepest terrain (−0.2 % more for the facets), so it cannot hide basin floors. The patch covers 1.3 horizon radii, so the shrink is never seen.
+  - **Ship spawn:** entering the ship keeps its minimum height above the terrain, not above the mean sphere.
+  - **Scale band:** a camera below the mean sphere (in a basin) counts as "Planet approach". The M7 rule had used a non-negative altitude as its test for a focus body. `RUE.Runtime.GalaxyScenario` caught it: the exploration scenario's Moon landing now ends at −738 m.
+  - **Mars datum:** elevations are relative to the areoid and drawn on the mean sphere. Absolute radii therefore differ from the real ones by the areoid's departure from that sphere: up to about 10 km, mostly its flattening, which the renderer does not model.
+- **UI:**
+  - **HUD:** over a relief body the ship's altitude is "above the terrain", followed by the ground's elevation above the datum and the model's name.
+  - **Inspector:** names the model, its range and its datum.
+- **Not done:**
+  - Relief for Venus (Magellan radar altimetry exists but is not visual), the icy moons and Earth (shaded in its map).
+  - Cast shadows from terrain.
+  - Detail below the grid and map resolution: 0.25° cells for landing; 2.7 km per pixel for shading on the Moon, 5.2 km on Mars, 3.7 km on Mercury.
+  - Close to the ground the patch is smooth at 7.6 km per cell on the Moon.

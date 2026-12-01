@@ -10,7 +10,7 @@ single scene light cannot light every body from the true direction of the Sun (A
 """
 import unreal
 
-SCRIPT_VERSION = "1.4.0"  # 1.4.0 (M12): mapped surface imagery in M_RueBody; 1.3.1 (M8): BoostSlope parameter (bright stars grow more); 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse; 1.2.2: one VS node, dust; 1.3.0 (M8): eclipse shadows
+SCRIPT_VERSION = "1.5.0"  # 1.5.0 (M13): terrain relief (slope maps) in M_RueBody; 1.4.0 (M12): mapped surface imagery in M_RueBody; 1.3.1 (M8): BoostSlope parameter (bright stars grow more); 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse; 1.2.2: one VS node, dust; 1.3.0 (M8): eclipse shadows
 FOLDER = "/Game/Generated/Materials"
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 MEL = unreal.MaterialEditingLibrary
@@ -185,6 +185,37 @@ return Texture2DSampleGrad(Tex, TexSampler, UV, DX, DY).rgb;
 """
 
 
+# M13 terrain relief: a slope map (Tools/Data/build_relief.py) sampled like the surface map (equirectangular,
+# -180 deg east at the left edge, east to the right). R and G hold the east and north slopes dh/ds,
+# signed-square encoded: slope = sign(c) c^2 MaxSlope with c = 2 v - 1. The perturbed normal is built in
+# the body-fixed frame B (Y mirrored back to Unreal's local axes at the end): N = normalize(Up - E sE - N sN),
+# with E the local east and N the local north unit vectors. Returned in mesh-local axes.
+RELIEF_NORMAL = """
+float3 B = float3(LocalDir.x, -LocalDir.y, LocalDir.z);
+float Lon = atan2(B.y, B.x);
+float Lat = asin(clamp(B.z, -1.0, 1.0));
+float U = (Lon + 3.14159265) / 6.28318531;
+float2 UV = float2(frac(U), 0.5 - Lat / 3.14159265);
+float U2 = frac(U + 0.5) - 0.5;
+float2 DX = ddx(UV);
+float2 DY = ddy(UV);
+float DX2 = ddx(U2);
+float DY2 = ddy(U2);
+if (abs(DX2) + abs(DY2) < abs(DX.x) + abs(DY.x))
+{
+    DX.x = DX2;
+    DY.x = DY2;
+}
+float2 C = Texture2DSampleGrad(Tex, TexSampler, UV, DX, DY).rg * 2.0 - 1.0;
+float2 S = sign(C) * C * C * MaxSlope;
+float H = max(length(B.xy), 1e-5);
+float3 East = float3(-B.y, B.x, 0.0) / H;
+float3 North = float3(-B.z * B.x / H, -B.z * B.y / H, H);
+float3 N = normalize(B - East * S.x - North * S.y);
+return float3(N.x, -N.y, N.z);
+"""
+
+
 def build_body():
     material, path = recreate("M_RueBody")
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -192,10 +223,28 @@ def build_body():
     normal = g.node(unreal.MaterialExpressionVertexNormalWS)
     sun = g.vector("SunDirection", (1.0, 0.0, 0.0))
     n_dot_l = g.dot(normal, sun)
-    lambert = g.saturate(n_dot_l)
 
     # Object-space direction on the unit sphere; local +Z is the body's north pole.
     local_dir = g.unary(unreal.MaterialExpressionNormalize, g.node(unreal.MaterialExpressionLocalPosition))
+
+    # M13 relief (ReliefStrength 1 where a body has a slope map): Lambert on the perturbed normal, faded out
+    # across the geometric terminator (|N.L| < 0.02) so that sunlit slopes do not light the night side.
+    # ReliefStrength 0 gives exactly the M12 lighting. The local-to-world transform uses the mesh matrix; the
+    # globes' triaxial scale (at most 0.6 %, Mars) bends the result by under 0.3 deg.
+    relief_tex = g.node(unreal.MaterialExpressionTextureObjectParameter, parameter_name="ReliefMap",
+                        texture=unreal.load_asset("/Engine/EngineMaterials/DefaultNormal.DefaultNormal"))
+    relief_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    relief_local = custom(g, RELIEF_NORMAL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                          {"LocalDir": local_dir, "Tex": relief_tex, "MaxSlope": g.scalar("ReliefMaxSlope", 1.7320508)},
+                          "RUE relief: perturbed normal from the slope map (body-fixed east/north slopes)")
+    to_world = g.node(unreal.MaterialExpressionTransform,
+                      transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                      transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    g.link(relief_local, to_world)
+    relief_normal = g.unary(unreal.MaterialExpressionNormalize, to_world)
+    relief_strength = g.scalar("ReliefStrength", 0.0)
+    relief_lambert = g.mul(g.saturate(g.dot(relief_normal, sun)), g.saturate(g.mul(g.add(n_dot_l, g.const(0.02)), g.const(25.0))))
+    lambert = g.lerp(g.saturate(n_dot_l), relief_lambert, relief_strength)
     latitude = g.mask(local_dir, b=True)
     bands = g.unary(unreal.MaterialExpressionSine, g.mul(latitude, g.scalar("BandFrequency", 14.0)))
     band_term = g.mul(g.add(g.mul(bands, g.const(0.5)), g.const(0.5)), g.scalar("BandStrength", 0.0))
@@ -231,7 +280,7 @@ def build_body():
     day_side = g.saturate(g.add(n_dot_l, g.const(0.25)))
     rim = g.mul(g.mul(g.mul(fresnel, g.scalar("AtmosphereStrength", 0.0)), g.vector("AtmosphereColor", (0.43, 0.66, 1.0))), day_side)
     g.output(g.add(lit, rim), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    finish(material, path, "unlit body, per-body SunDirection, procedural bands/noise or a surface map, atmosphere rim, eclipse shadow")
+    finish(material, path, "unlit body, per-body SunDirection, procedural bands/noise or a surface map, relief shading, atmosphere rim, eclipse shadow")
 
 
 def build_star():

@@ -274,6 +274,12 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 			return false;
 		}
 		Test->TestTrue(FString::Printf(TEXT("landed on the Moon after %.1f s"), Elapsed), bLanded);
+		double Ground = 0.0;
+		FString Model;
+		if (C.Pawn->GetShipGroundElevation(Ground, Model))
+		{
+			Test->AddInfo(FString::Printf(TEXT("Moon landing: ground %.0f m above the datum (%s)"), Ground, *Model));
+		}
 		Test->TestTrue(FString::Printf(TEXT("gentle touchdown (%.2f m/s)"), C.Pawn->GetShipState().LastTouchdownSpeedMPerS), C.Pawn->GetShipState().LastTouchdownSpeedMPerS <= 3.0);
 		Test->TestTrue(FString::Printf(TEXT("resting on the gear (%.3f m)"), C.Pawn->GetShipAltitudeM()), FMath::Abs(C.Pawn->GetShipAltitudeM() - FRueFlightTuning().ClearanceM) < 0.01);
 		const ARueGameMode* Mode = Cast<ARueGameMode>(C.World->GetAuthGameMode());

@@ -237,6 +237,13 @@ double ARueExplorerPawn::GetAltitudeAboveFocusM() const
 	return GetBodyState(FocusId, Position, Radius) ? (CameraPositionM - Position).Size() - Radius : -1.0;
 }
 
+bool ARueExplorerPawn::HasFocusBody() const
+{
+	FVector3d Position;
+	double Radius = 0.0;
+	return GetBodyState(FocusId, Position, Radius);
+}
+
 FVector3d ARueExplorerPawn::GetViewDirectionDomain() const
 {
 	const FVector Forward = Camera->GetForwardVector();
@@ -409,6 +416,10 @@ bool ARueExplorerPawn::MakeFlightBody(FRueFlightBody& OutBody, FVector3d& OutBod
 	}
 	OutBody.RadiusM = BodyRadiusM(Ephemeris.GetRecord(Index));
 	OutBody.BodyToEcliptic = States[Index].BodyToEcliptic;
+	// M13: land on the terrain where the body has an elevation grid.
+	const URueUniverseSubsystem* Universe = GetUniverse();
+	const FRueReliefMap* Relief = Universe ? Universe->FindReliefMap(Ephemeris.GetRecord(Index).Id) : nullptr;
+	OutBody.Relief = Relief && Relief->HasHeights() ? Relief : nullptr;
 	OutBodyPositionM = States[Index].PositionM;
 	OutBody.SpeedReferenceDistanceM = NearestSurfaceDistanceM(OutBodyPositionM + Ship.PositionM);
 	return true;
@@ -449,11 +460,19 @@ bool ARueExplorerPawn::EnterShip(FString* OutMessage)
 	{
 		Reference = FMath::Max(0, Ephemeris.FindIndex(FindNearestBodyId()));
 	}
-	const double Radius = BodyRadiusM(Ephemeris.GetRecord(Reference));
+	// The minimum spawn height is above the terrain where the body has relief (M13).
+	FRueFlightBody SpawnBody;
+	SpawnBody.RadiusM = BodyRadiusM(Ephemeris.GetRecord(Reference));
+	SpawnBody.BodyToEcliptic = States[Reference].BodyToEcliptic;
+	const URueUniverseSubsystem* Universe = GetUniverse();
+	const FRueReliefMap* Relief = Universe ? Universe->FindReliefMap(Ephemeris.GetRecord(Reference).Id) : nullptr;
+	SpawnBody.Relief = Relief && Relief->HasHeights() ? Relief : nullptr;
 	FVector3d Relative = Position - States[Reference].PositionM;
-	if (Relative.Size() < Radius + MinShipSpawnHeightM)
+	const FVector3d SpawnUp = Relative.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, 0.0, 1.0));
+	const double Surface = Rue::Flight::SurfaceRadiusM(SpawnBody, SpawnUp);
+	if (Relative.Size() < Surface + MinShipSpawnHeightM)
 	{
-		Relative = Relative.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, 0.0, 1.0)) * (Radius + MinShipSpawnHeightM);
+		Relative = SpawnUp * (Surface + MinShipSpawnHeightM);
 	}
 
 	Ship = FRueShipState();
@@ -517,6 +536,19 @@ double ARueExplorerPawn::GetShipAltitudeM() const
 	FRueFlightBody Body;
 	FVector3d BodyPosition;
 	return MakeFlightBody(Body, BodyPosition) ? Rue::Flight::AltitudeM(Ship, Body) : -1.0;
+}
+
+bool ARueExplorerPawn::GetShipGroundElevation(double& OutElevationM, FString& OutModel) const
+{
+	FRueFlightBody Body;
+	FVector3d BodyPosition;
+	if (!MakeFlightBody(Body, BodyPosition) || !Body.Relief)
+	{
+		return false;
+	}
+	OutElevationM = Rue::Relief::SampleHeightM(*Body.Relief, Body.BodyToEcliptic.Inverse().RotateVector(Ship.PositionM));
+	OutModel = Body.Relief->Model;
+	return true;
 }
 
 void ARueExplorerPawn::TickShip(float DeltaSeconds)

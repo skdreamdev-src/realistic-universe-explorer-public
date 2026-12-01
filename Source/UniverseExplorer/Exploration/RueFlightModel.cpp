@@ -1,5 +1,7 @@
 #include "Exploration/RueFlightModel.h"
 
+#include "Catalog/RueReliefMaps.h"
+
 namespace
 {
 	bool IsFiniteVector(const FVector3d& V)
@@ -39,7 +41,7 @@ namespace
 	{
 		const FVector3d Up = LocalUp(State.PositionM);
 		State.LastTouchdownSpeedMPerS = State.VelocityMPerS.Size();
-		State.PositionM = Up * (Body.RadiusM + Tuning.ClearanceM);
+		State.PositionM = Up * (Rue::Flight::SurfaceRadiusM(Body, State.PositionM) + Tuning.ClearanceM);
 		State.VelocityMPerS = FVector3d::ZeroVector;
 		const FQuat4d ToBodyFixed = Body.BodyToEcliptic.Inverse();
 		State.LandedBodyFixedM = ToBodyFixed.RotateVector(State.PositionM);
@@ -50,7 +52,26 @@ namespace
 
 double Rue::Flight::AltitudeM(const FRueShipState& State, const FRueFlightBody& Body)
 {
-	return State.PositionM.Size() - Body.RadiusM;
+	return State.PositionM.Size() - SurfaceRadiusM(Body, State.PositionM);
+}
+
+double Rue::Flight::SurfaceRadiusBodyFixedM(const FRueFlightBody& Body, const FVector3d& BodyFixedDirection)
+{
+	if (!Body.Relief || !Body.Relief->HasHeights())
+	{
+		return Body.RadiusM;
+	}
+	const double Height = Rue::Relief::SampleHeightM(*Body.Relief, BodyFixedDirection);
+	return FMath::IsFinite(Height) ? Body.RadiusM + Height : Body.RadiusM;
+}
+
+double Rue::Flight::SurfaceRadiusM(const FRueFlightBody& Body, const FVector3d& PositionM)
+{
+	if (!Body.Relief)
+	{
+		return Body.RadiusM;
+	}
+	return SurfaceRadiusBodyFixedM(Body, Body.BodyToEcliptic.Inverse().RotateVector(PositionM));
 }
 
 double Rue::Flight::CruiseSpeedMPerS(double ReferenceDistanceM, const FRueShipInput& Input, const FRueFlightTuning& Tuning)
@@ -74,6 +95,13 @@ ERueFlightEvent Rue::Flight::Step(FRueShipState& State, const FRueShipInput& Inp
 
 	if (State.Phase == ERueShipPhase::Landed)
 	{
+		// Keep the landed pose on the surface (a save made before the body had relief, or a different grid).
+		const double LandedRadius = State.LandedBodyFixedM.Size();
+		const double ExpectedRadius = SurfaceRadiusBodyFixedM(Body, State.LandedBodyFixedM) + Tuning.ClearanceM;
+		if (LandedRadius > 0.0 && FMath::Abs(LandedRadius - ExpectedRadius) > 0.01)
+		{
+			State.LandedBodyFixedM *= ExpectedRadius / LandedRadius;
+		}
 		// Attached to the surface: follow the body's rotation.
 		State.PositionM = Body.BodyToEcliptic.RotateVector(State.LandedBodyFixedM);
 		State.Orientation = (Body.BodyToEcliptic * State.LandedBodyFixedOrientation).GetNormalized();
@@ -122,7 +150,7 @@ ERueFlightEvent Rue::Flight::Step(FRueShipState& State, const FRueShipInput& Inp
 	State.VelocityMPerS += (TargetVelocity - State.VelocityMPerS) * Blend(DeltaS, Tuning.ResponseTimeS);
 	State.PositionM += State.VelocityMPerS * DeltaS;
 
-	const double Floor = Body.RadiusM + Tuning.ClearanceM;
+	const double Floor = SurfaceRadiusM(Body, State.PositionM) + Tuning.ClearanceM;
 	if (State.PositionM.Size() <= Floor)
 	{
 		if (State.Phase == ERueShipPhase::Landing || State.VelocityMPerS.Size() <= Tuning.MaxTouchdownSpeedMPerS)

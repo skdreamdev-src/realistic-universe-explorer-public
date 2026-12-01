@@ -463,6 +463,14 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("moon"), 1.2e7, UE_DOUBLE_PI, 0.0, TEXT("55_moon_near_side_full_moon.png"), 767188209.0, -1.0, false, 0.0, -1, FGalleryStop::EView::OverParent },
 		{ TEXT("mercury"), 1.0e7, 0.6, 0.2, TEXT("56_mercury.png") },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("57_back_to_sol.png") },
+		// M13: terrain relief (LOLA, MOLA, MESSENGER slope maps; the near-surface patch follows the elevation grid).
+		// The Moon at first quarter (2024-04-15 19:13 UTC) from the Earth side: the terminator crosses the near side.
+		{ TEXT("moon"), 7.0e6, UE_DOUBLE_PI, 0.0, TEXT("58_moon_first_quarter_relief.png"), 766480449.0, -1.0, false, 0.0, -1, FGalleryStop::EView::OverParent },
+		// A low pass 15 km over the Moon with the Sun 7 deg above the horizon (azimuth 83 deg from the sub-solar point).
+		{ TEXT("moon"), 0.0, 1.45, 0.25, TEXT("59_moon_low_sun_flight.png"), 766480449.0, 15000.0, false, 0.35 },
+		{ TEXT("mars"), 1.1e7, 1.2, 0.3, TEXT("60_mars_terminator_relief.png") },
+		{ TEXT("mercury"), 7.0e6, 1.25, 0.25, TEXT("61_mercury_terminator_relief.png") },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("62_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))

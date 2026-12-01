@@ -1190,8 +1190,8 @@ FString ARuePlayerController::GetScaleBandName() const
 	const double FromSystemM = Camera.Size();
 	if (FromSystemM < 200.0 * Rue::Units::MetersPerAstronomicalUnit)
 	{
-		const double Altitude = Explorer->GetAltitudeAboveFocusM();
-		return Altitude >= 0.0 && Altitude < 1.0e8 ? TEXT("Planet approach") : TEXT("Stellar system");
+		// Below the mean sphere counts as near the planet: terrain can lie kilometres below it (M13 relief).
+		return Explorer->HasFocusBody() && Explorer->GetAltitudeAboveFocusM() < 1.0e8 ? TEXT("Planet approach") : TEXT("Stellar system");
 	}
 	// Galactocentric distance decides the outer bands (the Milky Way's halo and satellites lie within ~100 kpc).
 	const double FromCentrePc = Universe->SystemToGalactocentricPc(Camera).Size();

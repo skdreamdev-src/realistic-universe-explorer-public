@@ -5,6 +5,7 @@
 #include "Astronomy/RueGalacticFrame.h"
 #include "Catalog/RueCatalog.h"
 #include "Catalog/RueStarCatalog.h"
+#include "Catalog/RueReliefMaps.h"
 #include "Catalog/RueSurfaceMaps.h"
 #include "Core/RueTimeScales.h"
 #include "Simulation/RueEphemerisTable.h"
@@ -62,6 +63,9 @@ public:
 	/** M12: the global surface map of a body, or null (presentation data: Data/Imagery/surface_maps.json). */
 	const FRueSurfaceMap* FindSurfaceMap(const FRueObjectId& BodyId) const;
 	const TArray<FRueSurfaceMap>& GetSurfaceMaps() const { return SurfaceMaps; }
+	/** M13: the terrain relief of a body (slope map and loaded elevation grid), or null (Data/Imagery/relief_maps.json). */
+	const FRueReliefMap* FindReliefMap(const FRueObjectId& BodyId) const;
+	const TArray<FRueReliefMap>& GetReliefMaps() const { return ReliefMaps; }
 	/** Tabulated ephemerides loaded at startup (M8); fixed for the game instance. */
 	const TArray<FRueEphemerisTable>& GetEphemerisTables() const { return EphemerisTables; }
 	/** The real naked-eye sky (Hipparcos, M8); invalid when not configured or rejected. */
@@ -158,6 +162,7 @@ private:
 
 	FRueLeapSecondTable LeapSeconds;
 	TArray<FRueSurfaceMap> SurfaceMaps;
+	TArray<FRueReliefMap> ReliefMaps;
 	TArray<FRueEphemerisTable> EphemerisTables;
 	FRueStarCatalog StarCatalog;
 

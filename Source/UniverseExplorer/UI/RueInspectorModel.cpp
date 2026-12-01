@@ -1,5 +1,6 @@
 #include "UI/RueInspectorModel.h"
 
+#include "Catalog/RueReliefMaps.h"
 #include "Catalog/RueSurfaceMaps.h"
 
 #include "Astronomy/RueGalacticFrame.h"
@@ -216,7 +217,7 @@ FRueInspectorModel Rue::Inspector::BuildGalaxyStar(const FRueGalaxyStar& Star, c
 }
 
 FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const TArray<FRueBodyState>& States, int32 Index,
-	const FRueCatalogDataset* Dataset, double Time, const FRueSurfaceMap* SurfaceMap)
+	const FRueCatalogDataset* Dataset, double Time, const FRueSurfaceMap* SurfaceMap, const FRueReliefMap* ReliefMap)
 {
 	FRueInspectorModel Model;
 	if (Index < 0 || Index >= Ephemeris.Num() || !States.IsValidIndex(Index))
@@ -380,6 +381,12 @@ FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const T
 	else if (Record.Presentation.IsSet())
 	{
 		Model.Notices.Add(TEXT("Surface colours and patterns are illustrative, not mapped imagery."));
+	}
+	if (ReliefMap)
+	{
+		// M13: say what the relief is and what it is measured from.
+		Model.Notices.Add(FString::Printf(TEXT("Relief: %s, %.1f to %.1f km above the datum (%s); slopes shade the surface and landings follow the terrain."),
+			*ReliefMap->Model, ReliefMap->MinHeightM / 1000.0, ReliefMap->MaxHeightM / 1000.0, *ReliefMap->Datum));
 	}
 	return Model;
 }

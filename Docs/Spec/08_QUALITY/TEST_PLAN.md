@@ -51,6 +51,15 @@
   - `MapUv` is checked at known points.
   - The imported textures are sampled at known features through `MapUv`: land against ocean, maria against highlands, Martian dark against bright regions.
 - Imagery runtime (M12, `RUE.Runtime.ImageryScenario`): at Sol, every surface map is drawn (Mercury, Earth, Moon, Mars, Jupiter). Earth's inspector names the NASA imagery; Venus stays labelled illustrative.
+- Relief (M13, `RUE.Relief`):
+  - The shipped `relief_maps.json` loads with its three 1440 × 720 grids (Moon, Mars, Mercury): real catalog bodies, public-domain sources, datums within 0.2 % of the mean radii.
+  - The slope textures are imported as linear BC5 normal maps at 4096 × 2048, with U wrapping and V clamped.
+  - Invalid entries are rejected: schema, version, texture folder, duplicate body, slope encoding, a grid outside `Content/Data/` or with `..`, a grid not twice as wide as high, classification, a boolean given as a number, inconsistent statistics. A grid whose statistics differ from the file's, or a truncated grid, is refused.
+  - A synthetic little-endian grid is sampled exactly: cell centres, bilinear between cells and rows, across the 180° seam, clamped at the poles.
+  - Known features: the Olympus Mons summit, the Hellas floor, Acidalia Planitia, the Moon's far-side summit and the Antoniadi floor, Mare Imbrium, Rachmaninoff's floor; Tycho's floor lies over 1.5 km below its rim.
+  - The slope textures rise towards the Olympus Mons summit on all four flanks, and agree in sign with the grids' east slopes at over 90 % of the steep sample points on each body.
+  - Flight: the ship lands at the mean radius plus the terrain height plus the gear clearance on raised, lowered and flat ground; a landed pose from before the body had relief is moved onto the terrain; flying into raised terrain is a surface contact there.
+- Relief runtime (M13, `RUE.Runtime.ReliefScenario`): at Sol, the Moon, Mars and Mercury are shaded with their relief (Earth is not), and the Mars inspector names MGS MOLA and the areoid. The ship lands on the Olympus Mons summit (over 17 km above the datum) and in Tycho (below the mean sphere), resting on the grid's surface within 5 cm; the near-surface patch follows the terrain within 300 m; the HUD's ground readout names the model.
 - Populations runtime (M11, `RUE.Runtime.PopulationScenario`): fly to the nearest red giant the galaxy draws, then to the nearest white dwarf. Each system loads with its stage tag, its present mass and no planet inside the cleared zone, and the inspector names the stage.
 - Completion runtime (M10, `RUE.Runtime.CompletionScenario`): "Go" to the next central solar eclipse draws its central line on Earth and none a day later; after a 100-year jump the catalogue layer is re-placed and Arcturus has moved 227.9 arcsec.
 - Packaged build (M9): `Tools\package.ps1 -Smoke` runs every `RUE.Runtime` scenario inside the packaged Win64 Development game (headless).

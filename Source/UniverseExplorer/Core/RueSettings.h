@@ -32,6 +32,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Presentation")
 	FString SurfaceMapFile = TEXT("Data/Imagery/surface_maps.json");
 
+	/** Terrain relief of solar-system bodies (M13: slope maps and elevation grids), relative to Content. Bodies without one are smooth spheres. */
+	UPROPERTY(config, EditAnywhere, Category = "Presentation")
+	FString ReliefMapFile = TEXT("Data/Imagery/relief_maps.json");
+
 	/** IERS leap-second table used to show UTC (M8), relative to Content. TDB is shown when it is missing. */
 	UPROPERTY(config, EditAnywhere, Category = "Time")
 	FString LeapSecondFile = TEXT("Data/Time/leap_seconds.json");

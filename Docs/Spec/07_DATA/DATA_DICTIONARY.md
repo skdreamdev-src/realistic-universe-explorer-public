@@ -106,6 +106,26 @@ In a system generated around an evolved star, the star object is tagged `red-gia
 
 The raw downloads are listed in `Data/Sources/imagery/manifest.json` (URL, retrieval time, SHA-256, size, licence) and are kept in a local cache, not in the repository.
 
+## Terrain relief (M13)
+
+`Content/Data/Imagery/relief_maps.json` (`rue.relief-maps` v1) is built by `Tools/Data/build_relief.py` from public-domain elevation models. Like the surface maps it is presentation data, but its elevation grids also set the surface the ship lands on. Each entry of `maps` has:
+
+| Field | Content |
+|---|---|
+| bodyId | ID of a catalog body; at most one relief map per body |
+| normalTexture, normalImage | Slope map texture under `/Game/Generated/Textures/` and the PNG in `Data/Imagery/` it was imported from (linear BC5) |
+| slopeEncoding, maxSlope | `signed-square`: R and G hold the east and north slopes dh/ds as slope = sign(c) c² maxSlope with c = 2 v − 1 (maxSlope = tan 60°); B completes a unit vector |
+| heightGrid | Elevation grid, a path under `Content/Data/` (staged with the game): int16 little endian, metres above the datum, row 0 at the north edge |
+| heightGridWidth, heightGridHeight | Grid size (twice as wide as high; the shipped grids: 1440 × 720, 0.25° cells) |
+| heightGridSha256 | SHA-256 of the grid file |
+| longitudeAtLeftEdgeDeg, eastToRight | Longitude convention (the shipped maps: −180, true; the material requires it) |
+| model | Short name of the elevation model for the UI, e.g. "MGS MOLA laser altimetry" |
+| datum, datumRadiusM | What the elevations are measured from: the LOLA and MESSENGER reference spheres (1737.4 km, 2439.4 km) or the MOLA areoid (3396.0 km at the equator) |
+| minHeightM, maxHeightM, meanHeightM | Statistics of the grid; the loader refuses a grid that does not reproduce them |
+| classification, source | As for surface maps; transformationNotes give each raw file's SHA-256 |
+
+Elevations keep their source datum and are never scaled. They are drawn on the body's mean-radius sphere (surface radius = mean radius + elevation). The raw downloads are listed in `Data/Sources/relief/manifest.json`, with the datum and unit statements quoted in `relief_excerpts.json`.
+
 ## Schema versioning
 
 Every file declares `schemaVersion`. Importers must validate required fields and reject unsupported future versions with a useful error. Migration must be explicit and tested.

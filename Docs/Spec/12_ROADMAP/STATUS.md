@@ -1,7 +1,7 @@
 # Project Status
 
 Status: RELEASE 1.1 built and verified (M11 stellar populations, M12 mapped planetary imagery; `Docs/RELEASE_AUDIT_1.1.md`); GitHub release uploads are pending the owner  
-Current milestone: M12 — Mapped planetary imagery (post-release)  
+Current milestone: M13 — Terrain relief (post-release)  
 Last updated: 2026-12-01
 
 ## Milestone status
@@ -18,6 +18,7 @@ Last updated: 2026-12-01
 - [x] M9 Polish and release. Evidence: see "M9 evidence"; tag `m9`. The owner approved the release on 2026-12-01 ("complete this project end to end", in reply to the release question).
 - [x] M10 Completion (post-release-candidate remediation, ADR-029): in-app key rebinding, star proper motion, eclipse ground tracks; Shipping package. Evidence: see "M10 evidence"; tag `m10`.
 - [x] M12 Mapped planetary imagery (after the release, ADR-031): public-domain NASA/USGS global maps of Mercury, Earth, the Moon, Mars and Jupiter. Evidence: see "M12 evidence"; tag `m12`. Not in the 1.0.0 zip.
+- [x] M13 Terrain relief (after the release, ADR-032): LOLA, MOLA and MESSENGER elevation models shade the Moon, Mars and Mercury with their true slopes, and the ship lands on the terrain. Evidence: see "M13 evidence"; tag `m13`. Not in the 1.1.0 zip.
 - [x] M11 Stellar populations (after the release, ADR-030): red giants and white dwarfs in the procedural galaxy, and systems around them laid out from their progenitors. Evidence: see "M11 evidence"; tag `m11`. Not in the 1.0.0 zip.
 
 ## Design boards (2026-11-30)
@@ -27,6 +28,20 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
+
+## M13 evidence (2026-12-01)
+
+Scope: ADR-032. Terrain relief of the Moon, Mars and Mercury from public-domain elevation models: slope maps shade the globes and the near-surface patch, and elevation grids carry the landing surface.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Data | `Tools\Data\fetch_relief_sources.ps1` (four files, about 630 MB, cached outside the repository), then `python -I Tools\Data\build_relief.py` | Three 4096 × 2048 slope maps and three 1440 × 720 elevation grids.<br>• Datums and units come from the sources: quoted SVS and USGS statements, the MOLA PDS label, and the GeoTIFF tags. The Mercury DEM's GDAL metadata declares 0.5 m units.<br>• Extremes as published: Moon −8982 / +10686 m (Antoniadi, far-side summit); Mars −8177 / +21171 m (the label's values); Mercury −5382 / +4497 m (Becker et al.).<br>• Tycho, Copernicus, Argyre, Hellas, Rachmaninoff and Rembrandt lie below their rims.<br>• A hillshade of each slope map lines up with the M12 imagery: `Docs/Evidence/M13/relief_hillshade_vs_imagery.png`.<br>Report: `Data/Reports/relief_import_report.md` |
+| Textures | `$env:RUE_IMPORT_KINDS='relief'`; `Tools\Unreal\run_python.ps1 Tools\Unreal\import_textures.py` | **3 / 3 relief textures passed** (8 / 8 in the report: the M12 entries were kept, not regenerated). Linear BC5, 4096 × 2048, no absolute source path |
+| Build | `Tools\build.ps1`; `Tools\build.ps1 -Target UniverseExplorer` | Succeeded |
+| Unit tests | `Tools\test.ps1` | **175 / 175 passed**. New `RUE.Relief` (6 specs):<br>• data file, rejections, stale and truncated grids<br>• exact bilinear sampling of a little-endian grid<br>• known features: Olympus Mons 19724 m, Hellas −6100 m, the far-side summit 10278 m, Antoniadi −8057 m, Rachmaninoff −5216 m; Tycho's floor 3.1 km below its rim<br>• the slope textures rise towards Olympus Mons on all four flanks (2.6–6.2°) and agree in sign with the grids at 1555 of 1557 steep points<br>• the flight model lands on raised, lowered and flat ground |
+| Runtime | `Tools\test.ps1 -Runtime` | **11 / 11 passed**. New `RUE.Runtime.ReliefScenario`:<br>• Olympus Mons: landed in 23.7 s, 19727.98 m above the mean sphere (ground 19723.83 m plus the 4.15 m clearance); the patch centre is at 19722 m.<br>• Tycho: landed at −2322.29 m (ground −2326.44 m); the patch centre is at −2331 m.<br>• The Mars inspector names MGS MOLA and the areoid.<br>The first run caught a regression: `RUE.Runtime.GalaxyScenario` read "Stellar system" at Earth because the exploration scenario's Moon landing now ends at −738 m and the scale band treated a negative altitude as "no focus". Fixed with `HasFocusBody()` |
+| Visual review | `Tools\test.ps1 -Gallery` (62 framings) | Passed. `Docs/Evidence/M13/`:<br>• the first-quarter Moon (58): craters along the terminator<br>• a low pass with the Sun 7° up (59), and the ship landed 713 m below the Moon's datum (14)<br>• Mars at the terminator with Olympus Mons and the Tharsis volcanoes in relief (60)<br>• Mercury's craters (61) and the Moon close up (12)<br>The run predates the final wording of the inspector's relief range ("−8.6 to 10.4 km" instead of "-8613 m to 10 km") |
+| Performance | same run, `Docs/Evidence/M13/gallery_fps.csv` | **Not measured.** Three other projects' rendered editor sessions shared the iGPU during the run, and the rates swung from 3 FPS (Earth, 29 in M12) to 21 FPS (shot 55, 15 in M12) within it. The relief adds one texture sample and one small node per body pixel |
 
 ## M12 evidence (2026-12-01)
 
@@ -199,24 +214,24 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-008 | Met | 169 unit tests and 10 runtime scenarios (M12). The M10 set (159 and 8) also ran inside the packaged build |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
-| RUE-011 | Met | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). M12: public-domain NASA/USGS maps for Mercury, Earth, the Moon, Mars and Jupiter (ADR-031); the other bodies keep the illustrative look, disclosed in the inspector |
+| RUE-011 | Met | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). M12: public-domain NASA/USGS maps for Mercury, Earth, the Moon, Mars and Jupiter (ADR-031); the other bodies keep the illustrative look, disclosed in the inspector; M13: true slopes of the Moon, Mars and Mercury from LOLA, MOLA and the MESSENGER DEM (ADR-032) |
 | RUE-012 | Met | Search by exact ID, name, prefix and tag, with parent disambiguation |
 | RUE-013 | Met | Deterministic generator: byte-identical output per seed, golden fixture, seed and generator version recorded in every dataset (ADR-022) |
 | RUE-014 | Met | Distant objects are instanced (GPU-placed sprites, 41 instanced components for ~245,000 sprites, no actor per star) with brightness LOD for stars and size LOD for deep-sky objects; profiling evidence in "M7 evidence" (A/B FPS, ProfileGPU) |
 | RUE-015 | Met | JSON exploration state (time, view, selection, bookmarks, discoveries): exact round-trip test and runtime save/load/reject scenario |
-| RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. No terrain relief |
+| RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. M13: landings on the Moon, Mars and Mercury follow their elevation grids, and the patch follows the terrain (Olympus Mons summit and Tycho in the runtime scenario) |
 | RUE-017 | Met | Procedural Milky Way from a published structure model: repeatable generation (determinism and statistics tests, ID round trips) and a performance profile; M11: red giants and white dwarfs as their own deterministic populations (ADR-030) |
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M12)
+## Known limitations (after M13)
 
-- Surface appearance: Mercury, Earth, the Moon, Mars and Jupiter show public-domain NASA/USGS maps (M12; Jupiter's longitude placement is approximate). The other bodies are procedural and illustrative (disclosed in the inspector). There is no terrain relief or detail texture: up close the maps are soft (about 2.7 km per pixel on the Moon, 10 km on Earth). Earth has no night lights and no real clouds.
+- Surface appearance: Mercury, Earth, the Moon, Mars and Jupiter show public-domain NASA/USGS maps (M12; Jupiter's longitude placement is approximate). The other bodies are procedural and illustrative (disclosed in the inspector). The Moon, Mars and Mercury are shaded with their true slopes (M13: LOLA, MOLA, MESSENGER DEM), but mountains cast no shadows, and there is no detail texture: up close the maps are soft (about 2.7 km per pixel on the Moon, 10 km on Earth). Earth has no relief layer (its map has shaded topography), no night lights and no real clouds.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
 - The planet shadows the rings, but the rings don't shadow the planet. Eclipse shadows use one occluder per body (the nearest to its Sun line); the umbra's red tint is illustrative.
 - The orbit camera always centres the focused body; horizon views use the ship or the free camera.
 - Spacecraft flight is assisted (speed scales with distance to the nearest surface), not orbital mechanics. There is no gravity or damage model.
-- The near-surface patch is a smooth sphere with the illustrative pattern: no terrain relief or detail texture, and the ship casts no shadow on the ground.
+- The near-surface patch follows the elevation grid on the Moon, Mars and Mercury (M13), but the grid has 0.25° cells (7.6 km on the Moon), so close to the ground the terrain is smooth; there is no detail texture, and the ship casts no shadow on the ground. Elevations are drawn on the mean sphere: on Mars, absolute radii differ from the real ones by the areoid's departure from it (up to about 10 km, mostly the flattening). Other bodies land on their mean sphere.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
 - One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
 - The naked-eye sky is the real Hipparcos catalogue (points), moved by its proper motions as linear space motion (M10; no radial velocities, so nearby fast stars drift slightly in distance only to second order). Procedural galaxy stars are main-sequence stars, red giants and white dwarfs (M11). There are no binaries, supergiants, neutron stars or black holes, and no proper motion or Galactic rotation over time; evolved stars follow the systems' spatial density (no separate scale heights for old stars); extinction is applied only to the Milky Way's integrated light seen from inside.
@@ -232,7 +247,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - Duplicate JSON keys are not detected.
 - Keyboard remapping covers the 22 single-key actions (settings panel, M10); movement (WASD/QE), roll (Z/C), the mouse and the gamepad are fixed.
 - Windows only. Performance figures are from the audited iGPU over RDP; there is no agreed target PC.
-- Mapped imagery covers five bodies (M12). Venus has no visual surface map (its surface is only known by radar), and Saturn, Uranus, Neptune and the other moons have none in this release.
+- Mapped imagery covers five bodies (M12) and relief three (M13). Venus has no visual surface map (its surface is only known by radar), and Saturn, Uranus, Neptune and the other moons have none in this release.
 
 ## Current blockers
 

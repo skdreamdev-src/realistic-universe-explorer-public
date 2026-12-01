@@ -60,7 +60,7 @@ function Invoke-Git([string[]]$GitArgs, [string]$Directory = $root) {
 
 $credentialPatterns = @('gh[pousr]_[A-Za-z0-9]{36,}', 'github_pat_[A-Za-z0-9_]{40,}', 'AKIA[0-9A-Z]{16}',
                         '-----BEGIN [A-Z ]*PRIVATE KEY-----', 'xox[abprs]-[A-Za-z0-9-]{10,}', 'sk-ant-[A-Za-z0-9_-]{20,}')
-$binaryPattern = '\.(uasset|umap|blend1?|fbx|glb|obj|png|jpe?g|tga|exr|hdr|tif|wav|zip|gz)$'
+$binaryPattern = '\.(uasset|umap|blend1?|fbx|glb|obj|png|jpe?g|tga|exr|hdr|tif|wav|zip|gz|r16)$'
 
 function Find-SensitiveText([string]$Directory, [string[]]$Files, [string[]]$Patterns, [switch]$CaseInsensitive) {
     $hits = @()

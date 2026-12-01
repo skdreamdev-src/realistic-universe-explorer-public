@@ -63,8 +63,10 @@ public:
 	double GetOrbitElevationRad() const { return OrbitElevationRad; }
 	bool IsTransitioning() const { return bTransitioning; }
 
-	/** Distance from the camera to the focused body's surface (m), or <0 when unknown. */
+	/** Distance from the camera to the focused body's mean surface (m): negative inside the mean sphere, -1 without a focus body (see HasFocusBody). */
 	double GetAltitudeAboveFocusM() const;
+	/** True when the focus is a body with a state; its altitude can be negative (inside the mean sphere, e.g. in a basin: M13). */
+	bool HasFocusBody() const;
 
 	/** True when the object can be placed now: a body of the loaded system, a deep-sky object or a galaxy star. */
 	bool CanLocate(const FRueObjectId& Id) const
@@ -98,6 +100,8 @@ public:
 	FVector3d GetShipPositionM() const { return ShipPositionM; }
 	/** Height of the ship's reference point above the reference body's mean surface (m); < 0 when unknown. */
 	double GetShipAltitudeM() const;
+	/** M13: elevation (m above the datum) of the terrain below the ship and the elevation model's name; false without relief. */
+	bool GetShipGroundElevation(double& OutElevationM, FString& OutModel) const;
 	/** Last flight event (touchdown, surface contact, take-off) and a counter that increments with each event. */
 	ERueFlightEvent GetLastFlightEvent() const { return LastFlightEvent; }
 	int32 GetFlightEventCount() const { return FlightEventCount; }

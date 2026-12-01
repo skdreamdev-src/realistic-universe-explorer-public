@@ -46,6 +46,14 @@ Realistic Universe Explorer's own code, scripts, generated meshes and materials 
 | USGS Astrogeology Science Center: Mercury MESSENGER MDIS Basemap MD3 Color Mosaic 665 m (NASA/JHU APL/CIW) | Mercury surface map (as luminance) | USGS product, public domain; credit USGS, NASA, JHU APL and Carnegie Institution of Washington |
 | NASA/JPL/Space Science Institute: PIA07782, Cassini's Best Maps of Jupiter (Cylindrical Map) | Jupiter surface map | NASA imagery, public domain; credit NASA/JPL/SSI |
 
+### Terrain relief (M13)
+
+| Source | What the project uses | Credit / terms |
+|---|---|---|
+| NASA Goddard SVS 4720: CGI Moon Kit (E. Wright); LRO LOLA gridded elevation, 16 pixels/degree (NASA/GSFC LOLA Science Team) | Moon slope map and elevation grid | NASA data, public domain; credit NASA/GSFC and the LOLA Science Team |
+| NASA Planetary Data System, Geosciences Node: MGS MOLA Mission Experiment Gridded Data Record MEGT90N000EB (D. E. Smith et al., MOLA Science Team) | Mars slope map and elevation grid | PDS archive product, public domain; credit the MGS MOLA Science Team and the PDS Geosciences Node |
+| USGS Astrogeology Science Center: Mercury MESSENGER Global DEM 665 m v2 (K. Becker et al. 2016; NASA/JHU APL/CIW) | Mercury slope map and elevation grid | USGS product, public domain; credit USGS, NASA, JHU APL and Carnegie Institution of Washington |
+
 ## Not third-party
 
 - The design boards in the repository root are the owner's concept art (ADR-023). They are a design reference, not shipped content.

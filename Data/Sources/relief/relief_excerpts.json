@@ -1,0 +1,26 @@
+﻿{
+    "retrievedUtc":  "2026-12-01T16:06:38Z",
+    "note":  "Short quoted statements of each elevation model\u0027s datum and units, for traceability; the pages themselves are not stored.",
+    "excerpts":  {
+                     "moonUnits":  {
+                                       "url":  "https://svs.gsfc.nasa.gov/api/4720",
+                                       "sha256":  "e918ab4c0c633e96304f3caeaea7c316c2bc1fc129abe1a804cefc3b9984263e",
+                                       "text":  "centered on 0° longitude. Available as either floating-point TIFFs in kilometers, relative to a radius of 1737.4 km"
+                                   },
+                     "moonDatum":  {
+                                       "url":  "https://svs.gsfc.nasa.gov/api/4720",
+                                       "sha256":  "e918ab4c0c633e96304f3caeaea7c316c2bc1fc129abe1a804cefc3b9984263e",
+                                       "text":  "The reference surface for all LRO data is a sphere of radius 1737.4 km"
+                                   },
+                     "mercuryDatum":  {
+                                          "url":  "https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m",
+                                          "sha256":  "0b1a2a041423e3396bd04236acb49b341c4eea38e15a266240030140ae50d39b",
+                                          "text":  "smoothed the final DEM relative to a datum radius of 2439.4 km"
+                                      },
+                     "mercuryUnits":  {
+                                          "url":  "https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m",
+                                          "sha256":  "8a9bd1d7fc179b59d762f8cc19a29d5b3f74e64c32635a323ece0b93b3dd7e0c",
+                                          "text":  "Vertical Coordinate System Units Meters"
+                                      }
+                 }
+}

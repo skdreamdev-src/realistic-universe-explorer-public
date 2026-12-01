@@ -243,6 +243,29 @@ void ARueSystemView::RebuildIfNeeded()
 						*SurfaceMap->TexturePath, *Record.Id.ToString());
 				}
 			}
+			// M13: terrain relief where the body has a slope map and an elevation grid. The material's relief node
+			// assumes the build's layout (-180 deg at the left edge, east to the right).
+			const FRueReliefMap* Relief = MapSource ? MapSource->FindReliefMap(Record.Id) : nullptr;
+			if (Relief && Relief->HasHeights())
+			{
+				UTexture2D* ReliefTexture = LoadObject<UTexture2D>(nullptr, *Relief->NormalTextureObjectPath());
+				if (!ReliefTexture)
+				{
+					UE_LOG(LogRue, Warning, TEXT("Relief texture %s for %s is missing (run Tools/Unreal/run_python.ps1 Tools/Unreal/import_textures.py); the surface stays smooth."),
+						*Relief->NormalTexturePath, *Record.Id.ToString());
+				}
+				else if (Relief->LongitudeAtLeftEdgeDeg != -180.0 || !Relief->bEastToRight)
+				{
+					UE_LOG(LogRue, Warning, TEXT("Relief map of %s is not laid out from -180 deg eastwards; the surface stays smooth."), *Record.Id.ToString());
+				}
+				else
+				{
+					Material->SetTextureParameterValue(TEXT("ReliefMap"), ReliefTexture);
+					Material->SetScalarParameterValue(TEXT("ReliefStrength"), 1.0f);
+					Material->SetScalarParameterValue(TEXT("ReliefMaxSlope"), static_cast<float>(Relief->MaxSlope));
+					Visual.Relief = Relief;
+				}
+			}
 			if (AtmosphereMaterial && Presentation.AtmosphereColor.IsSet() && Presentation.AtmosphereStrength > 0.0)
 			{
 				Visual.AtmosphereMaterial = UMaterialInstanceDynamic::Create(AtmosphereMaterial, this);
@@ -465,7 +488,13 @@ void ARueSystemView::Tick(float DeltaSeconds)
 			Out.Depth = Ephemeris.GetDepth(Visual.EphemerisIndex);
 			continue;
 		}
-		const FVector3d BodyScaleUU = Visual.RadiiM * (Placement.SizeScale * 100.0 / BasicShapeHalfSizeUU);
+		FVector3d BodyScaleUU = Visual.RadiiM * (Placement.SizeScale * 100.0 / BasicShapeHalfSizeUU);
+		if (Visual.Relief && Visual.EphemerisIndex == PatchEphemerisIndex && MeanRadius > 0.0)
+		{
+			// M13: while the displaced near-surface patch is shown (it covers the whole visible surface), the globe sinks
+			// below the deepest terrain so that it cannot hide basin floors; 0.2 % more covers the sphere mesh's facets.
+			BodyScaleUU *= FMath::Max(0.5, (MeanRadius + FMath::Min(0, Visual.Relief->MinHeightM)) / MeanRadius - 0.002);
+		}
 		UStaticMesh* const SphereForSize = PixelRadius > SphereLod0MinPixelRadius ? SphereLod0 : SphereLod1;
 		Visual.Mesh->SetVisibility(bMeshVisible);
 		if (bMeshVisible)
@@ -704,7 +733,7 @@ void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)
 	const double MovedRad = FMath::Acos(FMath::Clamp(CentreBodyFixed.Dot(PatchCentreBodyFixed), -1.0, 1.0));
 	if (Body != PatchEphemerisIndex || MovedRad > 0.15 * PatchAngularRadiusRad || Altitude > 2.0 * PatchBuiltAltitudeM || Altitude < 0.5 * PatchBuiltAltitudeM)
 	{
-		BuildSurfacePatch(Radius, CentreBodyFixed, AngularRadius);
+		BuildSurfacePatch(Radius, CentreBodyFixed, AngularRadius, Visuals[BestVisual].Relief);
 		SurfacePatch->SetMaterial(0, Visuals[BestVisual].Material);
 		PatchEphemerisIndex = Body;
 		PatchCentreBodyFixed = CentreBodyFixed;
@@ -716,6 +745,20 @@ void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)
 	SurfacePatch->SetWorldTransform(FTransform(FQuat(Rue::ScaledSpace::DomainRotationToUnreal(State.BodyToEcliptic)),
 		ToVector(Placement.PositionUU), FVector(Placement.SizeScale)));
 	SurfacePatch->SetVisibility(true);
+}
+
+TArray<FRueObjectId> ARueSystemView::GetReliefBodyIds() const
+{
+	TArray<FRueObjectId> Ids;
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	for (const FBodyVisual& Visual : Visuals)
+	{
+		if (Visual.Relief && Simulation && Visual.EphemerisIndex >= 0 && Visual.EphemerisIndex < Simulation->GetEphemeris().Num())
+		{
+			Ids.Add(Simulation->GetEphemeris().GetRecord(Visual.EphemerisIndex).Id);
+		}
+	}
+	return Ids;
 }
 
 TArray<FRueObjectId> ARueSystemView::GetMappedBodyIds() const
@@ -732,7 +775,7 @@ TArray<FRueObjectId> ARueSystemView::GetMappedBodyIds() const
 	return Ids;
 }
 
-void ARueSystemView::BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad)
+void ARueSystemView::BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad, const FRueReliefMap* Relief)
 {
 	// Rings spaced quadratically: about 1/2300 of the cap radius at the centre, coarser towards the horizon.
 	constexpr int32 Rings = 48;
@@ -747,15 +790,21 @@ void ARueSystemView::BuildSurfacePatch(double RadiusM, const FVector3d& CentreDi
 	Vertices.Reserve(1 + Rings * Segments);
 	Normals.Reserve(1 + Rings * Segments);
 	Triangles.Reserve(3 * Segments * (2 * Rings - 1));
-	// Vertices lie exactly on the sphere, in the body's (Unreal-axis) local frame, in cm. The body material
-	// derives its pattern from the normalised local position, so the patch matches the globe.
+	// Vertices lie on the sphere (or, with relief, at the mean radius plus the elevation grid's height: the same
+	// surface the flight model lands on), in the body's (Unreal-axis) local frame, in cm. The body material
+	// derives its pattern and relief shading from the normalised local position, so the patch matches the globe;
+	// the normals stay radial because the slope map shades the terrain.
+	const bool bRelief = Relief && Relief->HasHeights();
 	auto AddVertex = [&](const FVector3d& Direction)
 	{
-		const FVector3d Local = Rue::ScaledSpace::DomainDirectionToUnreal(Direction.GetSafeNormal());
-		Vertices.Add(ToVector(Local * (RadiusM * 100.0)));
+		const FVector3d Unit = Direction.GetSafeNormal();
+		const double Radius = bRelief ? RadiusM + Rue::Relief::SampleHeightM(*Relief, Unit) : RadiusM;
+		const FVector3d Local = Rue::ScaledSpace::DomainDirectionToUnreal(Unit);
+		Vertices.Add(ToVector(Local * (Radius * 100.0)));
 		Normals.Add(ToVector(Local));
 	};
 	AddVertex(Centre);
+	PatchCentreRadiusM = bRelief ? RadiusM + Rue::Relief::SampleHeightM(*Relief, Centre) : RadiusM;
 	for (int32 Ring = 1; Ring <= Rings; ++Ring)
 	{
 		const double Theta = AngularRadiusRad * FMath::Square(static_cast<double>(Ring) / Rings);
