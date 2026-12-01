@@ -3,7 +3,22 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Simulation/RueEphemeris.h"
+#include "Simulation/RueEclipses.h"
+#include "Simulation/RueNBody.h"
 #include "RueSimulationSubsystem.generated.h"
+
+class FRueEphemerisTable;
+
+/** How the planets move (design board "Simulation settings: gravity mode"; ADR-026). */
+enum class ERueGravityMode : uint8
+{
+	/** Two-body Kepler orbits from the catalog ("Normal"). */
+	Kepler,
+	/** Selective N-body: the star and planets integrated together (RUE-018). */
+	NBody
+};
+
+UNIVERSEEXPLORER_API const TCHAR* LexToString(ERueGravityMode Mode);
 
 /**
  * Simulation scheduler for a game world (TIME_GRAVITY_AND_ROTATION.md "Scheduling").
@@ -33,6 +48,35 @@ public:
 	/** Catalog revision the ephemeris was last built from (changes when catalogs are loaded). */
 	uint32 GetCatalogRevision() const { return BuiltCatalogRevision; }
 
+	/** Selects the gravity model; states are re-evaluated on the next read. */
+	void SetGravityMode(ERueGravityMode Mode);
+	ERueGravityMode GetGravityMode() const { return GravityMode; }
+
+	/** True when the loaded system can be integrated (its planets carry sourced state vectors). */
+	bool IsNBodyAvailable();
+	/** True when the cached states came from the N-body model (mode on, system supported, time in range). */
+	bool AreStatesFromNBody() const { return bStatesFromNBody; }
+	/** True when N-body mode is on and in range but the integrator is still catching up after a time jump (Kepler shown meanwhile). */
+	bool IsNBodyCatchingUp() const { return bNBodyCatchingUp; }
+
+	/** Integration steps allowed per state evaluation (frame) before falling back to Kepler for that frame (~10 ms). */
+	static constexpr int64 NBodyStepBudgetPerEvaluation = 3000;
+	/** The N-body model for the loaded system (invalid when unavailable). */
+	const FRueNBodyEphemeris& GetNBody();
+
+	/** Eclipse predictions for the loaded system (invalid when it has no tabulated moon, e.g. procedural systems). */
+	const FRueEclipseSource& GetEclipseSource();
+
+	/** Tabulated ephemeris bound to a body of the loaded system, or nullptr. */
+	const FRueEphemerisTable* FindTableFor(int32 EphemerisIndex);
+
+	/**
+	 * Parent-relative overrides for any time: N-body states when the mode is on (within MaxNBodySteps),
+	 * then tabulated ephemerides, which take precedence inside their span. Used by Refresh and event searches.
+	 */
+	void BuildOverrides(double TimeSecondsSinceJ2000, TArray<FRueStateOverride>& OutOverrides, bool* bOutNBodyUsed = nullptr,
+		int64 MaxNBodySteps = MAX_int64, bool* bOutNBodyCatchingUp = nullptr);
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
@@ -40,6 +84,15 @@ private:
 	void Refresh();
 
 	FRueEphemeris Ephemeris;
+	FRueNBodyEphemeris NBody;
+	/** Ephemeris index -> table (game-instance owned, stable for the session). */
+	TArray<TPair<int32, const FRueEphemerisTable*>> TableBindings;
+	FRueEclipseSource EclipseSource;
+	ERueGravityMode GravityMode = ERueGravityMode::Kepler;
+	ERueGravityMode StatesMode = ERueGravityMode::Kepler;
+	bool bStatesFromNBody = false;
+	bool bNBodyCatchingUp = false;
+	uint64 LastEvaluationFrame = MAX_uint64;
 	TArray<FRueBodyState> States;
 	uint32 BuiltCatalogRevision = MAX_uint32;
 	double StatesTime = 0.0;

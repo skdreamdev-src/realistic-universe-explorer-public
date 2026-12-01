@@ -156,6 +156,30 @@ struct FRuePhotometry
 	double ApparentMagnitudeV = 0.0;
 };
 
+/** Mean temperature (schema v2 "temperature", M8): the board's "Avg Temp" row, from sourced data only. */
+struct FRueTemperature
+{
+	double MeanK = 0.0;
+	/** What the mean refers to: "surface", "1-bar level" (giant planets) or "effective" (stars). */
+	FString Kind;
+};
+
+/**
+ * Sourced position and velocity at an epoch (schema v2 "stateVector", M8), relative to the parent
+ * (Center) in the given frame, of the object's system barycentre. Initial conditions for the optional
+ * N-body mode.
+ */
+struct FRueSourcedStateVector
+{
+	double EpochSecondsSinceJ2000 = 0.0;
+	FString ReferenceFrame;
+	FRueObjectId Center;
+	FVector3d PositionM = FVector3d::ZeroVector;
+	FVector3d VelocityMPerS = FVector3d::ZeroVector;
+	/** Total GM of the barycentre the state describes (planet plus satellites; m^3/s^2). */
+	double SystemGravitationalParameterM3S2 = 0.0;
+};
+
 /** Shape family used for the illustrative particle imagery of a deep-sky object (M7). */
 enum class ERueMorphologyModel : uint8
 {
@@ -235,6 +259,10 @@ struct FRueCelestialBodyRecord
 	TOptional<TRueSourced<FRueAstrometry>> Astrometry;
 	TOptional<TRueSourced<FRuePhotometry>> Photometry;
 	TOptional<TRueSourced<FRueMorphology>> Morphology;
+
+	// M8 blocks.
+	TOptional<TRueSourced<FRueTemperature>> Temperature;
+	TOptional<TRueSourced<FRueSourcedStateVector>> StateVector;
 };
 
 namespace Rue
@@ -258,6 +286,13 @@ struct FRueCatalogDataset
 	TOptional<FRueProvenance> Source;
 	TArray<FRueCelestialBodyRecord> Objects;
 	TArray<FString> Notes;
+
+	/**
+	 * Parents defined in another dataset that objects of this one may name (schema v2 "externalParents",
+	 * M8; e.g. a fictional station around "earth"). The catalog accepts the dataset only when every one
+	 * of them is already loaded.
+	 */
+	TArray<FRueObjectId> ExternalParents;
 
 	/** Generator script and version for reproducible generated datasets (schema v2 "generator"). */
 	FString GeneratorScript;

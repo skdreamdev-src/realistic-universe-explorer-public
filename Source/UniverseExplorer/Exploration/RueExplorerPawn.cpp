@@ -122,8 +122,10 @@ bool ARueExplorerPawn::GetBodyState(const FRueObjectId& Id, FVector3d& OutPositi
 double ARueExplorerPawn::MinimumDistanceM(const FRueObjectId& Id, double RadiusM, double Factor) const
 {
 	const URueUniverseSubsystem* Universe = GetUniverse();
-	const bool bDeepSky = Universe && Universe->GetGalaxyCatalog().FindById(Id) != nullptr;
-	return bDeepSky ? RadiusM * 1.0e-3 : RadiusM * Factor;
+	// Galaxies and nebulae can be entered; catalog stars (M8) keep a body-like stand-off.
+	const FRueCelestialBodyRecord* Record = Universe ? Universe->GetGalaxyCatalog().FindById(Id) : nullptr;
+	const bool bExtended = Record && Record->ObjectType != ERueObjectType::Star;
+	return bExtended ? RadiusM * 1.0e-3 : RadiusM * Factor;
 }
 
 void ARueExplorerPawn::ShiftFrame(const FVector3d& DeltaM)

@@ -9,6 +9,7 @@
 #include "Exploration/RueExplorerPawn.h"
 #include "Exploration/RuePlayerController.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Simulation/RueEclipses.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "UI/RueFormat.h"
@@ -118,7 +119,7 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(12, true)).ColorAndOpacity(TextColor).Text(this, &SRueMainOverlay::GetDateText)]
 					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText)
-						.Text(LOCTEXT("SimTimeNote", "Simulation time (TDB), not your local clock"))]
+						.Text(this, &SRueMainOverlay::GetTimeScaleText)]
 				])
 		]
 		// Search results dropdown.
@@ -147,6 +148,7 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 						+ SHorizontalBox::Slot().AutoWidth()[MakeTab(LOCTEXT("Objects", "OBJECTS"), 0)]
 						+ SHorizontalBox::Slot().AutoWidth()[MakeTab(LOCTEXT("Bookmarks", "BOOKMARKS"), 1)]
 						+ SHorizontalBox::Slot().AutoWidth()[MakeTab(LOCTEXT("Log", "LOG"), 2)]
+						+ SHorizontalBox::Slot().AutoWidth()[MakeTab(LOCTEXT("Events", "EVENTS"), 3)]
 					]
 					+ SVerticalBox::Slot().FillHeight(1.0f)
 					[
@@ -176,6 +178,7 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 							+ SVerticalBox::Slot().FillHeight(1.0f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(BookmarkList, SVerticalBox)]]
 						]
 						+ SWidgetSwitcher::Slot()[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(DiscoveryList, SVerticalBox)]]
+						+ SWidgetSwitcher::Slot()[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(EventList, SVerticalBox)]]
 					])
 			]
 		]
@@ -206,6 +209,8 @@ void SRueMainOverlay::Construct(const FArguments& InArgs)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0).VAlign(VAlign_Center)
 					[SNew(STextBlock).Font(Font(11, true)).ColorAndOpacity(TextColor).Text(this, &SRueMainOverlay::GetRateText)]
 					+ SHorizontalBox::Slot().FillWidth(1.0f)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Gravity", "Gravity mode"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleGravityMode(); } },
+						LOCTEXT("GravityTip", "Kepler orbits or selective N-body (Sun, planets and the Moon integrated together)"))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Orbits", "Orbits"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleOrbits(); } }, LOCTEXT("OrbitsTip", "O"))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(2)[MakeButton(LOCTEXT("Labels", "Labels"), [Weak]() { if (Weak.IsValid()) { Weak->ToggleLabels(); } }, LOCTEXT("LabelsTip", "L"))]
 				]
@@ -320,6 +325,64 @@ void SRueMainOverlay::RebuildLogLists()
 	}
 }
 
+void SRueMainOverlay::RebuildEventList()
+{
+	UWorld* World = WorldOf(Controller);
+	const URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	URueSimulationSubsystem* Simulation = SimulationOf(Controller);
+	const URueUniverseSubsystem* Universe = UniverseOf(Controller);
+	if (!EventList.IsValid() || !Clock || !Simulation || !Universe)
+	{
+		return;
+	}
+	const double Now = Clock->GetClock().GetSecondsSinceJ2000();
+	EventWindowCentreS = Now;
+	EventCatalogRevision = Simulation->GetCatalogRevision();
+	EventList->ClearChildren();
+	const FRueEclipseSource& Source = Simulation->GetEclipseSource();
+	auto Note = [this](const FText& Text)
+	{
+		EventList->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(SecondaryText).AutoWrapText(true).Text(Text)];
+	};
+	if (!Source.IsValid())
+	{
+		Note(LOCTEXT("NoEclipseSource", "Eclipse predictions need a tabulated Moon (JPL Horizons, Solar System only)."));
+		return;
+	}
+	const double Year = 365.25 * 86400.0;
+	const TArray<FRueEclipse> Eclipses = Source.Find(Now - Year, Now + 3.0 * Year);
+	Note(FText::FromString(FString::Printf(TEXT("Eclipses from a year before to three years after the simulation date. Moon: JPL Horizons table (%s to %s); NASA 2021-2030 reproduced to < 1 min."),
+		*FRueSimulationClock::FormatTdbCalendar(Source.GetValidFromSecondsSinceJ2000()).Left(4), *FRueSimulationClock::FormatTdbCalendar(Source.GetValidToSecondsSinceJ2000()).Left(4))));
+	if (Eclipses.IsEmpty())
+	{
+		Note(LOCTEXT("NoEclipses", "None in this window (predictions exist 1950-2050 only)."));
+		return;
+	}
+	TWeakObjectPtr<ARuePlayerController> Weak = Controller;
+	for (const FRueEclipse& Eclipse : Eclipses)
+	{
+		const double Days = (Eclipse.GreatestSecondsSinceJ2000 - Now) / 86400.0;
+		const FString When = FMath::Abs(Days) < 1.0 ? FString(TEXT("today")) : Days > 0.0 ? FString::Printf(TEXT("in %.0f d"), Days) : FString::Printf(TEXT("%.0f d ago"), -Days);
+		const FString Title = FString::Printf(TEXT("%s %s"), LexToString(Eclipse.Type), Eclipse.Kind == ERueEclipseKind::Solar ? TEXT("solar") : TEXT("lunar"));
+		const FString Detail = Eclipse.Kind == ERueEclipseKind::Solar
+			? FString::Printf(TEXT("%s  ·  gamma %.3f  ·  %s"), *Universe->GetLeapSeconds().FormatUtc(Eclipse.GreatestSecondsSinceJ2000).Left(16), Eclipse.Gamma, *When)
+			: FString::Printf(TEXT("%s  ·  umbral mag. %.2f  ·  %s"), *Universe->GetLeapSeconds().FormatUtc(Eclipse.GreatestSecondsSinceJ2000).Left(16), Eclipse.Magnitude, *When);
+		EventList->AddSlot().AutoHeight().Padding(0, 1)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(Days < 0.0 ? SecondaryText : TextColor).Text(FText::FromString(Title))]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font(8)).ColorAndOpacity(SecondaryText).Text(FText::FromString(Detail))]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[MakeButton(LOCTEXT("GoEvent", "Go"), [Weak, Eclipse]() { if (Weak.IsValid()) { Weak->GoToEclipse(Eclipse); } },
+				LOCTEXT("GoEventTip", "Jump to the greatest eclipse (time paused) and frame it"))]
+		];
+	}
+}
+
 FText SRueMainOverlay::GetMessageText() const
 {
 	const URueExplorationSubsystem* Exploration = ExplorationOf(Controller);
@@ -365,6 +428,17 @@ void SRueMainOverlay::Tick(const FGeometry& AllottedGeometry, const double InCur
 		if (Exploration->GetLogRevision() != ShownLogRevision)
 		{
 			RebuildLogLists();
+		}
+	}
+	if (LeftTab == 3)
+	{
+		UWorld* World = WorldOf(Controller);
+		const URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+		URueSimulationSubsystem* Simulation = SimulationOf(Controller);
+		if (Clock && Simulation && (Simulation->GetCatalogRevision() != EventCatalogRevision
+			|| FMath::Abs(Clock->GetClock().GetSecondsSinceJ2000() - EventWindowCentreS) > 180.0 * 86400.0))
+		{
+			RebuildEventList();
 		}
 	}
 	const FRueObjectId Selected = Controller.IsValid() ? Controller->GetSelectedId() : FRueObjectId();
@@ -442,9 +516,29 @@ void SRueMainOverlay::RebuildObjectList()
 		if (Universe->GetGalaxyCatalog().NumObjects() > 0)
 		{
 			ObjectList->AddSlot().AutoHeight().Padding(0, 8, 0, 2)[SNew(STextBlock).Font(Font(9, true)).ColorAndOpacity(NebulaCyan).Text(LOCTEXT("DeepSky", "DEEP SKY"))];
+			TArray<const FRueCelestialBodyRecord*> NamedStars;
 			for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
 			{
+				if (Record->ObjectType == ERueObjectType::Star)
+				{
+					if (Record->Photometry.IsSet())
+					{
+						NamedStars.Add(Record);
+					}
+					continue;
+				}
 				AddEntry(Record->Id, Record->Name, 0.0f);
+			}
+			// M8: the brightest named stars (the rest are found by search).
+			if (!NamedStars.IsEmpty())
+			{
+				NamedStars.Sort([](const FRueCelestialBodyRecord& A, const FRueCelestialBodyRecord& B) { return A.Photometry->Value.ApparentMagnitudeV < B.Photometry->Value.ApparentMagnitudeV; });
+				ObjectList->AddSlot().AutoHeight().Padding(0, 8, 0, 2)[SNew(STextBlock).Font(Font(9, true)).ColorAndOpacity(NebulaCyan)
+					.Text(FText::FromString(FString::Printf(TEXT("BRIGHTEST STARS (%d named; search for more)"), NamedStars.Num())))];
+				for (int32 Index = 0; Index < FMath::Min(15, NamedStars.Num()); ++Index)
+				{
+					AddEntry(NamedStars[Index]->Id, NamedStars[Index]->Name, 0.0f);
+				}
 			}
 		}
 	}
@@ -621,7 +715,29 @@ FText SRueMainOverlay::GetDateText() const
 {
 	UWorld* World = WorldOf(Controller);
 	const URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
-	return Clock ? FText::FromString(FRueSimulationClock::FormatTdbCalendar(Clock->GetClock().GetSecondsSinceJ2000())) : FText::GetEmpty();
+	if (!Clock)
+	{
+		return FText::GetEmpty();
+	}
+	const UGameInstance* GameInstance = World->GetGameInstance();
+	const URueUniverseSubsystem* Universe = GameInstance ? GameInstance->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	const double Seconds = Clock->GetClock().GetSecondsSinceJ2000();
+	return FText::FromString(Universe ? Universe->GetLeapSeconds().FormatUtc(Seconds) : FRueSimulationClock::FormatTdbCalendar(Seconds));
+}
+
+FText SRueMainOverlay::GetTimeScaleText() const
+{
+	// Second line: the simulation's own time scale, so the UTC line is never mistaken for the local clock.
+	UWorld* World = WorldOf(Controller);
+	const URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+	const URueUniverseSubsystem* Universe = GameInstance ? GameInstance->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	FDateTime Utc;
+	if (!Clock || !Universe || Universe->GetLeapSeconds().TdbToUtc(Clock->GetClock().GetSecondsSinceJ2000(), Utc) == ERueUtcStatus::BeforeUtc)
+	{
+		return LOCTEXT("SimTimeNote", "Simulation time (TDB), not your local clock");
+	}
+	return FText::FromString(FString::Printf(TEXT("Simulation time  |  %s"), *FRueSimulationClock::FormatTdbCalendar(Clock->GetClock().GetSecondsSinceJ2000())));
 }
 
 FText SRueMainOverlay::GetRateText() const
@@ -632,8 +748,22 @@ FText SRueMainOverlay::GetRateText() const
 	{
 		return FText::GetEmpty();
 	}
-	return FText::FromString(FString::Printf(TEXT("Rate %s  %s"), *Rue::Debug::FormatRate(Clock->GetClock().GetRate()),
-		Clock->GetClock().IsPaused() ? TEXT("[PAUSED]") : TEXT("")));
+	// M8: the gravity model is part of what the clock drives; say when N-body is not what is shown.
+	FString Gravity;
+	if (URueSimulationSubsystem* Simulation = SimulationOf(Controller))
+	{
+		if (Simulation->GetGravityMode() == ERueGravityMode::NBody)
+		{
+			Gravity = Simulation->AreStatesFromNBody() ? TEXT("  ·  Gravity: N-body")
+				: Simulation->IsNBodyCatchingUp() ? TEXT("  ·  Gravity: N-body (catching up, Kepler shown)") : TEXT("  ·  Gravity: N-body (out of range, Kepler shown)");
+		}
+		else
+		{
+			Gravity = TEXT("  ·  Gravity: Kepler");
+		}
+	}
+	return FText::FromString(FString::Printf(TEXT("Rate %s  %s%s"), *Rue::Debug::FormatRate(Clock->GetClock().GetRate()),
+		Clock->GetClock().IsPaused() ? TEXT("[PAUSED]") : TEXT(""), *Gravity));
 }
 
 FText SRueMainOverlay::GetSelectionText() const

@@ -165,13 +165,13 @@ bool FRueRuntimeScenarioTest::RunTest(const FString& Parameters)
 
 	// Catalog and representation.
 	const URueUniverseSubsystem* Universe = World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>();
-	TestEqual(TEXT("solar-system catalog objects"), Universe->GetCatalog().NumObjects(), 10);
+	TestEqual(TEXT("solar-system catalog objects (10 bodies + the fictional station, M8)"), Universe->GetCatalog().NumObjects(), 11);
 	TestEqual(TEXT("no catalog errors"), Universe->GetNumErrors(), 0);
 	const ARueSystemView* View = Controller->GetSystemView();
 	if (TestNotNull(TEXT("system view"), View))
 	{
-		TestEqual(TEXT("one visual per body"), View->GetNumBodyVisuals(), 10);
-		TestEqual(TEXT("placements computed"), View->GetPlacements().Num(), 10);
+		TestEqual(TEXT("one visual per body"), View->GetNumBodyVisuals(), 11);
+		TestEqual(TEXT("placements computed"), View->GetPlacements().Num(), 11);
 	}
 
 	// Search resolves names and IDs; selection rejects unknown objects.

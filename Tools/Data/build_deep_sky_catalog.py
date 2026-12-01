@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 GENERATOR = "Tools/Data/build_deep_sky_catalog.py"
-VERSION = "1.0.0"
+VERSION = "1.1.0"  # 1.1.0 (M8): realSkyLimitingMagnitude (the Hipparcos catalogue is the naked-eye sky)
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "Data" / "Sources" / "deep_sky"
@@ -424,11 +424,13 @@ def main():
             "minCellEdgePc": 2.0,
             "proximityRadiusPc": 5.0,
             "sunExclusionRadiusPc": 1.0,
+            "realSkyLimitingMagnitude": 6.5,
             "integratedLightParticles": 50000,
             "classification": "fictional",
             "note": ("Rendering budget: stars are generated around the camera only where a star of their luminosity is brighter than "
                      "limitingMagnitude (no extinction), within maxGenerationRadiusPc; all stars within proximityRadiusPc are generated. "
-                     "The rest of the Galaxy is shown as integrated light."),
+                     "The rest of the Galaxy is shown as integrated light. Procedural stars that would appear brighter than "
+                     "realSkyLimitingMagnitude from the Sun are left out: the real stars of the night sky (Hipparcos) take their place."),
         },
     }
     PROFILE_OUT.write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

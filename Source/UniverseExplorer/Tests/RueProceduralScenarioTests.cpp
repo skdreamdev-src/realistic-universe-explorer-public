@@ -142,7 +142,7 @@ bool FRueProceduralScenarioTest::RunTest(const FString& Parameters)
 		Test->TestTrue(TEXT("saved in the procedural system"), C.Controller->SaveToSlot(ProceduralSlot));
 		Test->TestTrue(TEXT("returned to Sol"), C.Controller->ReturnToSol());
 		Test->TestFalse(TEXT("solar system active"), C.Universe->GetActiveProceduralSeed().IsSet());
-		Test->TestEqual(TEXT("solar-system catalog restored"), C.Universe->GetCatalog().NumObjects(), 10);
+		Test->TestEqual(TEXT("solar-system catalog restored (10 bodies + the fictional station, M8)"), C.Universe->GetCatalog().NumObjects(), 11);
 
 		Test->TestTrue(TEXT("load regenerates the saved procedural system"), C.Controller->LoadFromSlot(ProceduralSlot));
 		Test->TestTrue(TEXT("seed 42 active again"), C.Universe->GetActiveProceduralSeed().IsSet() && *C.Universe->GetActiveProceduralSeed() == 42);

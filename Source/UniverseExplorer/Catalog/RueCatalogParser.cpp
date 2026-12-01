@@ -47,10 +47,15 @@ namespace
 		TEXT("transformationNotes"), TEXT("uncertainty") };
 
 	// Schema v2 additions.
-	const TCHAR* const RootKeysV2[] = { TEXT("generator") };
+	const TCHAR* const RootKeysV2[] = { TEXT("generator"), TEXT("externalParents") };
 	const TCHAR* const ObjectKeysV2[] = {
 		TEXT("gravitationalParameterM3S2"), TEXT("radii"), TEXT("orbit"), TEXT("rotation"), TEXT("rings"), TEXT("presentation"),
-		TEXT("astrometry"), TEXT("photometry"), TEXT("morphology") };
+		TEXT("astrometry"), TEXT("photometry"), TEXT("morphology"), TEXT("temperature"), TEXT("stateVector") };
+	// M8 blocks.
+	const TCHAR* const TemperatureKeys[] = { TEXT("meanK"), TEXT("kind"), TEXT("classification"), TEXT("source") };
+	const TCHAR* const StateVectorKeys[] = {
+		TEXT("epochSecondsSinceJ2000"), TEXT("referenceFrame"), TEXT("center"), TEXT("positionM"), TEXT("velocityMPerS"), TEXT("systemGravitationalParameterM3S2"),
+		TEXT("classification"), TEXT("source") };
 	// M7 blocks for objects outside the star system (ADR-025).
 	const TCHAR* const AstrometryKeys[] = {
 		TEXT("referenceFrame"), TEXT("rightAscensionRad"), TEXT("declinationRad"), TEXT("distanceM"), TEXT("distanceUncertaintyM"),
@@ -177,6 +182,21 @@ namespace
 			if (IsV2())
 			{
 				ReadGenerator(*Root, Dataset);
+				TArray<FString> ExternalParents;
+				ReadStringArray(*Root, TEXT("externalParents"), TEXT("$"), ExternalParents);
+				for (int32 Index = 0; Index < ExternalParents.Num(); ++Index)
+				{
+					FRueObjectId ParentId;
+					FString Reason;
+					if (FRueObjectId::TryParse(ExternalParents[Index], ParentId, &Reason))
+					{
+						Dataset.ExternalParents.AddUnique(ParentId);
+					}
+					else
+					{
+						Error(FString::Printf(TEXT("$.externalParents[%d]"), Index), Reason);
+					}
+				}
 			}
 			ReadId(*Root, TEXT("datasetId"), TEXT("$"), Dataset.DatasetId);
 			ReadClassification(*Root, TEXT("$"), Dataset.Classification);
@@ -987,6 +1007,86 @@ namespace
 			}
 		}
 
+		void ReadTemperature(const FJsonObject& Object, const FString& Path, FRueCelestialBodyRecord& Record)
+		{
+			const TSharedPtr<FJsonObject> Block = ReadObjectBlock(Object, TEXT("temperature"), Path);
+			if (!Block.IsValid())
+			{
+				return;
+			}
+			const FString P = Field(Path, TEXT("temperature"));
+			WarnUnknownKeys(*Block, P, TemperatureKeys);
+			const int32 ErrorsBefore = CountErrors();
+			TRueSourced<FRueTemperature> Sourced;
+			if (ReadRequiredNumber(*Block, TEXT("meanK"), P, Sourced.Value.MeanK))
+			{
+				Require(Sourced.Value.MeanK > 0.0 && Sourced.Value.MeanK < 1.0e9, Field(P, TEXT("meanK")), TEXT("must lie in (0, 1e9) K"));
+			}
+			ReadOneOf(*Block, TEXT("kind"), P, { TEXT("surface"), TEXT("1-bar level"), TEXT("effective") }, Sourced.Value.Kind);
+			ReadClassification(*Block, P, Sourced.Classification);
+			ReadProvenance(*Block, P, Sourced.Source);
+			if (CountErrors() == ErrorsBefore)
+			{
+				Record.Temperature = MoveTemp(Sourced);
+			}
+		}
+
+		bool ReadVector3(const FJsonObject& Object, const TCHAR* Key, const FString& Path, FVector3d& Out)
+		{
+			const FString FieldPath = Field(Path, Key);
+			const TSharedPtr<FJsonValue> Value = FindNonNull(Object, Key);
+			if (!Value.IsValid() || Value->Type != EJson::Array || Value->AsArray().Num() != 3)
+			{
+				Error(FieldPath, TEXT("expected an array of 3 numbers"));
+				return false;
+			}
+			double Components[3];
+			for (int32 Index = 0; Index < 3; ++Index)
+			{
+				const TSharedPtr<FJsonValue>& Element = Value->AsArray()[Index];
+				double Number = 0.0;
+				if (!Element.IsValid() || Element->Type != EJson::Number || !Element->TryGetNumber(Number) || !FMath::IsFinite(Number))
+				{
+					Error(FString::Printf(TEXT("%s[%d]"), *FieldPath, Index), TEXT("expected a finite number"));
+					return false;
+				}
+				Components[Index] = Number;
+			}
+			Out = FVector3d(Components[0], Components[1], Components[2]);
+			return true;
+		}
+
+		void ReadStateVector(const FJsonObject& Object, const FString& Path, FRueCelestialBodyRecord& Record)
+		{
+			const TSharedPtr<FJsonObject> Block = ReadObjectBlock(Object, TEXT("stateVector"), Path);
+			if (!Block.IsValid())
+			{
+				return;
+			}
+			const FString P = Field(Path, TEXT("stateVector"));
+			WarnUnknownKeys(*Block, P, StateVectorKeys);
+			const int32 ErrorsBefore = CountErrors();
+			TRueSourced<FRueSourcedStateVector> Sourced;
+			FRueSourcedStateVector& State = Sourced.Value;
+			ReadRequiredNumber(*Block, TEXT("epochSecondsSinceJ2000"), P, State.EpochSecondsSinceJ2000);
+			ReadOneOf(*Block, TEXT("referenceFrame"), P, { TEXT("ecliptic-j2000") }, State.ReferenceFrame);
+			ReadId(*Block, TEXT("center"), P, State.Center);
+			ReadVector3(*Block, TEXT("positionM"), P, State.PositionM);
+			ReadVector3(*Block, TEXT("velocityMPerS"), P, State.VelocityMPerS);
+			if (ReadRequiredNumber(*Block, TEXT("systemGravitationalParameterM3S2"), P, State.SystemGravitationalParameterM3S2))
+			{
+				Require(State.SystemGravitationalParameterM3S2 > 0.0, Field(P, TEXT("systemGravitationalParameterM3S2")), TEXT("must be positive"));
+			}
+			// The state is relative to the parent: anything else would mix two placements.
+			Require(Record.ParentId.IsSet() && State.Center == *Record.ParentId, Field(P, TEXT("center")), TEXT("must be the object's parentId"));
+			ReadClassification(*Block, P, Sourced.Classification);
+			ReadProvenance(*Block, P, Sourced.Source);
+			if (CountErrors() == ErrorsBefore)
+			{
+				Record.StateVector = MoveTemp(Sourced);
+			}
+		}
+
 		void ParseObject(const TSharedPtr<FJsonValue>& Value, int32 Index, FRueCatalogDataset& Dataset)
 		{
 			const FString Path = FString::Printf(TEXT("$.objects[%d]"), Index);
@@ -1031,6 +1131,8 @@ namespace
 				ReadAstrometry(Object, Path, Record);
 				ReadPhotometry(Object, Path, Record);
 				ReadMorphology(Object, Path, Record);
+				ReadTemperature(Object, Path, Record);
+				ReadStateVector(Object, Path, Record);
 				// A fixed sky position and an orbit would be two conflicting placements.
 				Require(!(Record.Astrometry.IsSet() && (Record.Orbit.IsSet() || Record.ParentId.IsSet())), Path,
 					TEXT("an object with astrometry is placed by its sky position and distance: it cannot have an orbit or a parentId"));
@@ -1089,9 +1191,12 @@ namespace
 				}
 				if (!ById.Contains(ParentId))
 				{
-					Error(Field(*RecordPath, TEXT("parentId")), FString::Printf(
-						TEXT("parent '%s' is not defined in this dataset"), *ParentId.ToString()));
-					continue;
+					if (!Dataset.ExternalParents.Contains(ParentId))
+					{
+						Error(Field(*RecordPath, TEXT("parentId")), FString::Printf(
+							TEXT("parent '%s' is not defined in this dataset (nor listed in externalParents)"), *ParentId.ToString()));
+					}
+					continue; // an external parent is checked when the dataset is added to a catalog
 				}
 
 				// Walk up the chain; returning to this object means it is part of a cycle.

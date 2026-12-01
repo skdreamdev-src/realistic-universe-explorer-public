@@ -209,6 +209,52 @@
       "passed": true
     },
     {
+      "asset": "SM_Space_Station_LOD0",
+      "source": "Art/Exports/SM_Space_Station_LOD0.glb",
+      "importedObjects": [
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Hull.M_Station_Hull",
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_SolarPanel.M_Station_SolarPanel",
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Radiator.M_Station_Radiator",
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Truss.M_Station_Truss",
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Foil.M_Station_Foil",
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/Materials/M_Station_Lights.M_Station_Lights",
+        "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/StaticMeshes/SM_Space_Station_LOD0.SM_Space_Station_LOD0"
+      ],
+      "checks": {
+        "staticMeshCreated": true,
+        "boundsAndAxes": true,
+        "materialSlots": true
+      },
+      "nanite": false,
+      "staticMesh": "/Game/Generated/Meshes/SM_Space_Station_LOD0/SM_Space_Station_LOD0/StaticMeshes/SM_Space_Station_LOD0.SM_Space_Station_LOD0",
+      "boundsCm": {
+        "min": [
+          -2051.285,
+          -3845.0,
+          -2041.44
+        ],
+        "max": [
+          1758.714,
+          3845.0,
+          2043.56
+        ]
+      },
+      "expectedBoundsCm": {
+        "min": [
+          -2051.285,
+          -3845.0,
+          -2041.44
+        ],
+        "max": [
+          1758.715,
+          3845.0,
+          2043.56
+        ]
+      },
+      "trianglesAtImport": 3220,
+      "passed": true
+    },
+    {
       "asset": "SM_Spacecraft_Explorer_Collision",
       "source": "Art/Exports/SM_Spacecraft_Explorer_Collision.glb",
       "importedObjects": [

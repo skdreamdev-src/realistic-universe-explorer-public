@@ -52,6 +52,11 @@ struct FRueGalaxyProfile
 	double MinCellEdgePc = 2.0;
 	double ProximityRadiusPc = 5.0;
 	double SunExclusionRadiusPc = 1.0;
+	/**
+	 * M8: procedural stars brighter than this apparent (bolometric) magnitude seen from the Sun are left
+	 * out, because the real star catalog (Hipparcos, V < 6.5) is the naked-eye sky. 0 = keep all.
+	 */
+	double RealSkyLimitingMagnitude = 0.0;
 	int32 IntegratedLightParticles = 120000;
 
 	/** The structural parameters with unit, classification and source, in file order. */
@@ -123,7 +128,7 @@ namespace Rue::Galaxy
 	inline constexpr const TCHAR* ProfileSchemaName = TEXT("rue.galaxy-profile");
 	inline constexpr const TCHAR* GeneratorName = TEXT("rue.galaxy");
 	/** Bump on any change that alters generated stars for an existing profile (the determinism tests pin this). */
-	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.0.0");
+	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.1.0"); // 1.1.0 (M8): real-sky replacement (IsReplacedByRealSky)
 	inline constexpr const TCHAR* DefaultProfilePath = TEXT("Data/Profiles/rue.profile.galaxy.milkyway.json");
 	/** Nominal solar bolometric absolute magnitude (IAU 2015 Resolution B2). */
 	inline constexpr double SunBolometricMagnitude = 4.74;
@@ -186,8 +191,14 @@ public:
 	 * omitted). bWithIdentity = false skips the ID and name strings (renderer fast path).
 	 */
 	void GenerateCell(const FRueGalaxyCellKey& Key, TArray<FRueGalaxyStar>& OutStars, bool bWithIdentity = true) const;
-	/** Every generated star within RadiusPc of CenterPc, nearest first. */
+	/** Every generated star within RadiusPc of CenterPc, nearest first (stars replaced by the real sky excluded). */
 	void StarsNear(const FVector3d& CenterPc, double RadiusPc, TArray<FRueGalaxyStar>& OutStars) const;
+	/**
+	 * True when the star would be brighter than RealSkyLimitingMagnitude seen from the Sun: the real
+	 * star catalog replaces it, so it is not drawn, listed or visitable (GenerateCell still returns it,
+	 * so indices and every other ID stay stable).
+	 */
+	bool IsReplacedByRealSky(const FRueGalaxyStar& Star) const;
 
 	/** "proc.<key>.b<exponent>.c<x>_<y>_<z>.k<index>"; negative numbers are written "n<value>". */
 	FRueObjectId MakeStarId(const FRueGalaxyCellKey& Key, int32 Index) const;

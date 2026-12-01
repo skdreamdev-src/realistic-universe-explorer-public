@@ -1,6 +1,6 @@
 # Deep-sky import report (M7)
 
-Generator: `Tools/Data/build_deep_sky_catalog.py` 1.0.0. Sources: `Data/Sources/deep_sky/manifest.json` (SIMBAD retrieved 2026-11-30T21:02:54Z).
+Generator: `Tools/Data/build_deep_sky_catalog.py` 1.1.0. Sources: `Data/Sources/deep_sky/manifest.json` (SIMBAD retrieved 2026-11-30T21:02:54Z).
 
 | ID | Name | SIMBAD | RA, Dec (deg) | l, b (deg) | Distance (selected) | Angular size | Visual radius | V |
 |---|---|---|---|---|---|---|---|---|

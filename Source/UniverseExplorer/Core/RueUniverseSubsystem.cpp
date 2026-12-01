@@ -17,6 +17,39 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 
 	LoadStartupCatalogs();
+	{
+		FString Error;
+		const FString& LeapFile = GetDefault<URueSettings>()->LeapSecondFile;
+		if (!LeapFile.IsEmpty() && !LeapSeconds.LoadFile(ResolveContentPath(LeapFile), &Error))
+		{
+			UE_LOG(LogRue, Warning, TEXT("Leap-second table unavailable (%s); times are shown in TDB only."), *Error);
+		}
+		const FString& StarFile = GetDefault<URueSettings>()->StarCatalogFile;
+		if (!StarFile.IsEmpty())
+		{
+			if (StarCatalog.LoadFile(ResolveContentPath(StarFile), &Error))
+			{
+				UE_LOG(LogRue, Log, TEXT("Loaded star catalog %s (%d stars to V %.1f)"), *StarFile, StarCatalog.GetStars().Num(), StarCatalog.GetLimitingMagnitudeV());
+			}
+			else
+			{
+				UE_LOG(LogRue, Warning, TEXT("Star catalog %s rejected: %s (the sky shows the procedural model only)"), *StarFile, *Error);
+			}
+		}
+		for (const FString& TableFile : GetDefault<URueSettings>()->EphemerisTableFiles)
+		{
+			FRueEphemerisTable Table;
+			if (Table.LoadFile(ResolveContentPath(TableFile), &Error))
+			{
+				UE_LOG(LogRue, Log, TEXT("Loaded ephemeris table %s (%s around %s, %d samples)"), *TableFile, *Table.GetBody().ToString(), *Table.GetCenter().ToString(), Table.Num());
+				EphemerisTables.Add(MoveTemp(Table));
+			}
+			else
+			{
+				UE_LOG(LogRue, Warning, TEXT("Ephemeris table %s rejected: %s (the Kepler model is used)"), *TableFile, *Error);
+			}
+		}
+	}
 	for (const FRueCelestialBodyRecord* Record : Catalog.GetAllObjects())
 	{
 		if (const FRueCatalogDataset* Dataset = Catalog.FindDatasetContaining(Record->Id))
@@ -176,7 +209,9 @@ bool URueUniverseSubsystem::LocateGalaxyObject(const FRueObjectId& Id, FVector3d
 		const FVector3d PositionPc = GalacticFrame.SkyToGalactocentricPc(Astrometry.RightAscensionRad, Astrometry.DeclinationRad,
 			Astrometry.DistanceM / Rue::Units::MetersPerParsec);
 		OutPositionSystemM = GalactocentricPcToSystemM(PositionPc);
-		OutRadiusM = Record->Morphology.IsSet() ? Record->Morphology->Value.VisualRadiusM : Rue::Units::MetersPerParsec;
+		// Catalog stars carry no size: a nominal solar radius lets the camera come close (M8).
+		OutRadiusM = Record->Morphology.IsSet() ? Record->Morphology->Value.VisualRadiusM
+			: (Record->ObjectType == ERueObjectType::Star ? SolarRadiusM : Rue::Units::MetersPerParsec);
 		return true;
 	}
 	FRueGalaxyStar Star;

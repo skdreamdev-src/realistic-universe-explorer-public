@@ -853,7 +853,9 @@ void ARuePlayerController::UpdateSystemEntry()
 	URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
 	ARueExplorerPawn* Explorer = GetExplorerPawn();
 	const ARueGalaxyView* Galaxy = GetGalaxyView();
-	if (!Universe || !Explorer || !Galaxy || !Universe->GetGalaxyModel() || Explorer->IsShipActive())
+	// Not during a fly-to: a flight that starts inside another system (e.g. visiting a star from Earth)
+	// would otherwise switch back on the first check. Entry is re-checked on arrival.
+	if (!Universe || !Explorer || !Galaxy || !Universe->GetGalaxyModel() || Explorer->IsShipActive() || Explorer->IsTransitioning())
 	{
 		return;
 	}
@@ -879,6 +881,8 @@ void ARuePlayerController::UpdateSystemEntry()
 			if (ToSun < SystemEntryDistanceM && ToSun < FromActiveM)
 			{
 				const FVector3d PreviousOriginPc = Universe->GetActiveSystemOriginPc();
+				UE_LOG(LogRue, Log, TEXT("System entry: camera %.4g au from the Sun, %.4g au from the active star (%s)"), ToSun / 1.495978707e11, FromActiveM / 1.495978707e11,
+					*Universe->GetActiveSystemName());
 				if (Universe->ActivateStartupSystem())
 				{
 					Explorer->ShiftFrame(FrameShiftSince(PreviousOriginPc));
@@ -893,6 +897,67 @@ void ARuePlayerController::UpdateSystemEntry()
 				}
 			}
 		}
+	}
+}
+
+void ARuePlayerController::ToggleGravityMode()
+{
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	URueExplorationSubsystem* Exploration = GetExploration();
+	if (!Simulation || !Exploration)
+	{
+		return;
+	}
+	if (Simulation->GetGravityMode() == ERueGravityMode::NBody)
+	{
+		Simulation->SetGravityMode(ERueGravityMode::Kepler);
+		Exploration->PostMessage(TEXT("Gravity: Kepler orbits (two-body, from the catalog elements)."));
+		return;
+	}
+	if (!Simulation->IsNBodyAvailable())
+	{
+		Exploration->PostMessage(TEXT("N-body needs sourced state vectors; this system has none (procedural systems use Kepler orbits)."), true);
+		return;
+	}
+	Simulation->SetGravityMode(ERueGravityMode::NBody);
+	Exploration->PostMessage(FString::Printf(TEXT("Gravity: N-body (%d bodies integrated together, 1500-2500 AD)."), Simulation->GetNBody().GetGravitationalParameters().Num()));
+}
+
+void ARuePlayerController::GoToEclipse(const FRueEclipse& Eclipse)
+{
+	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
+	URueClockSubsystem* Clock = GetWorld()->GetSubsystem<URueClockSubsystem>();
+	ARueExplorerPawn* Explorer = GetExplorerPawn();
+	if (!Simulation || !Clock || !Explorer || !Simulation->GetEclipseSource().IsValid())
+	{
+		return;
+	}
+	const FRueEclipseSource& Source = Simulation->GetEclipseSource();
+	const double Time = Eclipse.GreatestSecondsSinceJ2000;
+	Clock->ApplyControl(TEXT("GoToEclipse"), [Time](FRueSimulationClock& C) { C.Pause(); return C.SetSecondsSinceJ2000(Time); });
+	FVector3d Sun, Moon;
+	if (!Source.GetApparentPositions(Time, Sun, Moon))
+	{
+		return;
+	}
+	bMapView = false;
+	bGalaxyMap = false;
+	// Frame from the Sun's side of Earth (solar: the shadow near the disc centre) or Earth's side of the Moon (lunar), a little off the axis.
+	const bool bSolar = Eclipse.Kind == ERueEclipseKind::Solar;
+	const FRueObjectId Anchor = bSolar ? Source.GetPlanetId() : Source.GetMoonId();
+	const FVector3d Toward = bSolar ? Sun.GetSafeNormal() : -Moon.GetSafeNormal();
+	FRueSavedView View;
+	View.Mode = ERueSavedViewMode::Orbit;
+	View.AnchorId = Anchor;
+	View.OrbitDistanceM = bSolar ? 4.0 * Source.GetBodies().EarthEquatorialRadiusM : 6.0 * Source.GetBodies().MoonRadiusM;
+	View.OrbitAzimuthRad = FMath::Atan2(Toward.Y, Toward.X) + FMath::DegreesToRadians(bSolar ? 12.0 : 25.0);
+	View.OrbitElevationRad = FMath::Asin(FMath::Clamp(Toward.Z, -1.0, 1.0)) + FMath::DegreesToRadians(bSolar ? 6.0 : 10.0);
+	SelectObject(Anchor);
+	Explorer->ApplyView(View);
+	if (URueExplorationSubsystem* Exploration = GetExploration())
+	{
+		Exploration->PostMessage(FString::Printf(TEXT("%s %s eclipse, greatest at %s (paused)."), LexToString(Eclipse.Type),
+			bSolar ? TEXT("solar") : TEXT("lunar"), *FRueSimulationClock::FormatTdbCalendar(Time)));
 	}
 }
 

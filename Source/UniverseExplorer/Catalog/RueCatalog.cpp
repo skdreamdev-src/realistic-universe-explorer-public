@@ -44,6 +44,18 @@ bool FRueCatalog::AddDataset(FRueCatalogDataset&& Dataset, TArray<FRueCatalogDia
 		}
 	}
 
+	// External parents (schema v2, M8) must already be loaded from another dataset.
+	for (int32 Index = 0; Index < Dataset.ExternalParents.Num(); ++Index)
+	{
+		const FRueObjectId& ParentId = Dataset.ExternalParents[Index];
+		if (IncomingIds.Contains(ParentId) || !ObjectIndex.Contains(ParentId))
+		{
+			AddError(FString::Printf(TEXT("$.externalParents[%d]"), Index), FString::Printf(
+				TEXT("external parent '%s' is not loaded from another dataset (load that catalog first)"), *ParentId.ToString()));
+			bConflict = true;
+		}
+	}
+
 	if (bConflict)
 	{
 		return false;

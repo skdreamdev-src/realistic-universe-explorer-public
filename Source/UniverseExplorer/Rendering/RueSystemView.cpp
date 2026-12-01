@@ -3,7 +3,9 @@
 #include "Astronomy/RueOrbit.h"
 #include "Astronomy/RueRotation.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Components/LineBatchComponent.h"
+#include "Exploration/RueFlightModel.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/RueSelectionSubsystem.h"
 #include "Engine/Engine.h"
@@ -189,6 +191,14 @@ void ARueSystemView::RebuildIfNeeded()
 		Visual.bIsStar = Record.ObjectType == ERueObjectType::Star;
 		const double Mean = MeanRadiusM(Record);
 		Visual.RadiiM = Record.Radii.IsSet() ? FVector3d(Record.Radii->EquatorialAM, Record.Radii->EquatorialBM, Record.Radii->PolarM) : FVector3d(Mean, Mean, Mean);
+		if (Record.ObjectType == ERueObjectType::Spacecraft)
+		{
+			// M8: the Blender station mesh at true size, keeping its imported (lit) materials.
+			Visual.bIsSpacecraft = true;
+			Visual.Mesh = MakeMeshComponent(Rue::Assets::LoadGeneratedMesh(Rue::Assets::SpaceStation, SphereMeshPath), nullptr,
+				*FString::Printf(TEXT("Spacecraft_%s"), *Record.Id.ToString()));
+			continue;
+		}
 
 		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Visual.bIsStar ? StarMaterial : BodyMaterial, this);
 		OwnedMaterials.Add(Material);
@@ -382,6 +392,9 @@ void ARueSystemView::Tick(float DeltaSeconds)
 	}
 
 	Placements.SetNum(Visuals.Num());
+	bool bSpacecraftLit = false;
+	bool bSpacecraftShadowed = false;
+	FVector SpacecraftLightDirection = FVector::ForwardVector;
 	for (int32 VisualIndex = 0; VisualIndex < Visuals.Num(); ++VisualIndex)
 	{
 		FBodyVisual& Visual = Visuals[VisualIndex];
@@ -395,6 +408,37 @@ void ARueSystemView::Tick(float DeltaSeconds)
 
 		const FQuat Rotation = FQuat(Rue::ScaledSpace::DomainRotationToUnreal(State.BodyToEcliptic));
 		const FVector Location = ToVector(Placement.PositionUU);
+		if (Visual.bIsSpacecraft)
+		{
+			// Solar arrays (+Z of the mesh) face the star; true size (the mesh is authored in metres -> cm).
+			const FVector3d ToStarDomain = (StarPositionM - State.PositionM).GetSafeNormal();
+			const FVector ToStar = ToVector(Rue::ScaledSpace::DomainDirectionToUnreal(ToStarDomain));
+			Visual.Mesh->SetVisibility(bMeshVisible);
+			if (bMeshVisible)
+			{
+				Visual.Mesh->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(ToStar).ToQuat(), Location, FVector(Placement.SizeScale)));
+				bSpacecraftLit = true;
+				bool bShadowed = false;
+				for (int32 Other = 0; Other < States.Num() && !bShadowed; ++Other)
+				{
+					bShadowed = Other != StarIndex && Other != Visual.EphemerisIndex
+						&& Rue::Flight::IsInShadow(State.PositionM, States[Other].PositionM, MeanRadiusM(Ephemeris.GetRecord(Other)), ToStarDomain);
+				}
+				SpacecraftLightDirection = FVector(Rue::ScaledSpace::DomainDirectionToUnreal(-ToStarDomain));
+				bSpacecraftShadowed |= bShadowed;
+			}
+			FRueBodyPlacement& Out = Placements[VisualIndex];
+			Out.Id = Record.Id;
+			Out.Name = Record.Name;
+			Out.EphemerisIndex = Visual.EphemerisIndex;
+			Out.PositionUU = Location;
+			Out.DistanceM = Placement.DistanceM;
+			Out.AngularRadiusRad = AngularRadius;
+			Out.bMeshVisible = bMeshVisible;
+			Out.bIsStar = false;
+			Out.Depth = Ephemeris.GetDepth(Visual.EphemerisIndex);
+			continue;
+		}
 		const FVector3d BodyScaleUU = Visual.RadiiM * (Placement.SizeScale * 100.0 / BasicShapeHalfSizeUU);
 		UStaticMesh* const SphereForSize = PixelRadius > SphereLod0MinPixelRadius ? SphereLod0 : SphereLod1;
 		Visual.Mesh->SetVisibility(bMeshVisible);
@@ -411,6 +455,64 @@ void ARueSystemView::Tick(float DeltaSeconds)
 		if (!Visual.bIsStar)
 		{
 			Visual.Material->SetVectorParameterValue(TEXT("SunDirection"), SunParam);
+		}
+
+		// M8 eclipse shadow: the body closest to this one's Sun line, in front of it, within reach of the
+		// penumbra (true geometry; the material gets it in receiver radii). Distance 0 disables it.
+		FLinearColor OccluderDirection(1.0f, 0.0f, 0.0f, 0.0f), OccluderParams(0.0f, 0.0f, 0.0f, 0.0f), ShadowTint(0.0f, 0.0f, 0.0f, 0.0f);
+		FRueObjectId ShadowOccluderId;
+		if (!Visual.bIsStar && States.IsValidIndex(StarIndex) && MeanRadius > 0.0)
+		{
+			const double StarDistance = FVector3d::Distance(StarPositionM, State.PositionM);
+			const double SunAngularRadius = FMath::Asin(FMath::Min(1.0, MeanRadiusM(Ephemeris.GetRecord(StarIndex)) / FMath::Max(StarDistance, 1.0)));
+			const double TanSun = FMath::Tan(SunAngularRadius);
+			double BestScore = 1.0;
+			const FBodyVisual* Best = nullptr;
+			FVector3d BestOffset = FVector3d::ZeroVector;
+			for (const FBodyVisual& Other : Visuals)
+			{
+				if (&Other == &Visual || Other.bIsStar || Other.bIsSpacecraft)
+				{
+					continue;
+				}
+				const FVector3d Offset = States[Other.EphemerisIndex].PositionM - State.PositionM;
+				const double Along = FVector3d::DotProduct(Offset, ToStarDomain);
+				if (Along <= 0.0)
+				{
+					continue;
+				}
+				const double Perpendicular = (Offset - ToStarDomain * Along).Size();
+				const double Reach = MeanRadius + MeanRadiusM(Ephemeris.GetRecord(Other.EphemerisIndex)) + Along * TanSun;
+				if (Perpendicular / Reach < BestScore)
+				{
+					BestScore = Perpendicular / Reach;
+					Best = &Other;
+					BestOffset = Offset;
+				}
+			}
+			if (Best)
+			{
+				const FRueCelestialBodyRecord& Occluder = Ephemeris.GetRecord(Best->EphemerisIndex);
+				ShadowOccluderId = Occluder.Id;
+				const FVector Direction = ToVector(Rue::ScaledSpace::DomainDirectionToUnreal(BestOffset.GetSafeNormal()));
+				OccluderDirection = FLinearColor(Direction.X, Direction.Y, Direction.Z, 0.0f);
+				OccluderParams = FLinearColor(static_cast<float>(BestOffset.Size() / MeanRadius), static_cast<float>(MeanRadiusM(Occluder) / MeanRadius),
+					static_cast<float>(SunAngularRadius), 0.0f);
+				// Illustrative: an occluder with an atmosphere refracts reddened light into its umbra.
+				if (Occluder.Presentation.IsSet() && Occluder.Presentation->AtmosphereStrength > 0.0)
+				{
+					ShadowTint = FLinearColor(0.10f, 0.025f, 0.008f, 0.0f);
+				}
+			}
+			for (UMaterialInstanceDynamic* Target : { Visual.Material.Get(), Visual.AtmosphereMaterial.Get(), Visual.CloudMaterial.Get() })
+			{
+				if (Target)
+				{
+					Target->SetVectorParameterValue(TEXT("OccluderDirection"), OccluderDirection);
+					Target->SetVectorParameterValue(TEXT("OccluderParams"), OccluderParams);
+				}
+			}
+			Visual.Material->SetVectorParameterValue(TEXT("ShadowTint"), ShadowTint);
 		}
 
 		// M4 shells: same transform and LOD as the body, slightly larger.
@@ -468,7 +570,23 @@ void ARueSystemView::Tick(float DeltaSeconds)
 		Out.bMeshVisible = bMeshVisible;
 		Out.bIsStar = Visual.bIsStar;
 		Out.Depth = Ephemeris.GetDepth(Visual.EphemerisIndex);
+		Out.ShadowOccluderId = ShadowOccluderId;
 	}
+
+	// M8: one key light for catalog spacecraft; the player's ship view lights the scene itself while flying.
+	if (!SpacecraftLight)
+	{
+		SpacecraftLight = NewObject<UDirectionalLightComponent>(this, TEXT("SpacecraftLight"));
+		SpacecraftLight->SetMobility(EComponentMobility::Movable);
+		SpacecraftLight->SetCastShadows(true);
+		SpacecraftLight->SetAtmosphereSunLight(false);
+		SpacecraftLight->ForwardShadingPriority = 0;
+		SpacecraftLight->SetupAttachment(RootComponent);
+		SpacecraftLight->RegisterComponent();
+	}
+	const bool bShipLights = Pawn && Pawn->IsShipActive();
+	SpacecraftLight->SetWorldRotation(SpacecraftLightDirection.Rotation());
+	SpacecraftLight->SetIntensity(bSpacecraftLit && !bSpacecraftShadowed && !bShipLights ? SpacecraftLightLux : 0.0f);
 
 	UpdateSurfacePatch(CameraM);
 	UpdateOrbitLines(CameraM, SelectedIndex);
@@ -491,7 +609,7 @@ void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)
 	for (int32 VisualIndex = 0; VisualIndex < Visuals.Num(); ++VisualIndex)
 	{
 		const FBodyVisual& Visual = Visuals[VisualIndex];
-		if (Visual.bIsStar || !States.IsValidIndex(Visual.EphemerisIndex))
+		if (Visual.bIsStar || Visual.bIsSpacecraft || !States.IsValidIndex(Visual.EphemerisIndex))
 		{
 			continue;
 		}

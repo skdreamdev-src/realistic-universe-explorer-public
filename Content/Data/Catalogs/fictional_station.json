@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 2,
+  "datasetId": "rue.fictional.stations",
+  "classification": "fictional",
+  "description": "A fictional space station in Earth orbit (design boards). Not a real spacecraft; invented orbit.",
+  "epoch": "2026-11-30 00:00:00 TDB",
+  "generator": {
+    "script": "Tools/Data/build_fictional_station.py",
+    "version": "1.0.0"
+  },
+  "externalParents": [
+    "earth"
+  ],
+  "objects": [
+    {
+      "id": "fictional.tessera-station",
+      "name": "Tessera Station (fictional)",
+      "objectType": "spacecraft",
+      "parentId": "earth",
+      "classification": "fictional",
+      "tags": [
+        "fictional",
+        "station",
+        "illustrative"
+      ],
+      "meanRadiusM": 38.45,
+      "source": {
+        "sourceName": "Realistic Universe Explorer: fictional design (design boards, ADR-023)",
+        "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v001.py 1.0.0)",
+        "license": "Original work of this project; no third-party assets or data.",
+        "originalUnit": "m, rad",
+        "referenceFrame": "Earth equator and equinox of J2000 (invented elements), rotated to the mean ecliptic of J2000",
+        "referenceEpoch": "2026-11-30 00:00:00 TDB",
+        "transformationNotes": "Invented: altitude 600 km above the equatorial radius, e = 0.0005, i = 47.0 deg, node = 120.0 deg, perigee = 0.0 deg to the equator; rotated by the J2000 obliquity (84381.406 arcsec). Mean motion from Earth's GM (two-body)."
+      },
+      "orbit": {
+        "model": "keplerian",
+        "referenceFrame": "ecliptic-j2000",
+        "epochSecondsSinceJ2000": 849268800.0,
+        "semiMajorAxisM": 6978137.0,
+        "eccentricity": 0.0005,
+        "inclinationRad": 1.0698412397285026,
+        "longitudeOfAscendingNodeRad": 2.3347604208681356,
+        "argumentOfPeriapsisRad": -0.4036130359831918,
+        "meanAnomalyAtEpochRad": 0.0,
+        "classification": "fictional",
+        "source": {
+          "sourceName": "Realistic Universe Explorer: fictional design (design boards, ADR-023)",
+          "sourceIdentifier": "Tessera Station; mesh SM_Space_Station_LOD0 (Tools/Blender/scripts/make_space_station_v001.py 1.0.0)",
+          "license": "Original work of this project; no third-party assets or data.",
+          "originalUnit": "m, rad",
+          "referenceFrame": "Earth equator and equinox of J2000 (invented elements), rotated to the mean ecliptic of J2000",
+          "referenceEpoch": "2026-11-30 00:00:00 TDB",
+          "transformationNotes": "Invented: altitude 600 km above the equatorial radius, e = 0.0005, i = 47.0 deg, node = 120.0 deg, perigee = 0.0 deg to the equator; rotated by the J2000 obliquity (84381.406 arcsec). Mean motion from Earth's GM (two-body)."
+        }
+      }
+    }
+  ],
+  "notes": [
+    "Every value in this dataset is invented for presentation; nothing here is observed.",
+    "Half the station's largest extent (76.9 m solar truss) is stored as meanRadiusM for picking and markers."
+  ]
+}

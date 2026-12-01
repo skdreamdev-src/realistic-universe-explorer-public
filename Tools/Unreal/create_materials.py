@@ -10,7 +10,7 @@ single scene light cannot light every body from the true direction of the Sun (A
 """
 import unreal
 
-SCRIPT_VERSION = "1.2.2"  # 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse; 1.2.2: one VS node, dust
+SCRIPT_VERSION = "1.3.1"  # 1.3.1 (M8): BoostSlope parameter (bright stars grow more); 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse; 1.2.2: one VS node, dust; 1.3.0 (M8): eclipse shadows
 FOLDER = "/Game/Generated/Materials"
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 MEL = unreal.MaterialEditingLibrary
@@ -117,6 +117,48 @@ def radial_distance(g):
     return g.mul(g.op(unreal.MaterialExpressionDistance, uv, centre), g.const(2.0))
 
 
+# M8 eclipse shadows: the fraction of the Sun's disc visible from a surface point when one occluder
+# sphere (a moon, or the planet for its moon) is near the Sun line. The geometry is the true one, set
+# per frame by ARueSystemView in receiver radii (render positions are distance-compressed, ADR-016):
+# OccDir = unit direction receiver -> occluder (Unreal axes); OccParams = (distance / R, occluder
+# radius / R, Sun angular radius in rad); distance 0 disables the shadow. Uniform solar disc (no limb darkening); the overlap
+# of two discs uses small-angle plane geometry. N is the outward unit normal of the point.
+ECLIPSE_VISIBLE_SUN = """
+if (OccParams.x <= 0.0) return 1.0;
+float3 O = OccDir * OccParams.x - N;
+float Dist = length(O);
+float3 Od = O / max(Dist, 1e-6);
+float CosT = dot(Od, SunDir);
+if (CosT <= 0.0) return 1.0;
+float Theta = atan2(length(cross(Od, SunDir)), CosT);
+float A = asin(saturate(OccParams.y / max(Dist, 1e-6)));
+float S = max(OccParams.z, 1e-7);
+if (Theta >= A + S) return 1.0;
+float Covered;
+if (Theta <= abs(A - S))
+{
+    Covered = A >= S ? 1.0 : (A * A) / (S * S);
+}
+else
+{
+    float A2 = A * A, S2 = S * S, T2 = Theta * Theta;
+    float PartS = S2 * acos(clamp((T2 + S2 - A2) / (2.0 * Theta * S), -1.0, 1.0));
+    float PartA = A2 * acos(clamp((T2 + A2 - S2) / (2.0 * Theta * A), -1.0, 1.0));
+    float Kite = 0.5 * sqrt(max(0.0, (-Theta + S + A) * (Theta + S - A) * (Theta - S + A) * (Theta + S + A)));
+    Covered = (PartS + PartA - Kite) / (3.14159265 * S2);
+}
+return saturate(1.0 - Covered);
+"""
+
+
+def visible_sun(g, normal, sun):
+    """Custom node: visible fraction of the Sun's disc (1 = no eclipse) for the per-body occluder parameters."""
+    return custom(g, ECLIPSE_VISIBLE_SUN, unreal.CustomMaterialOutputType.CMOT_FLOAT1,
+                  {"N": normal, "SunDir": sun, "OccDir": g.vector("OccluderDirection", (1.0, 0.0, 0.0)),
+                   "OccParams": g.vector("OccluderParams", (0.0, 0.0, 0.0))},
+                  "RUE eclipse: visible fraction of the solar disc")
+
+
 def build_body():
     material, path = recreate("M_RueBody")
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -143,14 +185,19 @@ def build_body():
 
     albedo = g.lerp(g.vector("BaseColor", (0.5, 0.5, 0.5)), g.vector("SecondaryColor", (0.3, 0.3, 0.3)),
                     g.saturate(g.add(band_term, noise_term)))
-    lit = g.mul(albedo, g.add(g.scalar("Ambient", 0.015), lambert))
+    # Eclipse (M8): direct light scaled by the visible solar disc; ShadowTint adds the illustrative red
+    # light refracted by the occluder's atmosphere into the umbra (a lunar eclipse's "blood moon").
+    visible = visible_sun(g, normal, sun)
+    hidden = g.unary(unreal.MaterialExpressionOneMinus, visible)
+    direct = g.mul(lambert, g.add(visible, g.mul(hidden, g.vector("ShadowTint", (0.0, 0.0, 0.0)))))
+    lit = g.mul(albedo, g.add(g.scalar("Ambient", 0.015), direct))
 
     fresnel = g.node(unreal.MaterialExpressionFresnel, exponent=3.0, base_reflect_fraction=0.0)
     g.link(normal, fresnel, "Normal")
     day_side = g.saturate(g.add(n_dot_l, g.const(0.25)))
     rim = g.mul(g.mul(g.mul(fresnel, g.scalar("AtmosphereStrength", 0.0)), g.vector("AtmosphereColor", (0.43, 0.66, 1.0))), day_side)
     g.output(g.add(lit, rim), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    finish(material, path, "unlit body, per-body SunDirection, procedural bands/noise, atmosphere rim")
+    finish(material, path, "unlit body, per-body SunDirection, procedural bands/noise, atmosphere rim, eclipse shadow")
 
 
 def build_star():
@@ -227,7 +274,8 @@ def build_atmosphere():
     normal = g.node(unreal.MaterialExpressionVertexNormalWS)
     facing = g.saturate(g.dot(normal, g.node(unreal.MaterialExpressionCameraVectorWS)))
     rim = g.op(unreal.MaterialExpressionPower, g.unary(unreal.MaterialExpressionOneMinus, facing), g.scalar("RimExponent", 4.0), "Base", "Exp")
-    daylight = g.saturate(g.add(g.dot(normal, g.vector("SunDirection", (1.0, 0.0, 0.0))), g.const(0.25)))
+    sun = g.vector("SunDirection", (1.0, 0.0, 0.0))
+    daylight = g.mul(g.saturate(g.add(g.dot(normal, sun), g.const(0.25))), visible_sun(g, normal, sun))
     emissive = g.mul(g.mul(g.mul(rim, daylight), g.vector("AtmosphereColor", (0.43, 0.66, 1.0))), g.scalar("AtmosphereStrength", 1.0))
     g.output(emissive, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(material, path, "additive atmosphere shell, lit-side limb halo")
@@ -248,7 +296,9 @@ def build_clouds():
     g.link(g.add(coverage, g.const(0.15)), smooth, "Max")
     g.link(noise, smooth, "Value")
     g.output(g.mul(smooth, g.scalar("CloudOpacity", 0.8)), unreal.MaterialProperty.MP_OPACITY)
-    lambert = g.saturate(g.dot(g.node(unreal.MaterialExpressionVertexNormalWS), g.vector("SunDirection", (1.0, 0.0, 0.0))))
+    normal = g.node(unreal.MaterialExpressionVertexNormalWS)
+    sun = g.vector("SunDirection", (1.0, 0.0, 0.0))
+    lambert = g.mul(g.saturate(g.dot(normal, sun)), visible_sun(g, normal, sun))
     g.output(g.mul(g.vector("CloudColor", (0.95, 0.96, 0.98)), g.add(g.scalar("Ambient", 0.01), lambert)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(material, path, "translucent cloud shell from 3D noise, Lambert lit")
 
@@ -289,7 +339,7 @@ float3 Rel = Anchor + Offset;
 float D2 = max(dot(Rel, Rel), 1e-30);
 float D = sqrt(D2);
 float Flux = exp(LogL * 2.302585093) / D2;
-float Boost = 1.0 + 0.35 * log10(max(1.0, Flux * Exposure / 0.5));
+float Boost = 1.0 + BoostSlope * log10(max(1.0, Flux * Exposure / 0.5));
 float MinAngle = min(MinPixels * Boost, MaxPixels) * PixelAngle;
 float Angle = clamp(max(Radius / D, MinAngle), 1e-9, 1.0);
 float AreaRatio = (MinAngle * MinAngle) / (Angle * Angle);
@@ -352,6 +402,7 @@ def build_galaxy_points():
         "PixelAngle": g.scalar("PixelAngle", 0.0008),
         "MinPixels": g.scalar("MinPixels", 1.3),
         "MaxPixels": g.scalar("MaxPixels", 5.0),
+        "BoostSlope": g.scalar("BoostSlope", 0.35),
         "Exposure": g.scalar("Exposure", 20.0),
         "FadeNearPc": g.scalar("FadeNearPc", 0.0),
         "DustPerPc": g.scalar("DustPerPc", 0.0),

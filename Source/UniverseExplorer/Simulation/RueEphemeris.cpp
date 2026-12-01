@@ -77,9 +77,21 @@ void FRueEphemeris::Build(const FRueCatalog& Catalog, TArray<FString>* OutWarnin
 	}
 }
 
-void FRueEphemeris::Evaluate(double TimeSecondsSinceJ2000, TArray<FRueBodyState>& OutStates) const
+void FRueEphemeris::Evaluate(double TimeSecondsSinceJ2000, TArray<FRueBodyState>& OutStates, TConstArrayView<FRueStateOverride> Overrides) const
 {
 	OutStates.SetNum(Entries.Num());
+	TArray<int32, TInlineAllocator<32>> OverrideOf;
+	if (!Overrides.IsEmpty())
+	{
+		OverrideOf.Init(INDEX_NONE, Entries.Num());
+		for (int32 OverrideIndex = 0; OverrideIndex < Overrides.Num(); ++OverrideIndex)
+		{
+			if (OverrideOf.IsValidIndex(Overrides[OverrideIndex].Index) && Entries[Overrides[OverrideIndex].Index].ParentIndex != INDEX_NONE)
+			{
+				OverrideOf[Overrides[OverrideIndex].Index] = OverrideIndex;
+			}
+		}
+	}
 	for (int32 Index = 0; Index < Entries.Num(); ++Index)
 	{
 		const FEntry& Entry = Entries[Index];
@@ -88,9 +100,20 @@ void FRueEphemeris::Evaluate(double TimeSecondsSinceJ2000, TArray<FRueBodyState>
 		State = FRueBodyState();
 		State.ParentIndex = Entry.ParentIndex;
 
-		if (Record.Orbit.IsSet() && Entry.ParentIndex != INDEX_NONE)
+		const int32 OverrideIndex = OverrideOf.IsEmpty() ? INDEX_NONE : OverrideOf[Index];
+		if (OverrideIndex != INDEX_NONE)
+		{
+			const FRueStateOverride& Override = Overrides[OverrideIndex];
+			State.bHasOrbit = true;
+			State.bOrbitEvaluated = true;
+			State.StateSource = Override.Source;
+			State.PositionRelativeToParentM = Override.PositionRelativeToParentM;
+			State.VelocityRelativeToParentMPerS = Override.VelocityRelativeToParentMPerS;
+		}
+		else if (Record.Orbit.IsSet() && Entry.ParentIndex != INDEX_NONE)
 		{
 			State.bHasOrbit = true;
+			State.StateSource = ERueStateSource::Kepler;
 			const FRueOrbitalElements& Elements = Record.Orbit->Value;
 			FRueStateVector Relative;
 			if (Rue::Orbit::Propagate(Elements, Entry.ParentGravitationalParameterM3S2, TimeSecondsSinceJ2000, Relative) == ERueOrbitStatus::Ok)

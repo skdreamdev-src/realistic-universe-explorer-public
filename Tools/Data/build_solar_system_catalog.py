@@ -19,9 +19,11 @@ import re
 import sys
 from pathlib import Path
 
-SCRIPT_VERSION = "1.0.0"
+SCRIPT_VERSION = "1.1.0"  # 1.1.0 (M8): NSSDC mean temperatures, Horizons J2000 state vectors (N-body initial conditions; planets and the Moon)
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "Data" / "Sources"
+# IAU 2015 Resolution B3: nominal solar effective temperature.
+SUN_TEFF_K = 5772.0
 
 AU_M = 149597870700.0                 # IAU 2012 B2, exact
 DAY_S = 86400.0
@@ -39,6 +41,10 @@ MOON_TOLERANCE_M = 2.5e7
 # ----------------------------------------------------------------------------- source manifest
 MANIFEST = json.loads((SOURCES / "manifest.json").read_text(encoding="utf-8-sig"))
 MANIFEST_BY_FILE = {entry["file"]: entry for entry in MANIFEST["files"]}
+# M8 sources (Tools/Data/fetch_m8_sources.ps1) are optional: without them the temperature blocks are omitted.
+M8_MANIFEST_PATH = SOURCES / "m8" / "manifest.json"
+if M8_MANIFEST_PATH.exists():
+    MANIFEST_BY_FILE.update({entry["file"]: entry for entry in json.loads(M8_MANIFEST_PATH.read_text(encoding="utf-8-sig"))["files"]})
 
 
 def provenance(file_name, source_name, identifier, license_note, original_unit, frame, epoch, notes):
@@ -138,6 +144,24 @@ def parse_horizons_csv(text):
 
 
 # ----------------------------------------------------------------------------- orbit math (reference)
+def parse_nssdc_mean_temperatures(text):
+    """'Mean Temperature (C)' row of the NSSDC planetary fact sheet -> {column name: degrees C}."""
+    cells = [c.strip() for c in html.unescape(re.sub(r"<[^>]+>", "|", text)).split("|")]
+    cells = [c for c in cells if c]
+    header_index = cells.index("MERCURY")
+    names = [c for c in cells[header_index:header_index + 40] if c.isupper() and c.isalpha()][:10]
+    row_index = next(i for i, c in enumerate(cells) if c.startswith("Mean Temperature"))
+    values = []
+    for c in cells[row_index + 1:]:
+        if re.fullmatch(r"-?\d+(\.\d+)?", c):
+            values.append(float(c))
+            if len(values) == len(names):
+                break
+    if len(values) != len(names):
+        raise ValueError("NSSDC fact sheet: incomplete Mean Temperature row")
+    return dict(zip(names, values))
+
+
 def solve_kepler(mean_anomaly, e):
     m = math.remainder(mean_anomaly, 2.0 * math.pi)
     ecc_anomaly = m if e < 0.8 else math.pi * (1 if m >= 0 else -1)
@@ -299,12 +323,61 @@ def build():
             "source": pck_prov(naif_id),
         }
 
+    # M8: mean temperatures (NSSDC fact sheet; 1-bar level for the giants) and the Sun's nominal Teff.
+    factsheet = SOURCES / "m8" / "nssdc_planetary_factsheet.html"
+    temperatures_c = parse_nssdc_mean_temperatures(factsheet.read_text(encoding="utf-8", errors="replace")) if factsheet.exists() else {}
+
+    def temperature_block(column, kind):
+        return {
+            "meanK": round(temperatures_c[column] + 273.15, 2),
+            "kind": kind,
+            "classification": "observed",
+            "source": provenance("m8/nssdc_planetary_factsheet.html", "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+                                 f"'Mean Temperature (C)' row, column {column}", NASA_TERMS, "degC", "n/a", "n/a",
+                                 "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the "
+                                 "temperature at the 1-bar pressure level for the giant planets."),
+        }
+
+    def state_vector(horizons_id, center):
+        """JPL Horizons geometric state of the body's system barycentre at J2000.0, plus that barycentre's
+        total GM (initial conditions for the optional N-body mode)."""
+        horizons_file = f"body_{horizons_id}.txt"
+        text = (SOURCES / "horizons" / horizons_file).read_text()
+        target = re.search(r"Target body name:\s*(.+?)\s*\{", text)
+        system_gm = gm[f"BODY{horizons_id}_GM"][0] * 1e9
+        for jd, x, y, z, vx, vy, vz in parse_horizons_csv(text):
+            if abs(jd - J2000_JD) < 1e-9:
+                return {
+                    "epochSecondsSinceJ2000": 0.0,
+                    "referenceFrame": "ecliptic-j2000",
+                    "center": center,
+                    "positionM": [x * 1e3, y * 1e3, z * 1e3],
+                    "velocityMPerS": [vx * 1e3, vy * 1e3, vz * 1e3],
+                    "systemGravitationalParameterM3S2": system_gm,
+                    "classification": "observed",
+                    "source": provenance("horizons/" + horizons_file, "JPL Horizons (DE441) geometric state vector",
+                                         f"{horizons_file} ({target.group(1) if target else 'target ' + str(horizons_id)}), JD 2451545.0 TDB",
+                                         NASA_TERMS, "km, km/s", "Ecliptic of J2000.0", "J2000.0 TDB",
+                                         "km -> m, km/s -> m/s. Centre: " + ("the Sun (500@10)" if center == "sol" else "Earth's centre (500@399)") + ". systemGravitationalParameterM3S2 = "
+                                         f"BODY{horizons_id}_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the "
+                                         "barycentre this state describes (planet plus satellites)."),
+                }
+        raise ValueError(f"{horizons_file}: no J2000.0 row")
+
     objects = []
     sun = {"id": "sol", "name": "Sun", "objectType": "star", "parentId": None, "classification": "derived",
            "tags": ["star", "g-type", "solar-system"]}
     physical(sun, 10)
     sun["rotation"] = rotation(10)
     sun["presentation"] = {**presentation["sol"], "classification": "fictional"}
+    if temperatures_c:
+        sun["temperature"] = {
+            "meanK": SUN_TEFF_K, "kind": "effective", "classification": "observed",
+            "source": {"sourceName": "IAU 2015 Resolution B3 (nominal solar values)", "sourceIdentifier": "nominal Teff = 5772 K",
+                       "sourceUrl": "https://www.iau.org/static/resolutions/IAU2015_English.pdf",
+                       "license": "IAU resolution (factual value); credit the IAU.", "originalUnit": "K",
+                       "referenceFrame": "n/a", "referenceEpoch": "n/a", "transformationNotes": "Nominal value, no transformation."},
+        }
     objects.append(sun)
 
     reports = []
@@ -346,6 +419,9 @@ def build():
         obj["orbit"] = orbit
         obj["rotation"] = rotation(naif_id)
         obj["presentation"] = {**presentation[object_id], "classification": "fictional"}
+        if temperatures_c:
+            obj["temperature"] = temperature_block(name.upper(), "1-bar level" if "gas-giant" in tags or "ice-giant" in tags else "surface")
+        obj["stateVector"] = state_vector(horizons_id, "sol")
         if object_id == "earth":
             orbit["source"]["transformationNotes"] += (" Earth is placed on the Earth-Moon barycentre orbit "
                                                       "(offset of Earth's centre from the barycentre, ~4700 km, is ignored).")
@@ -439,6 +515,10 @@ def build():
     moon["orbit"] = moon_orbit
     moon["rotation"] = rotation(301)
     moon["presentation"] = {**presentation["moon"], "classification": "fictional"}
+    if temperatures_c:
+        moon["temperature"] = temperature_block("MOON", "surface")
+        # Geocentric J2000 state (relative to Earth's centre): lets the N-body mode integrate the Moon on its own.
+        moon["stateVector"] = state_vector(301, "earth")
     objects.insert(4, moon)  # after Earth
 
     moon_errors = []

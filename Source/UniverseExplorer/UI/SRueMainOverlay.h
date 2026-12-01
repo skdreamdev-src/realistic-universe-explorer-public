@@ -41,12 +41,15 @@ private:
 	void OnSearchCommitted(const FText& Text, ETextCommit::Type CommitType);
 	void SelectAndFocus(const FRueObjectId& Id);
 	void RebuildLogLists();
+	/** M8: eclipses from a year before to three years after the simulation date. */
+	void RebuildEventList();
 	TSharedRef<SWidget> MakeTab(const FText& Label, int32 Index);
 	FText GetMessageText() const;
 	FSlateColor GetMessageColor() const;
 	EVisibility GetMessageVisibility() const;
 
 	FText GetDateText() const;
+	FText GetTimeScaleText() const;
 	FText GetRateText() const;
 	FText GetSelectionText() const;
 	FText GetScaleText() const;
@@ -59,6 +62,10 @@ private:
 	TSharedPtr<SVerticalBox> Inspector;
 	TSharedPtr<SVerticalBox> BookmarkList;
 	TSharedPtr<SVerticalBox> DiscoveryList;
+	TSharedPtr<SVerticalBox> EventList;
+	/** Simulation time the event list was computed around (NaN = never), and for which catalog. */
+	double EventWindowCentreS = TNumericLimits<double>::Lowest();
+	uint32 EventCatalogRevision = MAX_uint32;
 	TSharedPtr<SWidgetSwitcher> LeftPanel;
 	int32 LeftTab = 0;
 	uint32 ShownLogRevision = MAX_uint32;

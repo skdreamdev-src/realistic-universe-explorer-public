@@ -242,18 +242,38 @@ bool ARueGalaxyView::CreateLayers()
 		}
 	}
 
-	// 3) The Sun as a galaxy point, shown while another star system is loaded.
+	// 3) The real naked-eye sky (M8): Hipparcos stars brighter than V 6.5, anchored at the Sun. The
+	//    luminosity reproduces the catalogue's V magnitude from the Sun; colour from B-V.
+	if (Universe->GetStarCatalog().IsValid())
+	{
+		const Rue::Galactic::FRueRotation3& IcrsToGc = Frame.GetIcrsToGalactocentric();
+		Data.Reset(Universe->GetStarCatalog().GetStars().Num() * FloatsPerInstance);
+		for (const FRueCatalogStar& Star : Universe->GetStarCatalog().GetStars())
+		{
+			const FVector3d OffsetPc = IcrsToGc.Apply(Rue::Galactic::IcrsDirection(Star.RightAscensionRad, Star.DeclinationRad)) * Star.DistancePc;
+			PackInstance(Data, GalactocentricToUnreal(EclipticToGc, OffsetPc), FRueStarCatalog::LuminositySolarV(Star.ApparentMagnitudeV, Star.DistancePc), 0.0,
+				FRueStarCatalog::ColorFromBV(Star.ColorIndexBV));
+		}
+		FLayer& Catalog = AddLayer(ELayerKind::DeepSky, TEXT("CatalogStars"), StarExposure, 1.3f, StarMaxPixels);
+		Catalog.Material->SetScalarParameterValue(TEXT("BoostSlope"), StarBoostSlope);
+		Catalog.AnchorPc = Frame.GetSunPositionPc();
+		FillLayer(Catalog, Data);
+		Stats.StarInstances += Catalog.Instances;
+	}
+
+	// 4) The Sun as a galaxy point, shown while another star system is loaded.
 	{
 		Data.Reset();
 		PackInstance(Data, FVector3d::ZeroVector, 1.0, 0.0, FLinearColor::FromSRGBColor(FColor(255, 242, 214)));
-		FLayer& Sun = AddLayer(ELayerKind::DeepSky, TEXT("Sun"), StarExposure, 1.3f, 4.0f);
+		FLayer& Sun = AddLayer(ELayerKind::DeepSky, TEXT("Sun"), StarExposure, 1.3f, StarMaxPixels);
+		Sun.Material->SetScalarParameterValue(TEXT("BoostSlope"), StarBoostSlope);
 		Sun.AnchorPc = Frame.GetSunPositionPc();
 		Sun.ObjectId = Universe->GetHomeStarId();
 		FillLayer(Sun, Data);
 		SunLayer = Layers.Num() - 1;
 	}
 
-	// 4) One (initially empty) layer per luminosity band; filled by background builds around the camera.
+	// 5) One (initially empty) layer per luminosity band; filled by background builds around the camera.
 	const int32 NumBands = Model->GetBands().Num();
 	BandLayers.SetNum(NumBands);
 	BuiltCameraCells.Init(FIntVector::ZeroValue, NumBands);
@@ -262,7 +282,8 @@ bool ARueGalaxyView::CreateLayers()
 	for (int32 Band = 0; Band < NumBands; ++Band)
 	{
 		BandLayers[Band] = Layers.Num();
-		FLayer& Layer = AddLayer(ELayerKind::StarBand, FString::Printf(TEXT("StarBand_%d"), Model->GetBands()[Band].Exponent), StarExposure, 1.3f, 4.0f);
+		FLayer& Layer = AddLayer(ELayerKind::StarBand, FString::Printf(TEXT("StarBand_%d"), Model->GetBands()[Band].Exponent), StarExposure, 1.3f, StarMaxPixels);
+		Layer.Material->SetScalarParameterValue(TEXT("BoostSlope"), StarBoostSlope);
 		Layer.Band = Band;
 	}
 
@@ -333,9 +354,9 @@ void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
 				Model->GenerateCell(Key, Stars, false);
 				for (const FRueGalaxyStar& Star : Stars)
 				{
-					if (Excluded.IsSet() && Excluded->Cell == Key && Excluded->Index == Star.Index)
+					if ((Excluded.IsSet() && Excluded->Cell == Key && Excluded->Index == Star.Index) || Model->IsReplacedByRealSky(Star))
 					{
-						continue;
+						continue; // the visited star is drawn by the system view; naked-eye ones by the real catalog (M8)
 					}
 					PackInstance(Build->CustomData, GalactocentricToUnreal(EclipticToGc, Star.PositionPc - CameraPc), Star.Star.LuminositySolar, 0.0,
 						FLinearColor::FromSRGBColor(Star.Color));
@@ -404,15 +425,35 @@ void ARueGalaxyView::UpdateMarkers(const FVector3d& CameraPc, const FVector3d& C
 		Marker.AngularRadiusRad = Placement.DistanceM > RadiusM ? FMath::Asin(RadiusM / Placement.DistanceM) : UE_DOUBLE_HALF_PI;
 	};
 
-	// Deep-sky objects: always.
+	// Deep-sky objects: always. Named catalog stars (M8): when selected, or brighter than V 1.5 from the camera
+	// (about twenty from the Solar System: Sirius, Canopus, Arcturus...).
+	FRueObjectId SelectedNow;
+	if (const URueSelectionSubsystem* Selection = GetWorld()->GetSubsystem<URueSelectionSubsystem>())
+	{
+		SelectedNow = Selection->HasSelection() ? Selection->GetSelected() : FRueObjectId();
+	}
 	for (const FRueCelestialBodyRecord* Record : Universe->GetGalaxyCatalog().GetAllObjects())
 	{
 		FVector3d PositionM;
 		double RadiusM = 0.0;
-		if (Universe->LocateGalaxyObject(Record->Id, PositionM, RadiusM))
+		if (!Universe->LocateGalaxyObject(Record->Id, PositionM, RadiusM))
 		{
-			AddMarker(Record->Id, Record->Name, Record->ObjectType, true, PositionM, RadiusM);
+			continue;
 		}
+		if (Record->ObjectType == ERueObjectType::Star && Record->Id != SelectedNow)
+		{
+			if (!Record->Photometry.IsSet() || !Record->Astrometry.IsSet())
+			{
+				continue;
+			}
+			const double FromCameraM = FMath::Max((PositionM - CameraSystemM).Size(), 1.0);
+			const double ApparentV = Record->Photometry->Value.ApparentMagnitudeV + 5.0 * FMath::LogX(10.0, FromCameraM / Record->Astrometry->Value.DistanceM);
+			if (ApparentV > 1.5)
+			{
+				continue;
+			}
+		}
+		AddMarker(Record->Id, Record->Name, Record->ObjectType, true, PositionM, RadiusM);
 	}
 
 	// The Sun, while another system is loaded (the way home).

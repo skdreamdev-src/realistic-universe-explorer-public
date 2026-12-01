@@ -88,6 +88,12 @@ public:
 	/** Returns to the solar system (startup catalogs). */
 	bool ReturnToSol();
 
+	// --- M8 advanced simulation ---
+	/** Switches between Kepler orbits and the selective N-body mode (when the loaded system supports it). */
+	void ToggleGravityMode();
+	/** Jumps to an eclipse's greatest instant (paused) and frames it: Earth from the Sun's side (solar) or the Moon from Earth's side (lunar). */
+	void GoToEclipse(const struct FRueEclipse& Eclipse);
+
 	// --- M7 galaxy scale ---
 	/**
 	 * Makes a galaxy star's system the active one, keeping the camera where it is in the galaxy

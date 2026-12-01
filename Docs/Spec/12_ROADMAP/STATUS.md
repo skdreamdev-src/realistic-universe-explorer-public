@@ -1,7 +1,7 @@
 # Project Status
 
 Status: IN PROGRESS  
-Current milestone: M8 — Advanced simulation  
+Current milestone: M9 — Polish and release  
 Last updated: 2026-11-30
 
 ## Milestone status
@@ -14,16 +14,32 @@ Last updated: 2026-11-30
 - [x] M5 Exploration gameplay. Evidence: see "M5 evidence"; tag `m5`.
 - [x] M6 Procedural star systems. Evidence: see "M6 evidence"; tag `m6`.
 - [x] M7 Galaxy-scale representation. Evidence: see "M7 evidence"; tag `m7`.
-- [ ] M8 Advanced simulation
+- [x] M8 Advanced simulation. Evidence: see "M8 evidence"; tag `m8`.
 - [ ] M9 Polish and release
 
 ## Design boards (2026-11-30)
 
 The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIGN_BOARDS.md` (ADR-023). Every board element is marked Done, Planned (with a milestone), Stretch or Out. The adopted parameters are:
 - ship 28.5 × 18.2 × 6.7 m, 120 t, max 0.35 c (M9);
-- a sourced "Avg Temp" data row (M8);
+- a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
-- simulation settings: gravity mode (M8), display mode and quality level (M9).
+- simulation settings: gravity mode (M8, done), display mode and quality level (M9).
+
+## M8 evidence (2026-11-30)
+
+Gate: numerical stability and provenance review (IMPLEMENTATION_ROADMAP.md). Design: ADR-026, ADR-027.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Source retrieval | `Tools\Data\fetch_m8_sources.ps1` (`-Only` re-fetches named files) | 10 files with URL, time and SHA-256 in `Data/Sources/m8/manifest.json`:<br>• the IERS leap-second table<br>• the NSSDC planetary fact sheet<br>• the NASA/GSFC eclipse tables 2021–2030<br>• Hipparcos V < 6.5 (VizieR I/239, CfA mirror)<br>• the IAU star-name catalogue<br>• four JPL Horizons requests for the daily geocentric Moon 1950–2050 |
+| Data build | `python -I Tools\Data\build_m8_data.py` (1.1.0), `build_solar_system_catalog.py` (1.1.0), `build_deep_sky_catalog.py` (1.1.0), `build_fictional_station.py` (1.0.0) | Data files:<br>• leap seconds: 28 entries, expires 2027-06-28<br>• `bright_stars.json`: 8,785 stars<br>• `named_stars.json`: 338 stars<br>• the Moon table: 36,526 rows, estimated interpolation error ≤ 5 km<br>• NASA test vectors: 22 solar and 22 lunar eclipses<br>• solar-system catalog: temperatures for 10 bodies and J2000 state vectors (with barycentre GM) for 9<br>• galaxy profile: `realSkyLimitingMagnitude` 6.5<br>• the fictional station dataset<br>Hashes are checked against the manifests on every build |
+| Blender asset | `Tools\Blender\run_blender.ps1 Tools\Blender\scripts\make_space_station_v001.py`, then `Tools\Unreal\run_python.ps1 Tools\Unreal\import_assets.py` | Station: validation PASS (closed, 4,624 triangles, 38 × 77 × 41 m, 6 material slots), preview kept in `Docs/Evidence/M8/`. Import: 8 of 8 assets passed the bounds, axes and slot checks (the commandlet exits 255 on linker warnings for the regenerated folders; the script reports success) |
+| Materials | `Tools\Unreal\run_python.ps1 Tools\Unreal\create_materials.py` (v1.3.1) | Eclipse-shadow node in the body, atmosphere and cloud materials; star `BoostSlope`; 0 Python errors |
+| Editor / Game build | `Tools\build.ps1` / `-Target UniverseExplorer` | Both succeeded |
+| Unit tests | `Tools\test.ps1` | **149 / 149 passed**. New `RUE.Advanced` (18 cases):<br>• UTC across the 2016 leap second; J2000 = 11:58:55.816 UTC; estimate and before-1972 labels<br>• temperature and state-vector blocks; Jupiter −110 °C<br>• N-body: two-body closure, energy and angular momentum over 100 years (2e-13, 4e-14), 20 years forward and back within 35 m, bit-identical results whatever came before (including a split step budget)<br>• Horizons 1950/2026/2050: planets ≤ 1.53″ against the Kepler model's 400″<br>• Moon table ≤ 1.9 km from Horizons mid-interval<br>• **44 / 44 NASA eclipses with their types; worst greatest-eclipse time 41 s**<br>• the Hipparcos sky (Sirius 2.64 pc, 23.5 Lsun), named stars, real-sky replacement (StarsNear has no naked-eye procedural star)<br>• the station loads only after its external parent; 600 km, 96.7 min, 47° |
+| Runtime | `Tools\test.ps1 -Runtime` | **6 / 6 passed**. New `RUE.Runtime.AdvancedScenario`:<br>• N-body switch: Earth moves 2,735 km against Kepler; the first evaluation takes 27 frames and a 40-year jump catches up over 40 frames, one step budget per frame<br>• eclipse "Go" for the 2027-02-06 annular and the 2028-12-31 total lunar eclipse: time paused at the greatest instant, framed; the renderer's shadow occluder is the Moon on Earth and Earth on the Moon<br>• flight to the station: mesh drawn at 154 m<br>• the 8,785-star layer<br>The galaxy scenario passes again after the fly-to fix (ADR-026) |
+| Visual review | `Tools\test.ps1 -Gallery` (40 framings) | Kept in `Docs/Evidence/M8/`:<br>• the Moon's shadow on Earth (2027-02-06 annular: soft penumbra; 2027-08-02 total: umbra and penumbra)<br>• the dark-red Moon of 2028-12-31, labelled "UTC (estimate)" beyond the leap-second table<br>• the sunlit station with Earth behind<br>• Orion from the Solar System with Betelgeuse, Rigel, the belt and M42 in place |
+| Performance | same run, `gallery_fps.csv` | Earth 34.0 FPS (M7: 32.5), 168,000 galaxy sprites drawn (M7: 197,000; naked-eye procedural stars replaced by 8,785 real ones), towards the Galactic centre 16.6 FPS (M7: 17), station close-ups 24–28 FPS |
 
 ## M7 evidence (2026-11-30)
 
@@ -116,7 +132,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-005 | Met | Clock tests plus runtime checks |
 | RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
 | RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
-| RUE-008 | Met | 131 unit tests and 5 runtime scenarios |
+| RUE-008 | Met | 149 unit tests and 6 runtime scenarios |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
 | RUE-011 | Met (illustrative) | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). No mapped imagery (disclosed) |
@@ -126,20 +142,25 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-015 | Met | JSON exploration state (time, view, selection, bookmarks, discoveries): exact round-trip test and runtime save/load/reject scenario |
 | RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. No terrain relief |
 | RUE-017 | Met | Procedural Milky Way from a published structure model: repeatable generation (determinism and statistics tests, ID round trips) and a performance profile |
+| RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
+| RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M7)
+## Known limitations (after M8)
 
 - Surface appearance is procedural and illustrative (disclosed in the UI). Up close, surfaces are soft: there is no texture or height data.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
-- The planet shadows the rings, but the rings don't shadow the planet. Moons cast no eclipse shadows.
+- The planet shadows the rings, but the rings don't shadow the planet. Eclipse shadows use one occluder per body (the nearest to its Sun line); the umbra's red tint is illustrative.
 - The orbit camera always centres the focused body; horizon views use the ship or the free camera.
 - Spacecraft flight is assisted (speed scales with distance to the nearest surface), not orbital mechanics. There is no gravity or damage model.
 - The near-surface patch is a smooth sphere with the illustrative pattern: no terrain relief or detail texture, and the ship casts no shadow on the ground.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
 - One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
-- Galaxy stars are procedural main-sequence stars; the real stars of the night sky (a star catalog) are not included yet (M8 data-import candidate). No giants, remnants, binaries, proper motion or Galactic rotation over time; extinction is applied only to the Milky Way's integrated light seen from inside.
+- The naked-eye sky is the real Hipparcos catalogue (points; positions at J1991.25 without proper motion). Procedural galaxy stars are main-sequence only: no giants, remnants, binaries, proper motion or Galactic rotation over time; extinction is applied only to the Milky Way's integrated light seen from inside.
+- N-body mode: point masses (no asteroids, Pluto, figures or tides); after a long time jump Kepler is shown for a few dozen frames while it catches up. The Moon's N-body orbit is coarse (0.9–1.9 Mm in 50 years); the Horizons table is used in 1950–2050.
+- Eclipse predictions exist only in 1950–2050 (the Moon table). Visibility paths and local circumstances are not computed. UTC after June 2027 is an estimate (no future leap seconds known).
+- The fictional station flies a two-body orbit (no drag or J2 precession).
 - Deep-sky imagery is illustrative particle models; galaxy light and nebulae use display gains (x120, x16). Nebula and cluster brightness is illustrative (no sourced integrated photometry); the Carina Nebula's size is illustrative.
-- The galaxy layers cost ~8 ms per frame on the audited iGPU (about 197,000 sprites near Earth); quality presets that scale the budgets are M9.
+- The galaxy layers cost ~8 ms per frame on the audited iGPU (about 168,000 sprites near Earth); quality presets that scale the budgets are M9.
 - Procedural systems are bit-reproducible on the same build and platform only (std math library); a different compiler may need the golden fixture regenerated after review (ADR-022).
 - Procedural systems contain single main-sequence stars only: no binaries, giants or remnants. Planet radii follow the mean mass–radius relation, without scatter.
 - The first gallery shot has a one-off hitch of about 0.6 s (first-use shaders and streaming).
@@ -149,7 +170,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 
 ## Current blockers
 
-- None for M8. Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware (recorded, not blocking).
+- None for M9. Performance targets are measured only on the audited iGPU; a release-grade target needs other hardware (recorded, not blocking).
 
 ## Update rules
 

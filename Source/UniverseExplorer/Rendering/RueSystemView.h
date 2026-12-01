@@ -26,6 +26,8 @@ struct FRueBodyPlacement
 	bool bMeshVisible = false;
 	bool bIsStar = false;
 	int32 Depth = 0;
+	/** M8: the body whose eclipse shadow the material draws on this one this frame (invalid = none). */
+	FRueObjectId ShadowOccluderId;
 };
 
 /**
@@ -66,6 +68,8 @@ public:
 
 	/** Minimum projected radius in pixels before a sphere mesh is drawn (below: marker only). */
 	float MinMeshPixelRadius = 0.75f;
+	/** Key light for catalog spacecraft (lux, the project's manual exposure; same as the player ship, ADR-017). */
+	float SpacecraftLightLux = 6.0f;
 
 protected:
 	virtual void BeginPlay() override;
@@ -88,9 +92,14 @@ private:
 		FVector3d RadiiM = FVector3d(1.0, 1.0, 1.0);
 		double RingOuterRadiusM = 0.0;
 		bool bIsStar = false;
+		/** M8: catalog spacecraft (the fictional station) draw the Blender mesh with its own lit materials. */
+		bool bIsSpacecraft = false;
 	};
 
 	void BuildStarfield();
+	/** Key light for catalog spacecraft (lit meshes), from the star; off in a body's umbra or while the player's ship lights the scene. */
+	UPROPERTY()
+	TObjectPtr<class UDirectionalLightComponent> SpacecraftLight;
 	/**
 	 * Near-surface patch (M5 landing prototype): below PatchMaxAltitudeM the nearest body gets a
 	 * spherical cap built on its true radius around the camera's sub-point, because the sphere mesh's

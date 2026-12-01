@@ -139,7 +139,11 @@ FRueInspectorModel Rue::Inspector::BuildDeepSky(const FRueCelestialBodyRecord& R
 
 	if (Record.Id.ToString() == TEXT("milky-way"))
 	{
-		Model.Notices.Add(TEXT("Its stars and integrated light are a procedural model built from published structure (scale lengths, heights, bulge share, R0); individual stars are not a star catalog."));
+		Model.Notices.Add(TEXT("Its stars and integrated light are a procedural model built from published structure (scale lengths, heights, bulge share, R0); stars brighter than V 6.5 from the Sun are the real Hipparcos stars."));
+	}
+	else if (Record.ObjectType == ERueObjectType::Star)
+	{
+		Model.Notices.Add(TEXT("A real star (Hipparcos): position at J1991.25 without proper motion, distance from parallax. Its size, planets and surface are not modelled; it is drawn as a point of its catalogue brightness."));
 	}
 	else
 	{
@@ -238,6 +242,14 @@ FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const T
 		const double Gravity = *Record.GravitationalParameterM3S2 / FMath::Square(*Record.MeanRadiusM);
 		Physical.Rows.Add({ TEXT("Surface gravity (mean)"), FString::Printf(TEXT("%.3f m/s²"), Gravity), TEXT("derived") });
 	}
+	if (Record.Temperature.IsSet())
+	{
+		// M8: the design boards' "Avg Temp", from the sourced block only (never a presentation value).
+		const FRueTemperature& Temperature = Record.Temperature->Value;
+		Physical.Rows.Add({ Temperature.Kind == TEXT("effective") ? FString(TEXT("Effective temperature")) : FString(TEXT("Mean temperature")),
+			FString::Printf(TEXT("%.0f °C (%.0f K, %s)"), Temperature.MeanK - 273.15, Temperature.MeanK, *Temperature.Kind),
+			Rue::Format::Classification(Record.Temperature->Classification) });
+	}
 	if (Record.Rotation.IsSet())
 	{
 		const FRueRotationElements& Rotation = Record.Rotation->Value;
@@ -278,13 +290,23 @@ FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const T
 		}
 		if (State.bOrbitEvaluated)
 		{
-			OrbitSection.Rows.Add({ TEXT("Distance to parent (now)"), Rue::Format::Distance(State.PositionRelativeToParentM.Size()), TEXT("approximate") });
-			OrbitSection.Rows.Add({ TEXT("Orbital speed (now)"), Rue::Format::Speed(State.VelocityRelativeToParentMPerS.Size()), TEXT("approximate") });
+			// M8: which model placed the body now (Kepler elements, N-body integration or a Horizons table).
+			const TCHAR* PositionModel = State.StateSource == ERueStateSource::NBody ? TEXT("N-body integration (gravity mode)")
+				: State.StateSource == ERueStateSource::Table ? TEXT("JPL Horizons table (interpolated)") : TEXT("Kepler elements (two-body)");
+			const TCHAR* ModelTag = State.StateSource == ERueStateSource::Table ? TEXT("observed") : TEXT("approximate");
+			OrbitSection.Rows.Add({ TEXT("Position model"), PositionModel, ModelTag });
+			OrbitSection.Rows.Add({ TEXT("Distance to parent (now)"), Rue::Format::Distance(State.PositionRelativeToParentM.Size()), ModelTag });
+			OrbitSection.Rows.Add({ TEXT("Orbital speed (now)"), Rue::Format::Speed(State.VelocityRelativeToParentMPerS.Size()), ModelTag });
 		}
 		if (Ephemeris.GetDepth(Index) >= 1)
 		{
 			OrbitSection.Rows.Add({ TEXT("Distance from system root"), Rue::Format::Distance(State.PositionM.Size()), TEXT("approximate") });
 		}
+	}
+
+	if (Record.Classification == ERueClassification::Fictional)
+	{
+		Model.Notices.Add(TEXT("A fictional object (design boards): its design and orbit are invented; it is not a real spacecraft."));
 	}
 
 	FRueInspectorSection& Provenance = Model.Sections.AddDefaulted_GetRef();
@@ -301,6 +323,10 @@ FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const T
 	if (Record.Rings.IsSet())
 	{
 		Provenance.Rows.Add({ TEXT("Rings"), SourceLine(Record.Rings->Source) });
+	}
+	if (Record.Temperature.IsSet())
+	{
+		Provenance.Rows.Add({ TEXT("Temperature"), SourceLine(Record.Temperature->Source) });
 	}
 	if (Record.Source.IsSet() && !Record.Source->License.IsEmpty())
 	{

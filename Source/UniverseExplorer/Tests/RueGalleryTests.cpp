@@ -4,6 +4,7 @@
 // samples the frame rate of that framing (M4) into gallery_fps.csv next to the screenshots.
 
 #include "Tests/RueTestHelpers.h"
+#include "Simulation/RueEclipses.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -61,7 +62,9 @@ namespace
 		/** Procedural system seed (M6); negative = the solar system. BodyId may then be '@star' or '@ringed'. */
 		int64 ProceduralSeed = -1;
 		/** M7: how the camera direction is chosen for galaxy-scale shots (angles then offset the direction). */
-		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar };
+		/** M8: Eclipse = the eclipse nearest AtSecondsSinceJ2000 (solar for "earth", lunar for "moon"), framed by GoToEclipse. */
+		/** OverParent = the camera beyond the target on the line from its parent (the parent behind the target), angles offset it. */
+		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent };
 		EView View = EView::SunRelative;
 		/** Benchmark (M7): the same framing with the galaxy layers hidden, to measure their frame cost. */
 		bool bGalaxyOff = false;
@@ -132,6 +135,30 @@ bool FRueGallerySnap::Update()
 	// System for this shot: the solar system, or a procedural one by seed (M6).
 	URueUniverseSubsystem* Universe = World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>();
 	const TOptional<uint64>& ActiveSeed = Universe->GetActiveProceduralSeed();
+	if (Stop.View == FGalleryStop::EView::Eclipse)
+	{
+		if (ActiveSeed.IsSet())
+		{
+			Controller->ReturnToSol();
+		}
+		const bool bSolar = FString(Stop.BodyId) == TEXT("earth");
+		const double Day = 86400.0;
+		const TArray<FRueEclipse> Found = Simulation->GetEclipseSource().Find(ShotTimeS - 20.0 * Day, ShotTimeS + 20.0 * Day);
+		const FRueEclipse* Best = nullptr;
+		for (const FRueEclipse& Eclipse : Found)
+		{
+			if ((Eclipse.Kind == ERueEclipseKind::Solar) == bSolar
+				&& (!Best || FMath::Abs(Eclipse.GreatestSecondsSinceJ2000 - ShotTimeS) < FMath::Abs(Best->GreatestSecondsSinceJ2000 - ShotTimeS)))
+			{
+				Best = &Eclipse;
+			}
+		}
+		if (Best)
+		{
+			Controller->GoToEclipse(*Best);
+		}
+		return true;
+	}
 	if (Stop.View == FGalleryStop::EView::VisitNearestStar)
 	{
 		// M7: the galaxy star nearest the Sun becomes the active system (same star every run).
@@ -178,6 +205,13 @@ bool FRueGallerySnap::Update()
 	}
 	const FRueBodyState* State = Simulation->FindState(Id);
 	const FVector3d ToSun = State && State->PositionM.SizeSquared() > 0.0 ? -State->PositionM : FVector3d(1.0, 0.0, 0.0);
+	if (Stop.View == FGalleryStop::EView::OverParent && State && State->PositionRelativeToParentM.SizeSquared() > 0.0)
+	{
+		const FVector3d Out = State->PositionRelativeToParentM.GetSafeNormal();
+		Pawn->SnapToFocus(Id, Stop.DistanceM, FMath::Atan2(Out.Y, Out.X) + Stop.SunRelativeAzimuthRad, FMath::Asin(FMath::Clamp(Out.Z, -1.0, 1.0)) + Stop.ElevationRad);
+		Controller->SelectObject(Id);
+		return true;
+	}
 	if (Stop.ShipAltitudeM >= 0.0 && State)
 	{
 		// Ship above the point at the given azimuth from the sub-solar direction; nose pointing east-ish.
@@ -336,6 +370,16 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("sol"), 6.0e11, 0.0, 1.2, TEXT("31_inner_system_galaxy_off.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, true },
 		{ TEXT("milky-way"), 45000.0 * 3.0857e16, 0.0, 0.0, TEXT("32_galaxy_face_on_galaxy_off.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::GalacticPole, true },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("33_back_to_sol.png") },
+		// M8: eclipses (the Moon's shadow on Earth, Earth's shadow on the Moon), the fictional station and the real sky.
+		{ TEXT("earth"), 0.0, 0.0, 0.0, TEXT("34_annular_solar_eclipse_2027-02-06.png"), 855201600.0, -1.0, false, 0.0, -1, FGalleryStop::EView::Eclipse },
+		{ TEXT("earth"), 0.0, 0.0, 0.0, TEXT("35_total_solar_eclipse_2027-08-02.png"), 870473220.0, -1.0, false, 0.0, -1, FGalleryStop::EView::Eclipse },
+		{ TEXT("moon"), 0.0, 0.0, 0.0, TEXT("36_total_lunar_eclipse_2028-12-31.png"), 915166320.0, -1.0, false, 0.0, -1, FGalleryStop::EView::Eclipse },
+		// Half an orbit after the scenario start the station is in sunlight (at the start it is in Earth's umbra).
+		{ TEXT("fictional.tessera-station"), 160.0, 0.7, 0.35, TEXT("37_tessera_station.png"), 849268800.0 + 2900.0 },
+		{ TEXT("fictional.tessera-station"), 260.0, 0.35, 0.25, TEXT("38_station_over_earth.png"), 849268800.0 + 2900.0, -1.0, false, 0.0, -1, FGalleryStop::EView::OverParent },
+		// Orion as seen from the Solar System: the camera ~70 au from the Sun on the line to Alnitak (Hipparcos layer).
+		{ TEXT("hip.26727"), 250.62474554108695 * 3.0856775814913673e16 - 1.0e13, 0.0, 0.0, TEXT("39_orion_real_sky.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::FromSun },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("40_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))

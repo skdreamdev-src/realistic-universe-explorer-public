@@ -20,6 +20,18 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Catalog")
 	TArray<FString> GalaxyCatalogFiles;
 
+	/** The real naked-eye sky (M8): a compact star catalog (schema rue.star-catalog), relative to Content. Empty = none. */
+	UPROPERTY(config, EditAnywhere, Category = "Catalog")
+	FString StarCatalogFile;
+
+	/** Tabulated ephemerides (JPL Horizons) that replace a body's Kepler orbit inside their time span (M8), relative to Content. */
+	UPROPERTY(config, EditAnywhere, Category = "Catalog")
+	TArray<FString> EphemerisTableFiles;
+
+	/** IERS leap-second table used to show UTC (M8), relative to Content. TDB is shown when it is missing. */
+	UPROPERTY(config, EditAnywhere, Category = "Time")
+	FString LeapSecondFile = TEXT("Data/Time/leap_seconds.json");
+
 	/** Simulation time at scenario start and on reset, seconds since J2000.0 (TDB). */
 	UPROPERTY(config, EditAnywhere, Category = "Time")
 	double ScenarioStartSecondsSinceJ2000 = 0.0;

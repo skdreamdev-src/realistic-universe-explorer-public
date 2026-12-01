@@ -268,6 +268,10 @@ bool Rue::Galaxy::ParseProfileJson(const FString& Text, FRueGalaxyProfile& OutPr
 		Profile.MinCellEdgePc = Reader.Number(*Population, TEXT("minCellEdgePc"), Path, 0.1, 1000.0);
 		Profile.ProximityRadiusPc = Reader.Number(*Population, TEXT("proximityRadiusPc"), Path, 0.1, 100.0);
 		Profile.SunExclusionRadiusPc = Reader.Number(*Population, TEXT("sunExclusionRadiusPc"), Path, 0.0, 10.0);
+		if (Population->HasField(TEXT("realSkyLimitingMagnitude")))
+		{
+			Profile.RealSkyLimitingMagnitude = Reader.Number(*Population, TEXT("realSkyLimitingMagnitude"), Path, 0.0, 15.0);
+		}
 		Profile.IntegratedLightParticles = Reader.Integer(*Population, TEXT("integratedLightParticles"), Path, 1000, 2000000);
 	}
 	if (OutErrors.Num() == ErrorsBefore)
@@ -677,7 +681,7 @@ void FRueGalaxyModel::StarsNear(const FVector3d& CenterPc, double RadiusPc, TArr
 					GenerateCell(FRueGalaxyCellKey{ BandIndex, FIntVector(X, Y, Z) }, CellStars);
 					for (FRueGalaxyStar& Star : CellStars)
 					{
-						if ((Star.PositionPc - CenterPc).SizeSquared() <= RadiusPc * RadiusPc)
+						if ((Star.PositionPc - CenterPc).SizeSquared() <= RadiusPc * RadiusPc && !IsReplacedByRealSky(Star))
 						{
 							OutStars.Add(MoveTemp(Star));
 						}
@@ -761,11 +765,25 @@ bool FRueGalaxyModel::FindStar(const FRueObjectId& Id, FRueGalaxyStar& OutStar) 
 	{
 		if (Star.Index == Index)
 		{
+			if (IsReplacedByRealSky(Star))
+			{
+				return false;
+			}
 			OutStar = MoveTemp(Star);
 			return true;
 		}
 	}
 	return false;
+}
+
+bool FRueGalaxyModel::IsReplacedByRealSky(const FRueGalaxyStar& Star) const
+{
+	if (!(Galaxy.RealSkyLimitingMagnitude > 0.0))
+	{
+		return false;
+	}
+	const double DistancePc = FVector3d::Distance(Star.PositionPc, SunPositionPc);
+	return DistancePc < Rue::Galaxy::VisibilityDistancePc(Star.Star.LuminositySolar, Galaxy.RealSkyLimitingMagnitude);
 }
 
 Rue::Procedural::FRueGeneratedSystem FRueGalaxyModel::GenerateSystemFor(const FRueGalaxyStar& Star) const

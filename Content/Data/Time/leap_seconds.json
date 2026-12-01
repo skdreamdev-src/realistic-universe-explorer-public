@@ -1,0 +1,163 @@
+{
+  "schema": "rue.leap-seconds",
+  "schemaVersion": 1,
+  "description": "TAI - UTC since 1972 (IERS Bulletin C). TT = TAI + 32.184 s. Outside this table UTC is not defined; the app then shows an estimate.",
+  "expires": "28 June 2027",
+  "generator": {
+    "script": "Tools/Data/build_m8_data.py",
+    "version": "1.1.0"
+  },
+  "source": {
+    "sourceName": "IERS Earth Orientation Center, Leap_Second.dat (Bulletin C)",
+    "sourceIdentifier": "Leap_Second.dat",
+    "sourceUrl": "https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat",
+    "retrievalDate": "2026-12-01T01:08:11Z",
+    "license": "IERS products are free to use; credit the IERS.",
+    "originalUnit": "s",
+    "referenceFrame": "n/a",
+    "referenceEpoch": "UTC dates",
+    "transformationNotes": "Copied as published."
+  },
+  "entries": [
+    {
+      "mjd": 41317.0,
+      "date": "1972-01-01",
+      "taiMinusUtcS": 10
+    },
+    {
+      "mjd": 41499.0,
+      "date": "1972-07-01",
+      "taiMinusUtcS": 11
+    },
+    {
+      "mjd": 41683.0,
+      "date": "1973-01-01",
+      "taiMinusUtcS": 12
+    },
+    {
+      "mjd": 42048.0,
+      "date": "1974-01-01",
+      "taiMinusUtcS": 13
+    },
+    {
+      "mjd": 42413.0,
+      "date": "1975-01-01",
+      "taiMinusUtcS": 14
+    },
+    {
+      "mjd": 42778.0,
+      "date": "1976-01-01",
+      "taiMinusUtcS": 15
+    },
+    {
+      "mjd": 43144.0,
+      "date": "1977-01-01",
+      "taiMinusUtcS": 16
+    },
+    {
+      "mjd": 43509.0,
+      "date": "1978-01-01",
+      "taiMinusUtcS": 17
+    },
+    {
+      "mjd": 43874.0,
+      "date": "1979-01-01",
+      "taiMinusUtcS": 18
+    },
+    {
+      "mjd": 44239.0,
+      "date": "1980-01-01",
+      "taiMinusUtcS": 19
+    },
+    {
+      "mjd": 44786.0,
+      "date": "1981-07-01",
+      "taiMinusUtcS": 20
+    },
+    {
+      "mjd": 45151.0,
+      "date": "1982-07-01",
+      "taiMinusUtcS": 21
+    },
+    {
+      "mjd": 45516.0,
+      "date": "1983-07-01",
+      "taiMinusUtcS": 22
+    },
+    {
+      "mjd": 46247.0,
+      "date": "1985-07-01",
+      "taiMinusUtcS": 23
+    },
+    {
+      "mjd": 47161.0,
+      "date": "1988-01-01",
+      "taiMinusUtcS": 24
+    },
+    {
+      "mjd": 47892.0,
+      "date": "1990-01-01",
+      "taiMinusUtcS": 25
+    },
+    {
+      "mjd": 48257.0,
+      "date": "1991-01-01",
+      "taiMinusUtcS": 26
+    },
+    {
+      "mjd": 48804.0,
+      "date": "1992-07-01",
+      "taiMinusUtcS": 27
+    },
+    {
+      "mjd": 49169.0,
+      "date": "1993-07-01",
+      "taiMinusUtcS": 28
+    },
+    {
+      "mjd": 49534.0,
+      "date": "1994-07-01",
+      "taiMinusUtcS": 29
+    },
+    {
+      "mjd": 50083.0,
+      "date": "1996-01-01",
+      "taiMinusUtcS": 30
+    },
+    {
+      "mjd": 50630.0,
+      "date": "1997-07-01",
+      "taiMinusUtcS": 31
+    },
+    {
+      "mjd": 51179.0,
+      "date": "1999-01-01",
+      "taiMinusUtcS": 32
+    },
+    {
+      "mjd": 53736.0,
+      "date": "2006-01-01",
+      "taiMinusUtcS": 33
+    },
+    {
+      "mjd": 54832.0,
+      "date": "2009-01-01",
+      "taiMinusUtcS": 34
+    },
+    {
+      "mjd": 56109.0,
+      "date": "2012-07-01",
+      "taiMinusUtcS": 35
+    },
+    {
+      "mjd": 57204.0,
+      "date": "2015-07-01",
+      "taiMinusUtcS": 36
+    },
+    {
+      "mjd": 57754.0,
+      "date": "2017-01-01",
+      "taiMinusUtcS": 37
+    }
+  ]
+}

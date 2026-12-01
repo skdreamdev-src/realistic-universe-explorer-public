@@ -4,6 +4,28 @@
 #include "Astronomy/RueOrbit.h"
 #include "Catalog/RueCatalog.h"
 
+/** Which model produced a body's parent-relative state (M8). */
+enum class ERueStateSource : uint8
+{
+	/** No orbit (a root, or no model). */
+	None,
+	/** Two-body Kepler elements from the catalog. */
+	Kepler,
+	/** Selective N-body integration (gravity mode). */
+	NBody,
+	/** Interpolated from a tabulated ephemeris (JPL Horizons). */
+	Table
+};
+
+/** A parent-relative state supplied by another model for one body (overrides its Kepler orbit). */
+struct FRueStateOverride
+{
+	int32 Index = INDEX_NONE;
+	FVector3d PositionRelativeToParentM = FVector3d::ZeroVector;
+	FVector3d VelocityRelativeToParentMPerS = FVector3d::ZeroVector;
+	ERueStateSource Source = ERueStateSource::NBody;
+};
+
 /** Simulation state of one body at one time. All vectors are in the ecliptic-J2000 frame (domain axes). */
 struct FRueBodyState
 {
@@ -22,6 +44,7 @@ struct FRueBodyState
 	/** True when the time lies outside the source's stated validity interval (state is still computed). */
 	bool bOutsideOrbitValidity = false;
 	bool bHasRotation = false;
+	ERueStateSource StateSource = ERueStateSource::None;
 };
 
 /**
@@ -35,7 +58,8 @@ public:
 	/** Indexes the catalog parents-first. Bodies whose parent is missing become roots (a warning is reported). */
 	void Build(const FRueCatalog& Catalog, TArray<FString>* OutWarnings = nullptr);
 
-	void Evaluate(double TimeSecondsSinceJ2000, TArray<FRueBodyState>& OutStates) const;
+	/** Evaluates every body; Overrides replace the parent-relative state of the listed bodies (children follow). */
+	void Evaluate(double TimeSecondsSinceJ2000, TArray<FRueBodyState>& OutStates, TConstArrayView<FRueStateOverride> Overrides = {}) const;
 
 	int32 Num() const { return Entries.Num(); }
 	int32 FindIndex(const FRueObjectId& Id) const;

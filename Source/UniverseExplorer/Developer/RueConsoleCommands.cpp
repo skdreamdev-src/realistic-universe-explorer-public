@@ -12,6 +12,8 @@
 //   rue.System.Generate [seed]   (decimal or 0x hex; random galaxy star near the camera when omitted) | rue.System.Sol
 // M7 galaxy scale:
 //   rue.Focus <id-or-name> | rue.Galaxy.Map | rue.Galaxy.Visit <star id | nearest> | rue.Galaxy.Report
+// M8 advanced simulation:
+//   rue.Gravity [kepler | nbody]   (no argument toggles) | rue.Eclipses [years] | rue.Eclipse.Go <index>
 
 #include "Core/RueClockSubsystem.h"
 #include "Exploration/RueExplorerPawn.h"
@@ -24,6 +26,7 @@
 #include "Exploration/RueExplorationSubsystem.h"
 #include "Exploration/RuePlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Simulation/RueSimulationSubsystem.h"
 #include "UniverseExplorer.h"
 
 namespace
@@ -409,5 +412,80 @@ namespace
 						Stats.Layers, Stats.StarInstances, Stats.ParticleInstances, Stats.BandRebuilds, Stats.PendingBuilds, View->GetNearestStarDistancePc());
 				}
 			}
+		}));
+	/** Eclipses from the simulation date onwards (the list rue.Eclipse.Go indexes into). */
+	TArray<FRueEclipse> UpcomingEclipses(UWorld* World, double Years)
+	{
+		URueSimulationSubsystem* Simulation = World ? World->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+		URueClockSubsystem* Clock = World ? World->GetSubsystem<URueClockSubsystem>() : nullptr;
+		if (!Simulation || !Clock || !Simulation->GetEclipseSource().IsValid())
+		{
+			UE_LOG(LogRue, Warning, TEXT("Eclipse predictions need the solar system with its JPL Horizons Moon table (1950-2050)"));
+			return {};
+		}
+		const double Now = Clock->GetClock().GetSecondsSinceJ2000();
+		return Simulation->GetEclipseSource().Find(Now, Now + Years * 365.25 * 86400.0);
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs GravityCommand(TEXT("rue.Gravity"), TEXT("Gravity model: rue.Gravity [kepler | nbody]; no argument toggles."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](FArgs Args, UWorld* World)
+		{
+			URueSimulationSubsystem* Simulation = World ? World->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+			ARuePlayerController* Controller = GetRueController(World);
+			if (!Simulation || !Controller)
+			{
+				return;
+			}
+			const bool bWantNBody = Args.IsEmpty() ? Simulation->GetGravityMode() == ERueGravityMode::Kepler : Args[0].Equals(TEXT("nbody"), ESearchCase::IgnoreCase);
+			if (!Args.IsEmpty() && !bWantNBody && !Args[0].Equals(TEXT("kepler"), ESearchCase::IgnoreCase))
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Gravity expects 'kepler' or 'nbody'"));
+				return;
+			}
+			if (bWantNBody != (Simulation->GetGravityMode() == ERueGravityMode::NBody))
+			{
+				Controller->ToggleGravityMode();
+			}
+			UE_LOG(LogRue, Display, TEXT("rue.Gravity: %s (N-body available: %s)"), LexToString(Simulation->GetGravityMode()), Simulation->IsNBodyAvailable() ? TEXT("yes") : TEXT("no"));
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs EclipsesCommand(TEXT("rue.Eclipses"), TEXT("List eclipses from the simulation date: rue.Eclipses [years, default 3]."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](FArgs Args, UWorld* World)
+		{
+			double Years = 3.0;
+			if (!Args.IsEmpty() && (!LexTryParseString(Years, *Args[0]) || !(Years > 0.0) || Years > 100.0))
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Eclipses expects a number of years in (0, 100]"));
+				return;
+			}
+			const TArray<FRueEclipse> Eclipses = UpcomingEclipses(World, Years);
+			UE_LOG(LogRue, Display, TEXT("rue.Eclipses: %d in the next %.1f years"), Eclipses.Num(), Years);
+			for (int32 Index = 0; Index < Eclipses.Num(); ++Index)
+			{
+				const FRueEclipse& E = Eclipses[Index];
+				UE_LOG(LogRue, Display, TEXT("  [%d] %s %s %s gamma %.4f magnitude %.4f"), Index, *FRueSimulationClock::FormatTdbCalendar(E.GreatestSecondsSinceJ2000),
+					LexToString(E.Type), LexToString(E.Kind), E.Gamma, E.Magnitude);
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs EclipseGoCommand(TEXT("rue.Eclipse.Go"), TEXT("Jump to upcoming eclipse <index> (as listed by rue.Eclipses)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](FArgs Args, UWorld* World)
+		{
+			int32 Index = 0;
+			if (Args.Num() != 1 || !LexTryParseString(Index, *Args[0]) || Index < 0)
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Eclipse.Go expects one index >= 0"));
+				return;
+			}
+			const TArray<FRueEclipse> Eclipses = UpcomingEclipses(World, 100.0);
+			ARuePlayerController* Controller = GetRueController(World);
+			if (!Controller || !Eclipses.IsValidIndex(Index))
+			{
+				UE_LOG(LogRue, Warning, TEXT("rue.Eclipse.Go: no upcoming eclipse %d"), Index);
+				return;
+			}
+			Controller->GoToEclipse(Eclipses[Index]);
+			UE_LOG(LogRue, Display, TEXT("rue.Eclipse.Go: %s %s at %s"), LexToString(Eclipses[Index].Type), LexToString(Eclipses[Index].Kind),
+				*FRueSimulationClock::FormatTdbCalendar(Eclipses[Index].GreatestSecondsSinceJ2000));
 		}));
 }

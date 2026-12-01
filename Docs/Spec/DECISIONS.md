@@ -347,7 +347,57 @@
   - Open clusters draw members from the Kroupa (2001) IMF, not field fractions, so their B stars show.
 - **Display gains** (presentation, disclosed in the UI): integrated galaxy light ×120 and nebulae ×16 relative to stars, so they are visible at all. Nebula and cluster luminosities without sourced photometry are illustrative values.
 - **Benchmark** (audited UHD 630, 1280×720, `Tools\test.ps1 -Gallery`, `gallery_fps.csv` with A/B framings, `-RueProfileGpu` for a `ProfileGPU` breakdown): about 197,000 sprites drawn near Earth cost ~8 ms (32.5 FPS vs 42.2 FPS with the layers hidden); galaxy-scale framings run at 34–57 FPS. Before the reductions above the same layers cost 12–24 ms and the view towards the centre ran at 10 FPS. M9 quality presets will scale the budgets (limiting magnitude, particle counts).
-- **Limitations:** main-sequence stars only (no giants or remnants), no extinction, no proper motion or Galactic rotation over time; real stars of the night sky are not in the population (a star catalog is an M8 data-import candidate). External galaxies are static impostor models.
+- **Limitations:** main-sequence stars only (no giants or remnants), no extinction, no proper motion or Galactic rotation over time; real stars of the night sky were added in M8 (ADR-027). External galaxies are static impostor models.
+
+## ADR-026 — Advanced simulation: time scales, selective N-body, tabulated Moon, eclipses
+
+- Date: 2026-11-30
+- Status: Accepted (M8, RUE-018 and the "events" and "improved time models" deliverables)
+- **Time scales:** the simulation stays on TDB (ADR-006). The HUD now shows UTC, with TDB on a second line. The chain is TT = TDB (the difference is below 2 ms), TAI = TT − 32.184 s and UTC = TAI − ΔAT. ΔAT comes from the IERS leap-second table (`Content/Data/Time/leap_seconds.json`, 28 entries, last 2017-01-01 at 37 s). After the table's expiry (28 June 2027) the UTC text is marked "(estimate)"; before 1972 the HUD shows TDB.
+- **Sourced blocks (schema v2):**
+  - `temperature` (`meanK`, `kind`: surface, 1-bar level or effective) is the boards' "Avg Temp" row: NSSDC fact-sheet means and the IAU 2015 nominal solar 5772 K.
+  - `stateVector` is a Horizons J2000 state relative to the parent, plus `systemGravitationalParameterM3S2`: the GM of the barycentre the state describes (Jupiter barycentre = BODY5_GM).
+- **Gravity mode (RUE-018):** "Kepler" (default, the boards' "Normal") or "N-body", switched by a UI button and `rue.Gravity`.
+  - Integrated bodies: the Sun, the 8 planet barycentres and the Moon. A planet with integrated satellites is placed off its system barycentre by their GM-weighted offsets.
+  - Integrator: Yoshida 4th-order symplectic, 0.125 d fixed step. The Sun's post-Newtonian (Schwarzschild) term is included, with the velocity taken at the middle of each kick. Without that, the drift-kick lag gives a first-order error: Mercury drifts ~1,000″ in 27 years.
+  - Determinism: results are a deterministic function of time, through checkpoints every 80 steps (10 d) in each direction and one final partial step. Supported span: ±500 years from J2000.
+  - Per-frame budget: 3,000 steps, one budget per engine frame. A long jump shows Kepler, labelled "catching up", for a few dozen frames.
+  - Accuracy against Horizons in 1950, 2026 and 2050: planets ≤ 1.53″ (Mercury) and ≤ 0.02″ for the others; Kepler model up to 400″. Energy is conserved to 2e-13 over 100 years (Newtonian), angular momentum to 4e-14. Twenty years forward and back returns within 35 m.
+  - Before choosing these settings, I measured the alternatives offline. Integrating Earth and the Moon as one barycentre point costs 4″ on Earth. A velocity-independent Nobili–Roxburgh potential gave 14–83″.
+- **Tabulated Moon:**
+  - Data: JPL Horizons daily geocentric states, 1950–2050 (36,526 rows), interpolated with cubic Hermite polynomials. Errors: ~5 km estimated; 1.9 km measured at mid-interval against Horizons.
+  - The table replaces the fitted Kepler Moon (errors up to 13,600 km) inside its span, in both gravity modes. The N-body Moon (point masses, 0.9–1.9 Mm in 50 years) is used only outside the table in N-body mode.
+  - The ephemeris takes parent-relative overrides per body (`ERueStateSource`: Kepler, N-body, Table), and the inspector shows the position model.
+- **Eclipses:**
+  - The finder brackets syzygies on a 1-day grid and refines the greatest instant to ~1 s by golden-section search on the shadow-axis distance.
+  - Positions: apparent, i.e. light-time corrected (the observer's aberration cancels). The Moon from the table, Earth from its catalog orbit.
+  - Classification: solar by Meeus's fundamental-plane criteria; lunar by the umbra and penumbra with Danjon's 1/85 atmospheric enlargement.
+  - Validation: against NASA's 2021–2030 catalogue (44 eclipses) every eclipse is found, no extra one, every type agrees, and the worst greatest-eclipse time error is 41 s. Predictions are offered only inside the Moon table's span.
+  - UI: an EVENTS tab lists eclipses from a year before to three years after the simulation date, each with "Go" (time paused, framed). Console: `rue.Eclipses`, `rue.Eclipse.Go`.
+- **Eclipse shadows (rendering):** the body, atmosphere and cloud materials compute the visible fraction of the solar disc behind one occluder sphere, using the true geometry in receiver radii (render positions are compressed). The view picks the occluder closest to each body's Sun line within reach of the penumbra. For an occluder with an atmosphere, an illustrative red tint lights the umbra.
+- **Fixed on the way:**
+  - Automatic system entry no longer runs during a fly-to. Visiting a star from Earth used to re-enter the Solar System on the first check; M7's test passed only because its star was brighter and nearer.
+- **Limitations:**
+  - No asteroids, Pluto, figure or tidal terms.
+  - The N-body Moon is coarse.
+  - Eclipse visibility paths and local circumstances are not computed.
+  - Earth is drawn on the Earth–Moon barycentre orbit in Kepler mode (4,670 km).
+
+## ADR-027 — Real night sky, named stars, fictional station, external parents
+
+- Date: 2026-11-30
+- Status: Accepted (M8, RUE-019; design boards "Avg Temp" and "space station")
+- **Real sky:** `bright_stars.json` holds the 8,785 Hipparcos stars brighter than V 6.5 (VizieR I/239 via the CfA mirror; positions J1991.25, proper motion not applied).
+  - It is drawn as one instanced galaxy-view layer anchored at the Sun. Distance is 1000 / parallax, or 1 kpc for the 59 stars without a positive parallax. Luminosity reproduces the catalogue V from the Sun; colour comes from B−V (Ballesteros 2012).
+  - The procedural Milky Way leaves out its own stars that would be brighter than V 6.5 from the Sun (`realSkyLimitingMagnitude`, profile builder 1.1.0, generator `rue.galaxy` 1.1.0). It keeps their indices, so every other ID is unchanged; such stars are not drawn, listed or visitable.
+  - Star sprites grow more with flux (`BoostSlope` 1.1, up to 7 px; flux conserved), so first-magnitude stars stand out.
+- **Named stars:** `named_stars.json` (338 IAU WGSN names on Hipparcos records) is a galaxy catalog: searchable, inspectable, and the camera can fly to them. HUD markers show only the selected star and those brighter than V 1.5 from the camera. The object list shows the 15 brightest; the rest are found by search.
+- **External parents:** a schema-v2 dataset may list `externalParents`, IDs its objects may name as parents that are defined in another dataset. The catalog accepts the dataset only if those parents are already loaded. Any other undeclared parent is still an error.
+- **Fictional station:**
+  - Asset: `Tools/Blender/scripts/make_space_station_v001.py` makes an original design: hub, 18 m habitat ring on four spokes, 77 m solar truss with four wings. It is 4,624 triangles, validated closed, imported with bounds and axes checked.
+  - Data: `Tools/Data/build_fictional_station.py` writes the dataset `rue.fictional.stations`. It holds one spacecraft, "Tessera Station (fictional)", around Earth on an invented 600 km, 47° orbit converted to ecliptic-J2000 elements. Everything in it is classified fictional, and the inspector says so.
+  - Rendering: the system view draws spacecraft records with the imported lit mesh, arrays facing the Sun. A key light switches off in a body's umbra or while the player's ship lights the scene.
+- **Limitations:** catalogue stars are points (no sizes or systems), and there is no proper motion. The station's orbit is two-body (no drag, no J2 precession).
 
 ## ADR-007 — Blender executable location
 

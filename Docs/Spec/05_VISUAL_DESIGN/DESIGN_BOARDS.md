@@ -23,7 +23,7 @@ Status: **Done** (implemented and tested), **Planned** (milestone), **Stretch** 
 | Solar-system simulation (Sun, 8 planets, Moon, orbits, rotation) | Done | M2 (JPL/NAIF data, Horizons-validated) |
 | Planet detail: atmospheres, clouds, rings, shadows | Done | M4 (illustrative materials, disclosed) |
 | Planets & moons data cards (radius, mass, gravity, orbital and rotation periods) | Done | Inspector (M2) |
-| Data card "Avg Temp" | Planned M8 | Sourced mean temperatures (NSSDC fact sheets) with provenance, as part of the richer data import (RUE-019) |
+| Data card "Avg Temp" | Done (M8) | Inspector row "Mean temperature" from the sourced `temperature` block (NSSDC fact sheet; Jupiter −110 °C at the 1-bar level, the Sun 5772 K effective), with classification and source (ADR-026) |
 | Spacecraft: free flight, planetary landing, real-time navigation | Done | M5 (assisted flight, landing autopilot, map, bookmarks) |
 | Spacecraft technical design (28.5 × 18.2 × 6.7 m, 120 t, crew 4–6, max 0.35 c) | Planned M9 | Blender ship v002 to these dimensions. The assisted-flight cap becomes 0.35 c and the mass is shown in a ship panel |
 | Procedural planets and star systems ("Planets & Moons: procedural generation") | Done | M6 (deterministic generator, profile, labels) |
@@ -31,13 +31,13 @@ Status: **Done** (implemented and tested), **Planned** (milestone), **Stretch** 
 | Galaxy types (spiral, elliptical, irregular, star cluster) | Done (M7) | Morphology models: barred spiral, spiral, lenticular, elliptical, irregular, emission / planetary nebula, supernova remnant, open and globular cluster (labelled illustrative) |
 | Universe map / control panel / object info / planet view UI | Done | M2/M5 UI. M7 adds the galaxy map (N), a deep-sky list, galaxy inspectors and scale bands |
 | Simulation settings: time scale | Done | Time controls (M1/M2) |
-| Simulation settings: gravity mode | Planned M8 | Selective N-body option versus Kepler ("Normal") |
+| Simulation settings: gravity mode | Done (M8) | "Gravity mode" button and `rue.Gravity`: Kepler ("Normal") or N-body; the rate line says which model is shown (ADR-026) |
 | Simulation settings: display mode, quality level | Planned M9 | Quality presets and a display mode (realistic brightness vs enhanced visibility), with accessibility settings |
 | Orbital mechanics, time control | Done | M2 |
-| Gravity simulation | Planned M8 | Selective N-body with stability tests (RUE-018) |
+| Gravity simulation | Done (M8) | Sun, planets and the Moon integrated (Yoshida 4th order, post-Newtonian Sun); ≤ 1.5″ from JPL Horizons over ±50 years; energy, momentum, reversibility and determinism tests (RUE-018, ADR-026) |
 | Atmospheric effects | Done (illustrative) | M4 shells. Scattering model is Stretch |
 | 3D assets: planet models, asteroids, spaceship | Done | M3 Blender pipeline |
-| 3D assets: space station | Planned M8 | Blender script v001, placed in Earth orbit (fictional object, labelled) |
+| 3D assets: space station | Done (M8) | `make_space_station_v001.py` (original design), "Tessera Station (fictional)" on an invented 600 km orbit, lit mesh in the system view (ADR-027) |
 | 3D assets: astronaut, rover | Out (first release) | No on-foot or rover gameplay in scope |
 | Materials: rock, metal, ice, sand, water, clouds | Partly done | Procedural styles (M4). Licence-reviewed real imagery (e.g. NASA public-domain maps) is Planned M9 |
 | Planetary environments / realistic landscapes / terrain | Stretch | Tier 3 surface terrain. M5 has a smooth near-surface patch; procedural relief is a candidate for M9 polish |

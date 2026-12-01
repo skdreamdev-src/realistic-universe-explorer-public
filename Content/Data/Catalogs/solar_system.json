@@ -6,7 +6,7 @@
   "epoch": "J2000.0 TDB (JD 2451545.0)",
   "generator": {
     "script": "Tools/Data/build_solar_system_catalog.py",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "objects": [
     {
@@ -67,6 +67,21 @@
         "colorSrgb": "#FFF2D6",
         "secondaryColorSrgb": "#FFB86B",
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 5772.0,
+        "kind": "effective",
+        "classification": "observed",
+        "source": {
+          "sourceName": "IAU 2015 Resolution B3 (nominal solar values)",
+          "sourceIdentifier": "nominal Teff = 5772 K",
+          "sourceUrl": "https://www.iau.org/static/resolutions/IAU2015_English.pdf",
+          "license": "IAU resolution (factual value); credit the IAU.",
+          "originalUnit": "K",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "Nominal value, no transformation."
+        }
       }
     },
     {
@@ -199,6 +214,50 @@
         "colorSrgb": "#8F8A84",
         "secondaryColorSrgb": "#5E5A55",
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 440.15,
+        "kind": "surface",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column MERCURY",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          -19461726355.85372,
+          -66913275263.524,
+          -3679854343.7495418
+        ],
+        "velocityMPerS": [
+          36994.99185727919,
+          -11164.4159256185,
+          -4307.62811865822
+        ],
+        "systemGravitationalParameterM3S2": 22031868551400.004,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_1.txt (Mercury Barycenter (199)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:16Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY1_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     },
     {
@@ -292,6 +351,50 @@
         "atmosphereSrgb": "#F5E6B8",
         "atmosphereStrength": 0.6,
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 737.15,
+        "kind": "surface",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column VENUS",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          -107456494052.1906,
+          -4885014975.872537,
+          6135634299.718402
+        ],
+        "velocityMPerS": [
+          1381.9060292634472,
+          -35140.2951764467,
+          -560.0423382820807
+        ],
+        "systemGravitationalParameterM3S2": 324858592000000.0,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_2.txt (Venus Barycenter (299)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:17Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY2_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     },
     {
@@ -385,6 +488,50 @@
         "atmosphereSrgb": "#6EA8FF",
         "atmosphereStrength": 0.8,
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 288.15,
+        "kind": "surface",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column EARTH",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          -26502576889.7131,
+          144693955627.991,
+          -170433.1902042031
+        ],
+        "velocityMPerS": [
+          -29786.44078798413,
+          -5478.1768223442405,
+          0.04197340759137802
+        ],
+        "systemGravitationalParameterM3S2": 403503235625480.2,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_3.txt (Earth-Moon Barycenter (3)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:17Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY3_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     },
     {
@@ -578,6 +725,50 @@
         "colorSrgb": "#9A9A96",
         "secondaryColorSrgb": "#6C6C68",
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 253.15,
+        "kind": "surface",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column MOON",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "earth",
+        "positionM": [
+          -291608384.1877129,
+          -274979741.6731504,
+          36271196.62699287
+        ],
+        "velocityMPerS": [
+          643.5313889889519,
+          -730.9839826871004,
+          -11.50646473918648
+        ],
+        "systemGravitationalParameterM3S2": 4902800118457.55,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_301.txt (Moon (301)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:21Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: Earth's centre (500@399). systemGravitationalParameterM3S2 = BODY301_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     },
     {
@@ -800,6 +991,50 @@
         "atmosphereSrgb": "#E8A27A",
         "atmosphereStrength": 0.25,
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 208.15,
+        "kind": "surface",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column MARS",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          208048140641.8324,
+          -2007052628.2238102,
+          -5156288959.273447
+        ],
+        "velocityMPerS": [
+          1162.672436605257,
+          26296.0645396843,
+          522.297006695096
+        ],
+        "systemGravitationalParameterM3S2": 42828375815756.1,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_4.txt (Mars Barycenter (4)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:18Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY4_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     },
     {
@@ -934,6 +1169,50 @@
         "atmosphereSrgb": "#F0E2C4",
         "atmosphereStrength": 0.3,
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 163.15,
+        "kind": "1-bar level",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column JUPITER",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          598567583597.9288,
+          439604728492.0244,
+          -15226860653.01856
+        ],
+        "velocityMPerS": [
+          -7909.8376885672915,
+          11156.133097344331,
+          130.8626770727557
+        ],
+        "systemGravitationalParameterM3S2": 1.2671276409999998e+17,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_5.txt (Jupiter Barycenter (5)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:18Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY5_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     },
     {
@@ -1027,6 +1306,50 @@
         "atmosphereSrgb": "#F3E7C6",
         "atmosphereStrength": 0.3,
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 133.15,
+        "kind": "1-bar level",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column SATURN",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          958385124219.7235,
+          982856457211.227,
+          -55213047491.79566
+        ],
+        "velocityMPerS": [
+          -7432.021997941032,
+          6735.9137126598125,
+          178.2497576762934
+        ],
+        "systemGravitationalParameterM3S2": 3.79405848418e+16,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_6.txt (Saturn Barycenter (6)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:19Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY6_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       },
       "rings": {
         "innerRadiusM": 74658000.0,
@@ -1153,6 +1476,50 @@
         "atmosphereSrgb": "#C9F0F5",
         "atmosphereStrength": 0.4,
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 78.15,
+        "kind": "1-bar level",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column URANUS",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          2158975019759.2249,
+          -2054625247237.432,
+          -35625489419.67201
+        ],
+        "velocityMPerS": [
+          4637.024235951604,
+          4627.657581333878,
+          -42.89175880417484
+        ],
+        "systemGravitationalParameterM3S2": 5794556399999999.0,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_7.txt (Uranus Barycenter (7)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:20Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY7_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     },
     {
@@ -1255,6 +1622,50 @@
         "atmosphereSrgb": "#7FA0FF",
         "atmosphereStrength": 0.4,
         "classification": "fictional"
+      },
+      "temperature": {
+        "meanK": 73.15,
+        "kind": "1-bar level",
+        "classification": "observed",
+        "source": {
+          "sourceName": "NSSDCA Planetary Fact Sheet (D.R. Williams)",
+          "sourceIdentifier": "'Mean Temperature (C)' row, column NEPTUNE",
+          "sourceUrl": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+          "retrievalDate": "2026-12-01T01:08:12Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "degC",
+          "referenceFrame": "n/a",
+          "referenceEpoch": "n/a",
+          "transformationNotes": "degC -> K (+273.15). NSSDC gives the mean surface temperature for solid bodies and the temperature at the 1-bar pressure level for the giant planets."
+        }
+      },
+      "stateVector": {
+        "epochSecondsSinceJ2000": 0.0,
+        "referenceFrame": "ecliptic-j2000",
+        "center": "sol",
+        "positionM": [
+          2515046428529.102,
+          -3738714513276.269,
+          19032271940.390827
+        ],
+        "velocityMPerS": [
+          4465.902049824787,
+          3076.62707314232,
+          -166.0633585827527
+        ],
+        "systemGravitationalParameterM3S2": 6836527100580399.0,
+        "classification": "observed",
+        "source": {
+          "sourceName": "JPL Horizons (DE441) geometric state vector",
+          "sourceIdentifier": "body_8.txt (Neptune Barycenter (8)), JD 2451545.0 TDB",
+          "sourceUrl": "https://ssd.jpl.nasa.gov/api/horizons.api",
+          "retrievalDate": "2026-11-30T08:23:20Z",
+          "license": "Factual data published by NASA/JPL/NSSDC (US Government); no usage restrictions stated for factual values. Credit the source.",
+          "originalUnit": "km, km/s",
+          "referenceFrame": "Ecliptic of J2000.0",
+          "referenceEpoch": "J2000.0 TDB",
+          "transformationNotes": "km -> m, km/s -> m/s. Centre: the Sun (500@10). systemGravitationalParameterM3S2 = BODY8_GM from NAIF gm_de440.tpc (km^3/s^2 x 1e9): the total GM of the barycentre this state describes (planet plus satellites)."
+        }
       }
     }
   ],

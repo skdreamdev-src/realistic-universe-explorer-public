@@ -4,6 +4,9 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Astronomy/RueGalacticFrame.h"
 #include "Catalog/RueCatalog.h"
+#include "Catalog/RueStarCatalog.h"
+#include "Core/RueTimeScales.h"
+#include "Simulation/RueEphemerisTable.h"
 #include "Procedural/RueGalaxyModel.h"
 #include "Procedural/RueGenerationProfile.h"
 #include "RueUniverseSubsystem.generated.h"
@@ -53,6 +56,12 @@ public:
 	bool LoadCatalogFile(const FString& FilePath);
 
 	const FRueCatalog& GetCatalog() const { return Catalog; }
+	/** IERS leap seconds for UTC display (M8); invalid when the table failed to load. */
+	const FRueLeapSecondTable& GetLeapSeconds() const { return LeapSeconds; }
+	/** Tabulated ephemerides loaded at startup (M8); fixed for the game instance. */
+	const TArray<FRueEphemerisTable>& GetEphemerisTables() const { return EphemerisTables; }
+	/** The real naked-eye sky (Hipparcos, M8); invalid when not configured or rejected. */
+	const FRueStarCatalog& GetStarCatalog() const { return StarCatalog; }
 	const TArray<FRueCatalogDiagnostic>& GetDiagnostics() const { return Diagnostics; }
 	int32 GetNumErrors() const;
 	int32 GetNumWarnings() const;
@@ -140,6 +149,10 @@ private:
 	TOptional<FRueGenerationProfile> Profile;
 	bool bProfileLoadAttempted = false;
 	TOptional<uint64> ActiveSeed;
+
+	FRueLeapSecondTable LeapSeconds;
+	TArray<FRueEphemerisTable> EphemerisTables;
+	FRueStarCatalog StarCatalog;
 
 	FRueCatalog GalaxyCatalog;
 	FRueGalacticFrame GalacticFrame;

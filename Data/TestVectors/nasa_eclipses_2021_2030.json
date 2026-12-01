@@ -1,0 +1,232 @@
+{
+  "description": "Greatest-eclipse times (Terrestrial Dynamical Time, TD ~ TDB) and types, 2021-2030, from the NASA/GSFC eclipse catalogue.",
+  "source": {
+    "solar": "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2021.html",
+    "lunar": "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2021.html",
+    "license": "NASA/GSFC eclipse predictions by Fred Espenak (US Government work); credit the source."
+  },
+  "solar": [
+    {
+      "dateTd": "2021-06-10T10:43:06",
+      "kind": "annular",
+      "secondsSinceJ2000Td": 676593786.0
+    },
+    {
+      "dateTd": "2021-12-04T07:34:38",
+      "kind": "total",
+      "secondsSinceJ2000Td": 691875278.0
+    },
+    {
+      "dateTd": "2022-04-30T20:42:36",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 704623356.0
+    },
+    {
+      "dateTd": "2022-10-25T11:01:19",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 719967679.0
+    },
+    {
+      "dateTd": "2023-04-20T04:17:55",
+      "kind": "hybrid",
+      "secondsSinceJ2000Td": 735236275.0
+    },
+    {
+      "dateTd": "2023-10-14T18:00:40",
+      "kind": "annular",
+      "secondsSinceJ2000Td": 750578440.0
+    },
+    {
+      "dateTd": "2024-04-08T18:18:29",
+      "kind": "total",
+      "secondsSinceJ2000Td": 765872309.0
+    },
+    {
+      "dateTd": "2024-10-02T18:46:13",
+      "kind": "annular",
+      "secondsSinceJ2000Td": 781166773.0
+    },
+    {
+      "dateTd": "2025-03-29T10:48:36",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 796517316.0
+    },
+    {
+      "dateTd": "2025-09-21T19:43:04",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 811755784.0
+    },
+    {
+      "dateTd": "2026-02-17T12:13:05",
+      "kind": "annular",
+      "secondsSinceJ2000Td": 824602385.0
+    },
+    {
+      "dateTd": "2026-08-12T17:47:05",
+      "kind": "total",
+      "secondsSinceJ2000Td": 839828825.0
+    },
+    {
+      "dateTd": "2027-02-06T16:00:47",
+      "kind": "annular",
+      "secondsSinceJ2000Td": 855201647.0
+    },
+    {
+      "dateTd": "2027-08-02T10:07:49",
+      "kind": "total",
+      "secondsSinceJ2000Td": 870473269.0
+    },
+    {
+      "dateTd": "2028-01-26T15:08:58",
+      "kind": "annular",
+      "secondsSinceJ2000Td": 885784138.0
+    },
+    {
+      "dateTd": "2028-07-22T02:56:39",
+      "kind": "total",
+      "secondsSinceJ2000Td": 901119399.0
+    },
+    {
+      "dateTd": "2029-01-14T17:13:47",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 916377227.0
+    },
+    {
+      "dateTd": "2029-06-12T04:06:13",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 929203573.0
+    },
+    {
+      "dateTd": "2029-07-11T15:37:18",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 931750638.0
+    },
+    {
+      "dateTd": "2029-12-05T15:03:57",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 944449437.0
+    },
+    {
+      "dateTd": "2030-06-01T06:29:13",
+      "kind": "annular",
+      "secondsSinceJ2000Td": 959797753.0
+    },
+    {
+      "dateTd": "2030-11-25T06:51:37",
+      "kind": "total",
+      "secondsSinceJ2000Td": 975091897.0
+    }
+  ],
+  "lunar": [
+    {
+      "dateTd": "2021-05-26T11:19:53",
+      "kind": "total",
+      "secondsSinceJ2000Td": 675299993.0
+    },
+    {
+      "dateTd": "2021-11-19T09:04:06",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 690584646.0
+    },
+    {
+      "dateTd": "2022-05-16T04:12:42",
+      "kind": "total",
+      "secondsSinceJ2000Td": 705946362.0
+    },
+    {
+      "dateTd": "2022-11-08T11:00:22",
+      "kind": "total",
+      "secondsSinceJ2000Td": 721177222.0
+    },
+    {
+      "dateTd": "2023-05-05T17:24:05",
+      "kind": "penumbral",
+      "secondsSinceJ2000Td": 736579445.0
+    },
+    {
+      "dateTd": "2023-10-28T20:15:18",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 751796118.0
+    },
+    {
+      "dateTd": "2024-03-25T07:13:59",
+      "kind": "penumbral",
+      "secondsSinceJ2000Td": 764622839.0
+    },
+    {
+      "dateTd": "2024-09-18T02:45:25",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 779899525.0
+    },
+    {
+      "dateTd": "2025-03-14T06:59:56",
+      "kind": "total",
+      "secondsSinceJ2000Td": 795207596.0
+    },
+    {
+      "dateTd": "2025-09-07T18:12:58",
+      "kind": "total",
+      "secondsSinceJ2000Td": 810540778.0
+    },
+    {
+      "dateTd": "2026-03-03T11:34:52",
+      "kind": "total",
+      "secondsSinceJ2000Td": 825809692.0
+    },
+    {
+      "dateTd": "2026-08-28T04:14:04",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 841162444.0
+    },
+    {
+      "dateTd": "2027-02-20T23:14:06",
+      "kind": "penumbral",
+      "secondsSinceJ2000Td": 856437246.0
+    },
+    {
+      "dateTd": "2027-07-18T16:04:09",
+      "kind": "penumbral",
+      "secondsSinceJ2000Td": 869198649.0
+    },
+    {
+      "dateTd": "2027-08-17T07:14:59",
+      "kind": "penumbral",
+      "secondsSinceJ2000Td": 871758899.0
+    },
+    {
+      "dateTd": "2028-01-12T04:14:13",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 884535253.0
+    },
+    {
+      "dateTd": "2028-07-06T18:20:57",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 899792457.0
+    },
+    {
+      "dateTd": "2028-12-31T16:53:15",
+      "kind": "total",
+      "secondsSinceJ2000Td": 915166395.0
+    },
+    {
+      "dateTd": "2029-06-26T03:23:22",
+      "kind": "total",
+      "secondsSinceJ2000Td": 930410602.0
+    },
+    {
+      "dateTd": "2029-12-20T22:43:12",
+      "kind": "total",
+      "secondsSinceJ2000Td": 945772992.0
+    },
+    {
+      "dateTd": "2030-06-15T18:34:34",
+      "kind": "partial",
+      "secondsSinceJ2000Td": 961050874.0
+    },
+    {
+      "dateTd": "2030-12-09T22:28:51",
+      "kind": "penumbral",
+      "secondsSinceJ2000Td": 976357731.0
+    }
+  ]
+}

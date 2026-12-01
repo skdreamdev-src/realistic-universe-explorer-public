@@ -79,6 +79,13 @@ public:
 	float NebulaExposure = 400.0f;
 	/** The Milky Way's own integrated light fades in between this distance and twice it (pc), so it never fogs the view from inside. */
 	float MilkyWayFadeNearPc = 1000.0f;
+	/**
+	 * Point-star layers (the real sky, the procedural bands, the Sun): how much a bright star's sprite
+	 * grows per decade of flux (flux-conserving), and its largest size (px). Deep-sky particles keep 0.35.
+	 */
+	float StarBoostSlope = 1.1f;
+	float StarMaxPixels = 7.0f;
+
 	/** Deep-sky objects smaller than this on screen (radius, px) draw their reduced particle layer. */
 	double ReducedBelowPixels = 24.0;
 	/** Galaxy stars get a HUD marker within this distance, or when among the brightest few on screen. */

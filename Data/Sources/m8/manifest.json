@@ -1,0 +1,75 @@
+﻿{
+    "generatedBy":  "Tools/Data/fetch_m8_sources.ps1",
+    "files":  [
+                  {
+                      "file":  "Data/Sources/m8/iers_leap_second.dat",
+                      "url":  "https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat",
+                      "retrievedUtc":  "2026-12-01T01:08:11Z",
+                      "sha256":  "6cb6f5d4b819f2e568e25db4b0b26d89dedf031fdffb18bc94d40f4e94e268d7",
+                      "bytes":  1352
+                  },
+                  {
+                      "file":  "Data/Sources/m8/nssdc_planetary_factsheet.html",
+                      "url":  "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+                      "retrievedUtc":  "2026-12-01T01:08:12Z",
+                      "sha256":  "4eec48c665260ca52ba0fcefe30bfb0a04fba2fff28c4a5f4236f0b6dad81518",
+                      "bytes":  14366
+                  },
+                  {
+                      "file":  "Data/Sources/m8/nasa_solar_eclipses_2021_2030.html",
+                      "url":  "https://eclipse.gsfc.nasa.gov/SEdecade/SEdecade2021.html",
+                      "retrievedUtc":  "2026-12-01T01:08:13Z",
+                      "sha256":  "088ec4689e1b6c1987833443483b559d2081d484716af79ff862b3cfebdbc79e",
+                      "bytes":  33310
+                  },
+                  {
+                      "file":  "Data/Sources/m8/nasa_lunar_eclipses_2021_2030.html",
+                      "url":  "https://eclipse.gsfc.nasa.gov/LEdecade/LEdecade2021.html",
+                      "retrievedUtc":  "2026-12-01T01:08:14Z",
+                      "sha256":  "0ff99e5fed9853e7669c44cc2ee9754d9ab55c4ea203321b278b64fdaad4005d",
+                      "bytes":  20355
+                  },
+                  {
+                      "file":  "Data/Sources/m8/hipparcos_v6.5.tsv",
+                      "url":  "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main\u0026-out=HIP,RAICRS,DEICRS,Vmag,Plx,e_Plx,B-V\u0026Vmag=%3C6.5\u0026-out.max=unlimited",
+                      "retrievedUtc":  "2026-12-01T01:08:16Z",
+                      "sha256":  "04d66b5b14183d20b2827ea021203f30ad94e371dd1b93d83f50d4e0e3e87853",
+                      "bytes":  538243
+                  },
+                  {
+                      "file":  "Data/Sources/m8/iau_csn.txt",
+                      "url":  "https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt",
+                      "retrievedUtc":  "2026-12-01T01:08:17Z",
+                      "sha256":  "84fac0c90f1b19abc491c2793469e0caa7b003ad1bc93a790ca41147010d0eb0",
+                      "bytes":  71800
+                  },
+                  {
+                      "file":  "Data/Sources/m8/horizons_moon_1950_1975.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u0027301\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@399\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026START_TIME=\u00271950-01-01\u0027\u0026STOP_TIME=\u00271975-01-01\u0027\u0026STEP_SIZE=\u00271 d\u0027",
+                      "retrievedUtc":  "2026-12-01T01:21:28Z",
+                      "sha256":  "9c5f9cc51692824b9861246f3d875514cb4f6cc7cd8c4a64942f0c00ff7dcc7b",
+                      "bytes":  1785613
+                  },
+                  {
+                      "file":  "Data/Sources/m8/horizons_moon_1975_2000.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u0027301\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@399\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026START_TIME=\u00271975-01-01\u0027\u0026STOP_TIME=\u00272000-01-01\u0027\u0026STEP_SIZE=\u00271 d\u0027",
+                      "retrievedUtc":  "2026-12-01T01:21:31Z",
+                      "sha256":  "912d32db09d339a1ad520b335305258a0472a518646d6f5cbcdfbbf1b9685686",
+                      "bytes":  1785613
+                  },
+                  {
+                      "file":  "Data/Sources/m8/horizons_moon_2000_2025.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u0027301\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@399\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026START_TIME=\u00272000-01-01\u0027\u0026STOP_TIME=\u00272025-01-01\u0027\u0026STEP_SIZE=\u00271 d\u0027",
+                      "retrievedUtc":  "2026-12-01T01:21:35Z",
+                      "sha256":  "7030ae6d275dc0aa9299af8934e26be603a3fe953b2e9cd6f40365b082242e00",
+                      "bytes":  1785808
+                  },
+                  {
+                      "file":  "Data/Sources/m8/horizons_moon_2025_2050.txt",
+                      "url":  "https://ssd.jpl.nasa.gov/api/horizons.api?format=text\u0026COMMAND=\u0027301\u0027\u0026OBJ_DATA=\u0027NO\u0027\u0026MAKE_EPHEM=\u0027YES\u0027\u0026EPHEM_TYPE=\u0027VECTORS\u0027\u0026CENTER=\u0027500@399\u0027\u0026REF_PLANE=\u0027ECLIPTIC\u0027\u0026REF_SYSTEM=\u0027ICRF\u0027\u0026VEC_TABLE=\u00272\u0027\u0026VEC_CORR=\u0027NONE\u0027\u0026OUT_UNITS=\u0027KM-S\u0027\u0026CSV_FORMAT=\u0027YES\u0027\u0026TIME_TYPE=\u0027TDB\u0027\u0026START_TIME=\u00272025-01-01\u0027\u0026STOP_TIME=\u00272050-01-01\u0027\u0026STEP_SIZE=\u00271 d\u0027",
+                      "retrievedUtc":  "2026-12-01T01:22:02Z",
+                      "sha256":  "8883ea5f2d3a20f3d0faf9ae7be75599fd6e42081e4ed83e337586d55a8cfa8f",
+                      "bytes":  1785613
+                  }
+              ]
+}
