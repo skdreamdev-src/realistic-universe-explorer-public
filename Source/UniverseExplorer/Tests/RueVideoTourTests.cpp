@@ -262,9 +262,10 @@ namespace
 				{
 					C.Pawn->AddLookInput(FVector2D(1.5, 0.0)); // look about 15 degrees right, towards the astronaut and the rover
 				}
-				if (T > 0.35 && T < 0.75)
+				if (T > 0.35 && T < 0.48)
 				{
-					// Walk towards them at about 3 m/s; the view looks 8 degrees down, so a little up input keeps the walk level.
+					// Walk towards them at about 3 m/s and stop with the ship, the astronaut and the rover in view (further on,
+					// the walk passes them); the view looks 8 degrees down, so a little up input keeps the walk level.
 					C.Pawn->AddMoveInput(FVector(0.45, 0.0, 0.07));
 				}
 			}
