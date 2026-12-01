@@ -1,5 +1,7 @@
 #include "UI/RueInspectorModel.h"
 
+#include "Catalog/RueSurfaceMaps.h"
+
 #include "Astronomy/RueGalacticFrame.h"
 #include "Astronomy/RueRotation.h"
 #include "Astronomy/RueUnits.h"
@@ -214,7 +216,7 @@ FRueInspectorModel Rue::Inspector::BuildGalaxyStar(const FRueGalaxyStar& Star, c
 }
 
 FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const TArray<FRueBodyState>& States, int32 Index,
-	const FRueCatalogDataset* Dataset, double Time)
+	const FRueCatalogDataset* Dataset, double Time, const FRueSurfaceMap* SurfaceMap)
 {
 	FRueInspectorModel Model;
 	if (Index < 0 || Index >= Ephemeris.Num() || !States.IsValidIndex(Index))
@@ -370,7 +372,12 @@ FRueInspectorModel Rue::Inspector::Build(const FRueEphemeris& Ephemeris, const T
 	{
 		Model.Notices.Add(FString::Printf(TEXT("This object is %s, not an observed astronomical object."), *Rue::Format::Classification(Record.Classification)));
 	}
-	if (Record.Presentation.IsSet())
+	if (SurfaceMap)
+	{
+		Model.Notices.Add(FString::Printf(TEXT("Surface: %s imagery from %s (%s)."), *SurfaceMap->Colour, *SurfaceMap->SourceName,
+			SurfaceMap->Classification == ERueClassification::Observed ? TEXT("observed") : TEXT("placement approximate")));
+	}
+	else if (Record.Presentation.IsSet())
 	{
 		Model.Notices.Add(TEXT("Surface colours and patterns are illustrative, not mapped imagery."));
 	}

@@ -44,6 +44,13 @@
   - Statistics: giant bin counts within 4 sigma; mean giant mass 1–2 Msun; mean white-dwarf mass 0.55–0.75 Msun, most fainter than 1e-3 Lsun.
   - Systems: around 120 evolved stars, the planets equal the progenitor's planets outside the cleared zone, with orbits scaled by M_initial / M_final.
 - Galaxy (M11 change): the main-sequence band fractions sum to 1; the giant and white-dwarf fractions equal their sourced densities. Budgets: at most 120,000 main-sequence stars and 160,000 stars in all around the Sun.
+- Imagery (M12, `RUE.Imagery`):
+  - The shipped `surface_maps.json` loads: five maps, for real catalog bodies, with public-domain sources.
+  - The textures are imported at 4096 × 2048, sRGB, with U wrapping and V clamped.
+  - Invalid entries are rejected: schema, version, texture folder, duplicate body, projection, classification, longitude, and a boolean given as a string.
+  - `MapUv` is checked at known points.
+  - The imported textures are sampled at known features through `MapUv`: land against ocean, maria against highlands, Martian dark against bright regions.
+- Imagery runtime (M12, `RUE.Runtime.ImageryScenario`): at Sol, every surface map is drawn (Mercury, Earth, Moon, Mars, Jupiter). Earth's inspector names the NASA imagery; Venus stays labelled illustrative.
 - Populations runtime (M11, `RUE.Runtime.PopulationScenario`): fly to the nearest red giant the galaxy draws, then to the nearest white dwarf. Each system loads with its stage tag, its present mass and no planet inside the cleared zone, and the inspector names the stage.
 - Completion runtime (M10, `RUE.Runtime.CompletionScenario`): "Go" to the next central solar eclipse draws its central line on Earth and none a day later; after a 100-year jump the catalogue layer is re-placed and Arcturus has moved 227.9 arcsec.
 - Packaged build (M9): `Tools\package.ps1 -Smoke` runs every `RUE.Runtime` scenario inside the packaged Win64 Development game (headless).

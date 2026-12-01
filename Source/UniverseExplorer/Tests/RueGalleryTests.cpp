@@ -458,6 +458,11 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		// M11: a red giant's system (planets laid out around its progenitor, the inner ones engulfed).
 		{ TEXT("@star"), 0.0, 0.6, 0.55, TEXT("53_red_giant_system.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::VisitRedGiant },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("54_back_to_sol.png") },
+		// M12: mapped imagery. The Moon's near side from the Earth side at the full moon of 2024-04-23 (23:49 UTC),
+		// and Mercury (MESSENGER). 01, 02, 04, 06, 11 and 51 also show the maps (51: the eclipse path over North America).
+		{ TEXT("moon"), 1.2e7, UE_DOUBLE_PI, 0.0, TEXT("55_moon_near_side_full_moon.png"), 767188209.0, -1.0, false, 0.0, -1, FGalleryStop::EView::OverParent },
+		{ TEXT("mercury"), 1.0e7, 0.6, 0.2, TEXT("56_mercury.png") },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("57_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))

@@ -1,0 +1,83 @@
+{
+  "script": "Tools/Unreal/import_textures.py",
+  "version": "1.0.0",
+  "passed": 5,
+  "total": 5,
+  "results": [
+    {
+      "body": "earth",
+      "texture": "/Game/Generated/Textures/T_Map_Earth",
+      "image": "Data/Imagery/earth_surface_4096x2048.jpg",
+      "checks": {
+        "texture2DCreated": true,
+        "size": [
+          4096,
+          2048
+        ],
+        "size4096x2048": true,
+        "noAbsoluteSourcePath": true
+      },
+      "passed": true
+    },
+    {
+      "body": "moon",
+      "texture": "/Game/Generated/Textures/T_Map_Moon",
+      "image": "Data/Imagery/moon_surface_4096x2048.jpg",
+      "checks": {
+        "texture2DCreated": true,
+        "size": [
+          4096,
+          2048
+        ],
+        "size4096x2048": true,
+        "noAbsoluteSourcePath": true
+      },
+      "passed": true
+    },
+    {
+      "body": "mars",
+      "texture": "/Game/Generated/Textures/T_Map_Mars",
+      "image": "Data/Imagery/mars_surface_4096x2048.jpg",
+      "checks": {
+        "texture2DCreated": true,
+        "size": [
+          4096,
+          2048
+        ],
+        "size4096x2048": true,
+        "noAbsoluteSourcePath": true
+      },
+      "passed": true
+    },
+    {
+      "body": "mercury",
+      "texture": "/Game/Generated/Textures/T_Map_Mercury",
+      "image": "Data/Imagery/mercury_surface_4096x2048.jpg",
+      "checks": {
+        "texture2DCreated": true,
+        "size": [
+          4096,
+          2048
+        ],
+        "size4096x2048": true,
+        "noAbsoluteSourcePath": true
+      },
+      "passed": true
+    },
+    {
+      "body": "jupiter",
+      "texture": "/Game/Generated/Textures/T_Map_Jupiter",
+      "image": "Data/Imagery/jupiter_surface_4096x2048.jpg",
+      "checks": {
+        "texture2DCreated": true,
+        "size": [
+          4096,
+          2048
+        ],
+        "size4096x2048": true,
+        "noAbsoluteSourcePath": true
+      },
+      "passed": true
+    }
+  ]
+}

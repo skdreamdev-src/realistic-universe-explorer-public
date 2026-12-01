@@ -4,6 +4,9 @@
 #include "Astronomy/RueRotation.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
+#include "Core/RueUniverseSubsystem.h"
 #include "Components/LineBatchComponent.h"
 #include "Exploration/RueFlightModel.h"
 #include "Components/StaticMeshComponent.h"
@@ -221,6 +224,25 @@ void ARueSystemView::RebuildIfNeeded()
 		else
 		{
 			ApplyBodyStyle(Material, Presentation);
+			// M12: mapped imagery where the body has a surface map and its texture is imported.
+			const URueUniverseSubsystem* MapSource = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+			const FRueSurfaceMap* SurfaceMap = MapSource ? MapSource->FindSurfaceMap(Record.Id) : nullptr;
+			if (SurfaceMap)
+			{
+				if (UTexture2D* MapTexture = LoadObject<UTexture2D>(nullptr, *SurfaceMap->TextureObjectPath()))
+				{
+					Material->SetTextureParameterValue(TEXT("SurfaceMap"), MapTexture);
+					Material->SetScalarParameterValue(TEXT("MapStrength"), 1.0f);
+					Material->SetScalarParameterValue(TEXT("MapLongitudeLeftRad"), static_cast<float>(FMath::DegreesToRadians(SurfaceMap->LongitudeAtLeftEdgeDeg)));
+					Material->SetScalarParameterValue(TEXT("MapEastToRight"), SurfaceMap->bEastToRight ? 1.0f : -1.0f);
+					Visual.bMapped = true;
+				}
+				else
+				{
+					UE_LOG(LogRue, Warning, TEXT("Surface map texture %s for %s is missing (run Tools/Unreal/run_python.ps1 Tools/Unreal/import_textures.py); procedural look kept."),
+						*SurfaceMap->TexturePath, *Record.Id.ToString());
+				}
+			}
 			if (AtmosphereMaterial && Presentation.AtmosphereColor.IsSet() && Presentation.AtmosphereStrength > 0.0)
 			{
 				Visual.AtmosphereMaterial = UMaterialInstanceDynamic::Create(AtmosphereMaterial, this);
@@ -230,7 +252,9 @@ void ARueSystemView::RebuildIfNeeded()
 				Visual.Atmosphere = MakeMeshComponent(SphereLod1, Visual.AtmosphereMaterial, TEXT("Atmosphere"));
 					Visual.Atmosphere->SetTranslucentSortPriority(2); // shells share the body centre: fixed order clouds < atmosphere < rings
 			}
-			if (CloudMaterial && Presentation.Style == ERuePresentationStyle::EarthLike)
+			// The illustrative cloud shell is only for bodies without a map: over observed imagery its noise cells would
+			// hide the data (M12). Earth's map is the cloud-free Blue Marble land and ocean layer.
+			if (CloudMaterial && Presentation.Style == ERuePresentationStyle::EarthLike && !Visual.bMapped)
 			{
 				Visual.CloudMaterial = UMaterialInstanceDynamic::Create(CloudMaterial, this);
 				OwnedMaterials.Add(Visual.CloudMaterial);
@@ -692,6 +716,20 @@ void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)
 	SurfacePatch->SetWorldTransform(FTransform(FQuat(Rue::ScaledSpace::DomainRotationToUnreal(State.BodyToEcliptic)),
 		ToVector(Placement.PositionUU), FVector(Placement.SizeScale)));
 	SurfacePatch->SetVisibility(true);
+}
+
+TArray<FRueObjectId> ARueSystemView::GetMappedBodyIds() const
+{
+	TArray<FRueObjectId> Ids;
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	for (const FBodyVisual& Visual : Visuals)
+	{
+		if (Visual.bMapped && Simulation && Visual.EphemerisIndex >= 0 && Visual.EphemerisIndex < Simulation->GetEphemeris().Num())
+		{
+			Ids.Add(Simulation->GetEphemeris().GetRecord(Visual.EphemerisIndex).Id);
+		}
+	}
+	return Ids;
 }
 
 void ARueSystemView::BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad)

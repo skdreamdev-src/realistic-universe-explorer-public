@@ -10,7 +10,7 @@ single scene light cannot light every body from the true direction of the Sun (A
 """
 import unreal
 
-SCRIPT_VERSION = "1.3.1"  # 1.3.1 (M8): BoostSlope parameter (bright stars grow more); 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse; 1.2.2: one VS node, dust; 1.3.0 (M8): eclipse shadows
+SCRIPT_VERSION = "1.4.0"  # 1.4.0 (M12): mapped surface imagery in M_RueBody; 1.3.1 (M8): BoostSlope parameter (bright stars grow more); 1.1.0 (M4): shells, ring shadow; 1.2.0 (M7): galaxy point sprites; 1.2.1: sprite cap, invisible-sprite collapse; 1.2.2: one VS node, dust; 1.3.0 (M8): eclipse shadows
 FOLDER = "/Game/Generated/Materials"
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 MEL = unreal.MaterialEditingLibrary
@@ -159,6 +159,32 @@ def visible_sun(g, normal, sun):
                   "RUE eclipse: visible fraction of the solar disc")
 
 
+# M12 surface imagery: an equirectangular map sampled by body-fixed longitude and latitude. The mesh's
+# local frame is the body-fixed frame with Y mirrored (Unreal is left-handed: Rue::ScaledSpace), so
+# B = (x, -y, z) and the east longitude is atan2(B.y, B.x). U runs from the map's left-edge longitude
+# (MapLongitudeLeftRad) eastwards (MapEastToRight = 1) or westwards (-1). The derivatives come from
+# whichever of two wrapped U coordinates is continuous at the pixel (Tarini 2012), so the 180-degree
+# seam samples the right mip level instead of drawing a line.
+SURFACE_MAP = """
+float3 B = float3(LocalDir.x, -LocalDir.y, LocalDir.z);
+float Lon = atan2(B.y, B.x);
+float Lat = asin(clamp(B.z, -1.0, 1.0));
+float U = (Lon - LonLeft) * EastToRight / 6.28318531;
+float2 UV = float2(frac(U), 0.5 - Lat / 3.14159265);
+float U2 = frac(U + 0.5) - 0.5;
+float2 DX = ddx(UV);
+float2 DY = ddy(UV);
+float DX2 = ddx(U2);
+float DY2 = ddy(U2);
+if (abs(DX2) + abs(DY2) < abs(DX.x) + abs(DY.x))
+{
+    DX.x = DX2;
+    DY.x = DY2;
+}
+return Texture2DSampleGrad(Tex, TexSampler, UV, DX, DY).rgb;
+"""
+
+
 def build_body():
     material, path = recreate("M_RueBody")
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -183,8 +209,16 @@ def build_body():
     g.link(noise, smooth, "Value")
     noise_term = g.mul(smooth, g.scalar("NoiseStrength", 0.0))
 
-    albedo = g.lerp(g.vector("BaseColor", (0.5, 0.5, 0.5)), g.vector("SecondaryColor", (0.3, 0.3, 0.3)),
-                    g.saturate(g.add(band_term, noise_term)))
+    procedural = g.lerp(g.vector("BaseColor", (0.5, 0.5, 0.5)), g.vector("SecondaryColor", (0.3, 0.3, 0.3)),
+                        g.saturate(g.add(band_term, noise_term)))
+    # M12: mapped imagery where a body has a surface map (MapStrength 1), the procedural pattern elsewhere.
+    texture = g.node(unreal.MaterialExpressionTextureObjectParameter, parameter_name="SurfaceMap",
+                     texture=unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture"))
+    mapped = custom(g, SURFACE_MAP, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                    {"LocalDir": local_dir, "Tex": texture, "LonLeft": g.scalar("MapLongitudeLeftRad", -3.14159265),
+                     "EastToRight": g.scalar("MapEastToRight", 1.0)},
+                    "RUE surface map: equirectangular sample by body-fixed longitude and latitude")
+    albedo = g.lerp(procedural, mapped, g.scalar("MapStrength", 0.0))
     # Eclipse (M8): direct light scaled by the visible solar disc; ShadowTint adds the illustrative red
     # light refracted by the occluder's atmosphere into the umbra (a lunar eclipse's "blood moon").
     visible = visible_sun(g, normal, sun)
@@ -197,7 +231,7 @@ def build_body():
     day_side = g.saturate(g.add(n_dot_l, g.const(0.25)))
     rim = g.mul(g.mul(g.mul(fresnel, g.scalar("AtmosphereStrength", 0.0)), g.vector("AtmosphereColor", (0.43, 0.66, 1.0))), day_side)
     g.output(g.add(lit, rim), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    finish(material, path, "unlit body, per-body SunDirection, procedural bands/noise, atmosphere rim, eclipse shadow")
+    finish(material, path, "unlit body, per-body SunDirection, procedural bands/noise or a surface map, atmosphere rim, eclipse shadow")
 
 
 def build_star():

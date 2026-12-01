@@ -26,6 +26,19 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			UE_LOG(LogRue, Warning, TEXT("Leap-second table unavailable (%s); times are shown in TDB only."), *Error);
 		}
+		const FString& MapFile = GetDefault<URueSettings>()->SurfaceMapFile;
+		if (!MapFile.IsEmpty())
+		{
+			TArray<FString> MapErrors;
+			if (Rue::SurfaceMaps::LoadFile(ResolveContentPath(MapFile), SurfaceMaps, MapErrors))
+			{
+				UE_LOG(LogRue, Log, TEXT("Loaded %d surface maps from %s"), SurfaceMaps.Num(), *MapFile);
+			}
+			else
+			{
+				UE_LOG(LogRue, Warning, TEXT("Surface maps %s rejected: %s (bodies keep the procedural look)"), *MapFile, *FString::Join(MapErrors, TEXT("; ")));
+			}
+		}
 		const FString& StarFile = GetDefault<URueSettings>()->StarCatalogFile;
 		if (!StarFile.IsEmpty())
 		{
@@ -66,6 +79,11 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		}
 	}
 	InitializeGalaxy();
+}
+
+const FRueSurfaceMap* URueUniverseSubsystem::FindSurfaceMap(const FRueObjectId& BodyId) const
+{
+	return SurfaceMaps.FindByPredicate([&BodyId](const FRueSurfaceMap& Map) { return Map.BodyId == BodyId; });
 }
 
 void URueUniverseSubsystem::InitializeGalaxy()

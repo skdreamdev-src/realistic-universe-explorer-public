@@ -88,6 +88,24 @@ Star IDs of the procedural galaxy have the form `proc.<galaxy key>.<p><n>.c<x>_<
 
 In a system generated around an evolved star, the star object is tagged `red-giant` or `white-dwarf` (main-sequence stars are tagged `main-sequence`), and its mass is the present mass.
 
+## Surface maps (M12)
+
+`Content/Data/Imagery/surface_maps.json` (`rue.surface-maps` v1) is built by `Tools/Data/build_imagery.py` and is presentation data: it decides how a body is drawn, never its physical properties. Each entry of `maps` has:
+
+| Field | Content |
+|---|---|
+| bodyId | ID of a catalog body; at most one map per body |
+| texture | Texture package path under `/Game/Generated/Textures/` (imported by `Tools/Unreal/import_textures.py`) |
+| image | The derived image in `Data/Imagery/` the texture was imported from |
+| projection | `equirectangular` (the only value supported) |
+| longitudeAtLeftEdgeDeg, eastToRight | Longitude convention of the image (the shipped maps: −180, true) |
+| includesClouds | Whether the image shows clouds. Mapped bodies never get the illustrative cloud shell |
+| colour | What the colours are, e.g. "true colour (cloud-free land, ocean and ice)", "grey (luminance ...)" |
+| classification | `observed`, `derived`, `approximate` or `fictional` (Jupiter: `approximate` placement) |
+| source | Provenance record: sourceName, sourceUrl, license, retrievalDate, transformationNotes (with the raw file's SHA-256) |
+
+The raw downloads are listed in `Data/Sources/imagery/manifest.json` (URL, retrieval time, SHA-256, size, licence) and are kept in a local cache, not in the repository.
+
 ## Schema versioning
 
 Every file declares `schemaVersion`. Importers must validate required fields and reject unsupported future versions with a useful error. Migration must be explicit and tested.

@@ -36,6 +36,16 @@ Realistic Universe Explorer's own code, scripts, generated meshes and materials 
 | Torres 2010, AJ 140, 1158 (Flower 1996 relations, corrected) | T_eff from B−V and bolometric corrections, applied to Hipparcos giants | Published coefficients; cite the paper |
 | Villaver & Livio 2009 (ApJ 705, L81); Mustill & Villaver 2012 (ApJ 761, 121) | Rounded planet-engulfment distances (approximate) | Cited for the model's assumptions |
 
+### Planetary imagery (M12)
+
+| Source | What the project uses | Credit / terms |
+|---|---|---|
+| NASA Goddard Space Flight Center Scientific Visualization Studio, SVS 2915: Blue Marble 2002 (R. Stöckli, MODIS) | Earth surface map (cloud-free land, ocean and ice) | NASA imagery, public domain; credit NASA Goddard SVS |
+| NASA Goddard SVS 4720: CGI Moon Kit (E. Wright); LRO LROC WAC mosaic (NASA/GSFC/Arizona State University) | Moon surface map | NASA imagery, public domain; credit NASA/GSFC/ASU |
+| USGS Astrogeology Science Center: Mars Viking Global Color Mosaic 925 m (NASA Viking) | Mars surface map | USGS product, public domain; credit USGS and NASA |
+| USGS Astrogeology Science Center: Mercury MESSENGER MDIS Basemap MD3 Color Mosaic 665 m (NASA/JHU APL/CIW) | Mercury surface map (as luminance) | USGS product, public domain; credit USGS, NASA, JHU APL and Carnegie Institution of Washington |
+| NASA/JPL/Space Science Institute: PIA07782, Cassini's Best Maps of Jupiter (Cylindrical Map) | Jupiter surface map | NASA imagery, public domain; credit NASA/JPL/SSI |
+
 ## Not third-party
 
 - The design boards in the repository root are the owner's concept art (ADR-023). They are a design reference, not shipped content.

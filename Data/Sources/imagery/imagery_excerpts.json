@@ -1,0 +1,21 @@
+﻿{
+    "retrievedUtc":  "2026-12-01T12:56:07Z",
+    "note":  "Short quoted statements of each map projection, for traceability; the pages themselves are not stored.",
+    "excerpts":  {
+                     "moonProjection":  {
+                                            "url":  "https://svs.gsfc.nasa.gov/api/4720",
+                                            "sha256":  "e918ab4c0c633e96304f3caeaea7c316c2bc1fc129abe1a804cefc3b9984263e",
+                                            "text":  "The map is centered on 0° longitude"
+                                        },
+                     "earthDescription":  {
+                                              "url":  "https://svs.gsfc.nasa.gov/api/2915",
+                                              "sha256":  "a39c5c5cdee6d5a71679463c6d2b6eda3aeb647645a9a1b7240010d0f5428bac",
+                                              "text":  "seamless, true-color mosaic of every square kilometer (0"
+                                          },
+                     "jupiterProjection":  {
+                                               "url":  "https://science.nasa.gov/photojournal/cassinis-best-maps-of-jupiter-cylindrical-map/",
+                                               "sha256":  "7fffdf3ce24c19b864cf430ee625132aa489eda6b1da4ab4004a46e8367c9d00",
+                                               "text":  "Pixels in the rectangular map cover equal increments of planetocentric latitude (which is measured relative to the center of the planet) and longitude, and extend to 180 degrees of latitude and 360 degrees of longitude"
+                                           }
+                 }
+}

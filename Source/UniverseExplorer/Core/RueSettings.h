@@ -28,6 +28,10 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Catalog")
 	TArray<FString> EphemerisTableFiles;
 
+	/** Global surface maps of solar-system bodies (M12), relative to Content. Bodies without one keep the procedural look. */
+	UPROPERTY(config, EditAnywhere, Category = "Presentation")
+	FString SurfaceMapFile = TEXT("Data/Imagery/surface_maps.json");
+
 	/** IERS leap-second table used to show UTC (M8), relative to Content. TDB is shown when it is missing. */
 	UPROPERTY(config, EditAnywhere, Category = "Time")
 	FString LeapSecondFile = TEXT("Data/Time/leap_seconds.json");

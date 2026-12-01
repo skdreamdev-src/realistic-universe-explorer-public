@@ -1,7 +1,7 @@
 # Project Status
 
-Status: RELEASE 1.0 built, verified and tagged (ADR-029; the GitHub release upload is pending the owner); M11 stellar populations completed after it (ADR-030)  
-Current milestone: M11 — Stellar populations (post-release)  
+Status: RELEASE 1.0 built, verified and tagged (ADR-029; the GitHub release upload is pending the owner); M11 stellar populations and M12 mapped planetary imagery completed after it (ADR-030, ADR-031)  
+Current milestone: M12 — Mapped planetary imagery (post-release)  
 Last updated: 2026-12-01
 
 ## Milestone status
@@ -17,6 +17,7 @@ Last updated: 2026-12-01
 - [x] M8 Advanced simulation. Evidence: see "M8 evidence"; tag `m8`.
 - [x] M9 Polish and release. Evidence: see "M9 evidence"; tag `m9`. The owner approved the release on 2026-12-01 ("complete this project end to end", in reply to the release question).
 - [x] M10 Completion (post-release-candidate remediation, ADR-029): in-app key rebinding, star proper motion, eclipse ground tracks; Shipping package. Evidence: see "M10 evidence"; tag `m10`.
+- [x] M12 Mapped planetary imagery (after the release, ADR-031): public-domain NASA/USGS global maps of Mercury, Earth, the Moon, Mars and Jupiter. Evidence: see "M12 evidence"; tag `m12`. Not in the 1.0.0 zip.
 - [x] M11 Stellar populations (after the release, ADR-030): red giants and white dwarfs in the procedural galaxy, and systems around them laid out from their progenitors. Evidence: see "M11 evidence"; tag `m11`. Not in the 1.0.0 zip.
 
 ## Design boards (2026-11-30)
@@ -26,6 +27,20 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
+
+## M12 evidence (2026-12-01)
+
+Scope: ADR-031. Public-domain global maps for Mercury, Earth, the Moon, Mars and Jupiter, sampled by body-fixed longitude and latitude in `M_RueBody`.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Data | `Tools\Data\fetch_imagery_sources.ps1` (seven files, about 1.6 GB, cached outside the repository), then `python -I Tools\Data\build_imagery.py` | Five 4096 × 2048 maps.<br>• Projections read from the GeoTIFF tags (Mars left edge −180.008°, Mercury −180.000°) and from the quoted SVS/Photojournal statements.<br>• Earth's hemispheres match SVS's global map (mean difference 0.67; swapped 39.6).<br>• Feature checks pass: deserts against ocean, maria against highlands, Syrtis Major and Acidalia against Hellas and Arabia, Jupiter's equatorial zone against its belts.<br>Report: `Data/Reports/imagery_import_report.md` |
+| Textures | `Tools\Unreal\run_python.ps1 Tools\Unreal\import_textures.py` | **5 / 5 passed** (4096 × 2048, sRGB, no absolute source path in the assets). The first attempt, through Interchange, stored the absolute local path and was caught by the import check; the textures are now imported with the classic factory |
+| Build | `Tools\build.ps1` | Succeeded |
+| Unit tests | `Tools\test.ps1` | **169 / 169 passed**. New `RUE.Imagery` (4 specs):<br>• the data file and its rejections (including a boolean given as a string, which the JSON reader would have accepted)<br>• `MapUv` at known points<br>• the imported textures sampled at known features through `MapUv` |
+| Runtime | `Tools\test.ps1 -Runtime` | **10 / 10 passed**. New `RUE.Runtime.ImageryScenario`: all five maps drawn at Sol; Earth's inspector names the NASA imagery, Venus stays illustrative |
+| Visual review | `Tools\test.ps1 -Gallery` (57 framings) | Passed. `Docs/Evidence/M12/`:<br>• the 2024-04-08 central line over Mexico, the US and New England on the Blue Marble map<br>• the Moon's near side from the Earth side at full moon<br>• Mars, Jupiter and Mercury<br>The illustrative cloud shell is no longer drawn over mapped bodies |
+| Performance | same run, `Docs/Evidence/M12/gallery_fps.csv` | Within a few per cent of M11 for the same framings: Moon 33.3 vs 34.4, Jupiter 33.1 vs 35.0, Mars 32.3 vs 34.3, Earth close 29.2 vs 26.6. Another project's editor session ran at the same time. The new framings 55 (Moon) and 56 (Mercury) run at about 15 FPS: they look towards the Galactic centre, like M9's shot 46 (16.0), with the same 187,026 sprites |
 
 ## M11 evidence (2026-12-01)
 
@@ -179,10 +194,10 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-005 | Met | Clock tests plus runtime checks |
 | RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
 | RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
-| RUE-008 | Met | 165 unit tests and 9 runtime scenarios (M11). The M10 set (159 and 8) also ran inside the packaged build |
+| RUE-008 | Met | 169 unit tests and 10 runtime scenarios (M12). The M10 set (159 and 8) also ran inside the packaged build |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
-| RUE-011 | Met (illustrative) | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). No mapped imagery (disclosed) |
+| RUE-011 | Met | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). M12: public-domain NASA/USGS maps for Mercury, Earth, the Moon, Mars and Jupiter (ADR-031); the other bodies keep the illustrative look, disclosed in the inspector |
 | RUE-012 | Met | Search by exact ID, name, prefix and tag, with parent disambiguation |
 | RUE-013 | Met | Deterministic generator: byte-identical output per seed, golden fixture, seed and generator version recorded in every dataset (ADR-022) |
 | RUE-014 | Met | Distant objects are instanced (GPU-placed sprites, 41 instanced components for ~245,000 sprites, no actor per star) with brightness LOD for stars and size LOD for deep-sky objects; profiling evidence in "M7 evidence" (A/B FPS, ProfileGPU) |
@@ -192,9 +207,9 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M11)
+## Known limitations (after M12)
 
-- Surface appearance is procedural and illustrative (disclosed in the UI). Up close, surfaces are soft: there is no texture or height data.
+- Surface appearance: Mercury, Earth, the Moon, Mars and Jupiter show public-domain NASA/USGS maps (M12; Jupiter's longitude placement is approximate). The other bodies are procedural and illustrative (disclosed in the inspector). There is no terrain relief or detail texture: up close the maps are soft (about 2.7 km per pixel on the Moon, 10 km on Earth). Earth has no night lights and no real clouds.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
 - The planet shadows the rings, but the rings don't shadow the planet. Eclipse shadows use one occluder per body (the nearest to its Sun line); the umbra's red tint is illustrative.
 - The orbit camera always centres the focused body; horizon views use the ship or the free camera.
@@ -215,11 +230,11 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - Duplicate JSON keys are not detected.
 - Keyboard remapping covers the 22 single-key actions (settings panel, M10); movement (WASD/QE), roll (Z/C), the mouse and the gamepad are fixed.
 - Windows only. Performance figures are from the audited iGPU over RDP; there is no agreed target PC.
-- No mapped planetary imagery: fetching licence-reviewed maps needs the owner's approval.
+- Mapped imagery covers five bodies (M12). Venus has no visual surface map (its surface is only known by radar), and Saturn, Uranus, Neptune and the other moons have none in this release.
 
 ## Current blockers
 
-- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only) and whether to fetch licence-reviewed planetary imagery.
+- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only), and whether any binary should be published publicly. Planetary imagery was settled in M12. The GitHub release upload needs the owner: Claude Code's permission check refused it three times.
 
 ## Update rules
 

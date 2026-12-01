@@ -895,7 +895,7 @@ void SRueMainOverlay::RebuildInspector()
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const int32 Index = Ephemeris.FindIndex(InspectorShownId);
 	FRueInspectorModel Model = Rue::Inspector::Build(Ephemeris, Simulation->GetStates(), Index,
-		Universe->GetCatalog().FindDatasetContaining(InspectorShownId), Simulation->GetStatesTime());
+		Universe->GetCatalog().FindDatasetContaining(InspectorShownId), Simulation->GetStatesTime(), Universe->FindSurfaceMap(InspectorShownId));
 
 	// M7: deep-sky objects, galaxy stars and the Sun seen from another system.
 	bool bKnown = Index != INDEX_NONE;
@@ -1192,7 +1192,7 @@ FText SRueMainOverlay::GetScaleText() const
 	const URueUserSettingsSubsystem* Settings = UserSettingsOf(Controller);
 	const bool bEnhanced = !Settings || Settings->Get().bEnhancedVisibility;
 	return FText::FromString(FString(TEXT("Scale: sizes and screen positions are true; beyond 100,000 km distances are log-compressed for rendering (angular sizes preserved). "
-		"Orbit lines and markers are overlays. Surface colours are illustrative. Stars brighter than V 6.5 are the Hipparcos catalogue; fainter galaxy stars are a procedural model; "
+		"Orbit lines and markers are overlays. Surface colours are illustrative except on bodies with NASA/USGS maps (named in the inspector).Stars brighter than V 6.5 are the Hipparcos catalogue; fainter galaxy stars are a procedural model; "
 		"galaxies, nebulae and clusters sit at catalog positions with illustrative imagery. "))
 		+ (bEnhanced ? TEXT("Enhanced visibility: galaxy light and nebulae are brightened (Settings > Brightness).")
 			: TEXT("Realistic brightness: galaxies and nebulae have the stars' exposure, as faint as they really are.")));

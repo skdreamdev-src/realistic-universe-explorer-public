@@ -1,0 +1,121 @@
+{
+  "schema": "rue.surface-maps",
+  "schemaVersion": 1,
+  "generator": {
+    "script": "Tools/Data/build_imagery.py",
+    "version": "1.0.0"
+  },
+  "description": "Global surface maps of solar-system bodies (M12): public-domain NASA and USGS imagery, normalised to equirectangular maps with north up, east to the right and -180 deg east at the left edge. Bodies without a map keep the illustrative procedural surface.",
+  "maps": [
+    {
+      "bodyId": "earth",
+      "texture": "/Game/Generated/Textures/T_Map_Earth",
+      "image": "Data/Imagery/earth_surface_4096x2048.jpg",
+      "projection": "equirectangular",
+      "longitudeAtLeftEdgeDeg": -180.0,
+      "eastToRight": true,
+      "includesClouds": false,
+      "colour": "true colour (cloud-free land, ocean and ice)",
+      "classification": "observed",
+      "source": {
+        "sourceName": "NASA Goddard Space Flight Center Scientific Visualization Studio (SVS 2915), Blue Marble 2002 (R. Stockli, MODIS)",
+        "sourceIdentifier": "earth_bluemarble2002_west_4096.png, earth_bluemarble2002_east_4096.png",
+        "sourceUrl": "https://svs.gsfc.nasa.gov/vis/a000000/a002900/a002915/bluemarble-west-4096.png",
+        "retrievalDate": "2026-12-01T12:50:03Z",
+        "license": "NASA imagery, public domain (NASA media usage guidelines); credit the source named here.",
+        "originalUnit": "8-bit image",
+        "referenceFrame": "Earth body-fixed (geodetic latitude, Greenwich longitude)",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "West (-180..0 deg) and east (0..180 deg) hemispheres joined, checked against the 2048 global map, resampled to 4096 x 2048 (Lanczos). SHA-256 of the raw files: earth_bluemarble2002_west_4096.png c9fab796a66645bf03537522d9c152bd8af9ef97081de177b6fee2cd25a945d7, earth_bluemarble2002_east_4096.png 374c94c0d5060044c28fec4c72348cd15f5c06e039fc7a876cc241a0bd80798a."
+      }
+    },
+    {
+      "bodyId": "moon",
+      "texture": "/Game/Generated/Textures/T_Map_Moon",
+      "image": "Data/Imagery/moon_surface_4096x2048.jpg",
+      "projection": "equirectangular",
+      "longitudeAtLeftEdgeDeg": -180.0,
+      "eastToRight": true,
+      "includesClouds": false,
+      "colour": "LROC colour (Hapke-normalized)",
+      "classification": "observed",
+      "source": {
+        "sourceName": "NASA Goddard SVS 4720, CGI Moon Kit (E. Wright); LRO LROC WAC Hapke-normalized mosaic (NASA/GSFC/Arizona State University)",
+        "sourceIdentifier": "moon_lroc_color_poles_4k.tif",
+        "sourceUrl": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_4k.tif",
+        "retrievalDate": "2026-12-01T12:50:13Z",
+        "license": "NASA imagery, public domain (NASA media usage guidelines); credit the source named here.",
+        "originalUnit": "8-bit image",
+        "referenceFrame": "Moon mean Earth / polar axis frame (IAU)",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "Equirectangular, 'centered on 0 deg longitude' (SVS 4720); used at its native 4096 x 2048. SHA-256 of the raw file: 918649a7f8ed2f1329b2cd95bb0d25483befdcb60ae1a66db681a637cc21344f."
+      }
+    },
+    {
+      "bodyId": "mars",
+      "texture": "/Game/Generated/Textures/T_Map_Mars",
+      "image": "Data/Imagery/mars_surface_4096x2048.jpg",
+      "projection": "equirectangular",
+      "longitudeAtLeftEdgeDeg": -180.0,
+      "eastToRight": true,
+      "includesClouds": false,
+      "colour": "Viking approximate natural colour",
+      "classification": "observed",
+      "source": {
+        "sourceName": "USGS Astrogeology Science Center: Mars Viking Global Color Mosaic 925 m (NASA Viking Orbiter)",
+        "sourceIdentifier": "mars_viking_clrmosaic_global_925m.tif",
+        "sourceUrl": "https://planetarymaps.usgs.gov/mosaic/Mars_Viking_ClrMosaic_global_925m.tif",
+        "retrievalDate": "2026-12-01T12:52:33Z",
+        "license": "USGS Astrogeology Science Center product, public domain (use constraints: none); credit USGS and the mission.",
+        "originalUnit": "8-bit image",
+        "referenceFrame": "Mars IAU body-fixed (planetocentric, east longitude)",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "GeoTIFF extent: left edge -180.008 deg east, rolled to -180 deg; resampled to 4096 x 2048 (box, Lanczos). SHA-256 of the raw file: 5b3c6bea36cec0ec65b9ce5927db6b1c555c5fae60a227c774f9fcaecdf5bb33."
+      }
+    },
+    {
+      "bodyId": "mercury",
+      "texture": "/Game/Generated/Textures/T_Map_Mercury",
+      "image": "Data/Imagery/mercury_surface_4096x2048.jpg",
+      "projection": "equirectangular",
+      "longitudeAtLeftEdgeDeg": -180.0,
+      "eastToRight": true,
+      "includesClouds": false,
+      "colour": "grey (luminance of the MD3 colour mosaic)",
+      "classification": "observed",
+      "source": {
+        "sourceName": "USGS Astrogeology Science Center: Mercury MESSENGER MDIS Basemap MD3 Color Global Mosaic 665 m (NASA/JHU APL/Carnegie Institution of Washington)",
+        "sourceIdentifier": "mercury_messenger_mdis_md3color_665m.tif",
+        "sourceUrl": "https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_MD3Color_Mosaic_Global_665m.tif",
+        "retrievalDate": "2026-12-01T12:55:10Z",
+        "license": "USGS Astrogeology Science Center product, public domain (use constraints: none); credit USGS and the mission.",
+        "originalUnit": "8-bit image",
+        "referenceFrame": "Mercury IAU body-fixed (planetocentric, east longitude)",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "GeoTIFF extent: left edge -180.000 deg east, rolled to -180 deg; resampled to 4096 x 2048; shown as luminance (the MD3 bands are not visual colours); polar no-data pixels (within 6 deg of the poles) filled with the mean of their row (3.737% of the map). SHA-256 of the raw file: 1f7af8fe53a02e46d9dca74b68b4eead8a451bf2578845a5a303a695bfd1c666."
+      }
+    },
+    {
+      "bodyId": "jupiter",
+      "texture": "/Game/Generated/Textures/T_Map_Jupiter",
+      "image": "Data/Imagery/jupiter_surface_4096x2048.jpg",
+      "projection": "equirectangular",
+      "longitudeAtLeftEdgeDeg": -180.0,
+      "eastToRight": true,
+      "includesClouds": false,
+      "colour": "Cassini approximate natural colour (December 2000)",
+      "classification": "approximate",
+      "source": {
+        "sourceName": "PIA07782, Cassini's Best Maps of Jupiter (Cylindrical Map), NASA/JPL/Space Science Institute",
+        "sourceIdentifier": "jupiter_cassini_pia07782.jpg",
+        "sourceUrl": "https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07782/PIA07782.jpg",
+        "retrievalDate": "2026-12-01T12:55:16Z",
+        "license": "NASA imagery, public domain (NASA media usage guidelines); credit the source named here.",
+        "originalUnit": "8-bit image",
+        "referenceFrame": "Jupiter System III (placement illustrative)",
+        "referenceEpoch": "J2000.0",
+        "transformationNotes": "Planetocentric cylindrical map (PIA07782 caption); 3601 x 1801 cropped to 3600 x 1800 and resampled to 4096 x 2048. The caption gives no longitude origin: the left edge is placed at -180 deg (illustrative; the cloud features drift against System III anyway). SHA-256 of the raw file: 6b835ddd8036ea9efd25def04f75aa60b69b096025a37eeae5e9b6978e0a2281."
+      }
+    }
+  ]
+}

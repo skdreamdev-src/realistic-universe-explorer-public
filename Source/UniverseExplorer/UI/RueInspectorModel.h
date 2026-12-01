@@ -30,11 +30,13 @@ struct FRueInspectorModel
 struct FRueGalaxyStar;
 struct FRueGalaxyProfile;
 
+struct FRueSurfaceMap;
+
 namespace Rue::Inspector
 {
 	/** Pure function: no world access, testable. Dataset may be null. */
 	UNIVERSEEXPLORER_API FRueInspectorModel Build(const FRueEphemeris& Ephemeris, const TArray<FRueBodyState>& States, int32 Index,
-		const FRueCatalogDataset* Dataset, double TimeSecondsSinceJ2000);
+		const FRueCatalogDataset* Dataset, double TimeSecondsSinceJ2000, const ::FRueSurfaceMap* SurfaceMap = nullptr);
 
 	/**
 	 * A deep-sky object of the galaxy catalog (M7): sourced position, distance, size and brightness,

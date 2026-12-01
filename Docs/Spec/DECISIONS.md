@@ -512,3 +512,50 @@
   - Around the Sun: 118,115 main-sequence stars (unchanged; budget 120,000), plus 32,038 red giants and 32 white dwarfs. 99,370 of them are drawn; the Hipparcos stars stand in for the rest. A budget of 160,000 for all populations is added.
   - Gallery: 187,026 galaxy sprites drawn at Earth (M9: 167,991). FPS is 5–12% below M9, but another project's headless game session was running. Shot 20, whose sprite count is unchanged, still lost 5.5%.
 - **Not modelled:** binaries; supergiants, neutron stars and black holes; separate ages and scale heights for old stars; extinction of individual stars; mass loss on the red giant branch.
+
+## ADR-031 — Mapped planetary imagery (M12)
+
+- Date: 2026-12-01
+- Status: Accepted (M12).
+  - The owner wrote "complete this project end to end by yourself 100% end to without me". This is read as approval for the step that had been waiting on them (ADR-028, M9 remediation plan): fetching licence-reviewed planetary imagery.
+  - Only public-domain NASA and USGS products are used, with credit recorded.
+  - The other owner-only steps stay as they were, because they cannot be undone or are not the project's to decide:
+    - nothing binary is published publicly;
+    - nothing is spent;
+    - the GitHub release upload stays with the owner: Claude Code's permission check refused it three times.
+- **Sources** (`Tools/Data/fetch_imagery_sources.ps1`). Raw files are cached outside the repository; `Data/Sources/imagery/manifest.json` records their URL, retrieval time, SHA-256 and licence.
+
+  | Body | Source | Notes |
+  |---|---|---|
+  | Earth | NASA Goddard SVS 2915, Blue Marble 2002 (cloud-free land/ocean layer) | West and east hemispheres, each 4096 × 4096 |
+  | Moon | NASA Goddard SVS 4720, CGI Moon Kit: LRO LROC WAC colour with polar fill | 4096 × 2048, "centered on 0° longitude" |
+  | Mars | USGS Astrogeology, Viking global colour mosaic, 925 m/pixel | GeoTIFF, 798 MB |
+  | Mercury | USGS Astrogeology, MESSENGER MDIS MD3 colour mosaic, 665 m/pixel | GeoTIFF, 797 MB; shown as luminance, since its bands are not visual colours |
+  | Jupiter | NASA/JPL/SSI, PIA07782 (Cassini cylindrical map, December 2000) | — |
+
+- **Normalisation** (`Tools/Data/build_imagery.py`, offline, Pillow and NumPy):
+  - Every map becomes a 4096 × 2048 equirectangular image with north up, east to the right and −180° east at the left edge.
+  - **Projections:** read from the GeoTIFF tags (Mars −180.008°, Mercury −180.000°) or from the quoted page statements (`imagery_excerpts.json`).
+  - **Earth:** the two hemispheres are joined and checked against SVS's 2048 global map (mean difference 0.67, against 39.6 with the halves swapped).
+  - **Mercury:** polar no-data pixels (3.7% of the map, within 6° of the poles) are filled with their row's mean.
+  - **Jupiter:** the caption gives no longitude origin, so its placement is classified `approximate`. Its cloud features drift against System III anyway.
+- **Feature checks** (all pass; they would fail for a shifted, mirrored or flipped map):
+  - deserts against open ocean;
+  - maria against highlands;
+  - Syrtis Major and Acidalia against Hellas and Arabia;
+  - Jupiter's equatorial zone against its belts.
+
+  The unit tests repeat these checks on the imported textures through `Rue::SurfaceMaps::MapUv`, the C++ twin of the shader formula.
+- **Rendering:**
+  - **Data:** `Content/Data/Imagery/surface_maps.json` (`rue.surface-maps` v1) is presentation data, kept apart from the catalog's physical properties.
+  - **Material:** `M_RueBody` (create_materials 1.4.0) samples the map by body-fixed longitude and latitude: the mesh frame is the body-fixed frame with Y mirrored, so lon = atan2(−y, x). Explicit gradients from whichever of two wrapped U coordinates is continuous (Tarini 2012) keep the ±180° seam free of artefacts. Bodies without a map keep the procedural look (`MapStrength` 0).
+  - **Textures:** imported with the classic texture factory. The Interchange importer stored the image's absolute local path in the asset, which the public mirror's gate refuses. The textures are never streamed: sampling by gradients from body-fixed coordinates gives the streamer no UV density to work with. That is 5 × ~11 MB resident.
+  - **Clouds:** mapped bodies no longer get the illustrative cloud shell, whose noise cells hid the real map.
+- **Validation in the rendered gallery:**
+  - The 2024-04-08 central line (validated against NASA in M10) runs over Mexico, the US and New England on the real map.
+  - The Moon seen from the Earth side at full moon shows the familiar near side.
+  - FPS is within a few per cent of M11 for the same framings. The new Moon and Mercury framings run at about 15 FPS because they look towards the Galactic centre, as M9's shot 46 does (same 187,026 sprites).
+- **Not done:**
+  - Venus (radar only, no visual surface), Saturn, Uranus, Neptune and the other moons keep the procedural look.
+  - Terrain relief and detail textures: about 2.7 km per pixel on the Moon, 10 km on Earth.
+  - No night lights; no real clouds over Earth.

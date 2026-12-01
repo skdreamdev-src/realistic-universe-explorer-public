@@ -61,6 +61,8 @@ public:
 	int32 GetSurfacePatchBodyIndex() const { return PatchEphemerisIndex; }
 	/** M10: line segments of the eclipse central line drawn this frame (0 when no central eclipse is under way). */
 	int32 GetEclipsePathSegments() const { return EclipsePathSegments; }
+	/** M12: bodies drawn with a surface map (its texture loaded and set on the body material). */
+	TArray<FRueObjectId> GetMappedBodyIds() const;
 
 	/** The fixed procedural background sky (pre-M7); hidden once the 3D galaxy view is drawn. */
 	void SetBackgroundStarsVisible(bool bVisible);
@@ -80,6 +82,8 @@ private:
 	struct FBodyVisual
 	{
 		int32 EphemerisIndex = INDEX_NONE;
+		/** M12: the body material samples a surface map. */
+		bool bMapped = false;
 		TObjectPtr<UStaticMeshComponent> Mesh;
 		TObjectPtr<UMaterialInstanceDynamic> Material;
 		TObjectPtr<UStaticMeshComponent> Ring;

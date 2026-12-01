@@ -5,6 +5,7 @@
 #include "Astronomy/RueGalacticFrame.h"
 #include "Catalog/RueCatalog.h"
 #include "Catalog/RueStarCatalog.h"
+#include "Catalog/RueSurfaceMaps.h"
 #include "Core/RueTimeScales.h"
 #include "Simulation/RueEphemerisTable.h"
 #include "Procedural/RueGalaxyModel.h"
@@ -58,6 +59,9 @@ public:
 	const FRueCatalog& GetCatalog() const { return Catalog; }
 	/** IERS leap seconds for UTC display (M8); invalid when the table failed to load. */
 	const FRueLeapSecondTable& GetLeapSeconds() const { return LeapSeconds; }
+	/** M12: the global surface map of a body, or null (presentation data: Data/Imagery/surface_maps.json). */
+	const FRueSurfaceMap* FindSurfaceMap(const FRueObjectId& BodyId) const;
+	const TArray<FRueSurfaceMap>& GetSurfaceMaps() const { return SurfaceMaps; }
 	/** Tabulated ephemerides loaded at startup (M8); fixed for the game instance. */
 	const TArray<FRueEphemerisTable>& GetEphemerisTables() const { return EphemerisTables; }
 	/** The real naked-eye sky (Hipparcos, M8); invalid when not configured or rejected. */
@@ -153,6 +157,7 @@ private:
 	TOptional<uint64> ActiveSeed;
 
 	FRueLeapSecondTable LeapSeconds;
+	TArray<FRueSurfaceMap> SurfaceMaps;
 	TArray<FRueEphemerisTable> EphemerisTables;
 	FRueStarCatalog StarCatalog;
 
