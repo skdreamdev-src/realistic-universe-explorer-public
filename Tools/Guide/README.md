@@ -7,9 +7,10 @@ The narrated video guide `Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4` (
    - how it is filmed (`none`, `still`, `motion`, `timelapse` or `reuse:<segment>`);
    - the overlays drawn on the 1280 × 720 frame: highlighted boxes (optionally one after another), key badges, and text typed into the search box.
 2. **Narration:** `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\Guide\make_narration.ps1` uses the Windows speech voice (offline, System.Speech; "Microsoft Zira Desktop" by default). It writes `Saved/VideoGuide/audio/<segment>.wav` and `timing.json`, the length of each segment's narration.
-3. **Filming:** `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\test.ps1 -Gallery -Filter RUE.Runtime.VideoTour -ExtraArgs "-RueVideoTour -UseFixedTimeStep -FPS=20" -TimeoutSeconds 3600`
+3. **Filming:** `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\test.ps1 -Gallery -Filter RUE.Runtime.VideoTour -ExtraArgs "-RueVideoTour -UseFixedTimeStep -FPS=20 -RenderOffScreen" -TimeoutSeconds 3600`
    - `RUE.Runtime.VideoTour` (`Source/UniverseExplorer/Tests/RueVideoTourTests.cpp`) acts out each segment for as long as its narration lasts and saves every frame to `Saved/VideoGuide/frames/<segment>/`.
    - The fixed time step keeps motion smooth however slowly frames are saved.
+   - `-RenderOffScreen` renders without a visible window. Otherwise, minimising the window or locking the remote session stops the drawing, and frames go missing while the tour carries on.
    - The tour starts at the full moon of 2024-04-23, so the landing site is sunlit. It changes settings only in a scratch file.
 4. **Composing:** `python -I Tools\Guide\compose_video.py` adds the overlays, the caption band (chapter name and subtitles) and the title and quick-reference cards. It mixes the narration and encodes H.264 + AAC with ffmpeg (on PATH).
 

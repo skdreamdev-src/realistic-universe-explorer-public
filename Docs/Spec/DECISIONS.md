@@ -684,5 +684,14 @@
     - The anchor (`RecordFreeAnchor`) is recorded every frame in every mode, from the states the camera was placed with. When it was taken only once free flight began, the first free frame started 1.5 km behind at 1 s/s (20 fps), inside the Moon.
     - `RUE.Runtime.ReliefScenario` steps out at Tycho while time runs at 3600×. The Moon moves 143,145 km, and the camera stays 34.93 m from the ship with the same bearing, as in the chase view.
     - The step-out message now says how to get back in.
+  - **One time per frame:** the simulation clock now advances before any actor ticks (`FWorldDelegates::OnWorldPreActorTick`), not as a tickable subsystem.
+    - Tickables run between `TG_PostPhysics` and `TG_PostUpdateWork`. The pawn (`TG_PrePhysics`) therefore placed the camera and the ship one clock step before the views drew the bodies.
+    - A landed ship sat about 1.5 km off the Moon's drawn terrain at 1 s/s and 20 frames/s (the Moon moves about 30 km/s), so the landing and the landed crew showed no ground. At high time rates, orbit views were off-centre by a body's motion per frame.
+    - This had been in place since M1. The gallery did not show it because it films with the clock paused.
+    - `RUE.Runtime.ReliefScenario` now checks a landed ship at 3600× against the Moon's state of the same frame: 0.000 m.
+  - **Walking:** the free camera keeps at least 1.7 m (eye height) above a solid surface, on the terrain where the body has an elevation grid (`KeepFreeCameraAboveSurface`). Its slowest speed is now 3 m/s near the ground (0.6 × max(distance, 5 m)) instead of 60 m/s (100 m floor).
+    - Holding Q with Shift at Tycho stops at 1.700 m (`RUE.Runtime.ReliefScenario`).
+    - Before, a few seconds of walking forward along a downward view went through the ground and showed only stars.
+  - **Filming off-screen:** the tour is filmed with `-RenderOffScreen`. In a visible window, frames stopped being saved partway through one capture, while the tour logic carried on (probably a minimised window or a locked remote session).
   - **Building beside another project:** `Tools\build.ps1` passes `-NoHotReloadFromIDE` when only another project's Live Coding session runs. UBT refuses to build during any Live Coding session for the same executable, and every launcher-engine project shares `UnrealEditor.exe`. The guard is kept when this project's own session runs.
 - **Not done:** the narration is a synthetic voice in English only, and there is no interactive in-app tutorial.
