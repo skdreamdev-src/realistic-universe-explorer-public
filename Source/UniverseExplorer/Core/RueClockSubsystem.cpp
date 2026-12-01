@@ -1,6 +1,7 @@
 #include "Core/RueClockSubsystem.h"
 
 #include "Core/RueSettings.h"
+#include "Engine/World.h"
 #include "UniverseExplorer.h"
 
 void URueClockSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -13,19 +14,25 @@ void URueClockSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		UE_LOG(LogRue, Error, TEXT("Invalid clock settings (%s); using built-in defaults"), *ConfigError);
 	}
 	LastDiscontinuityCount = Clock.GetDiscontinuityCount();
+	PreActorTickHandle = FWorldDelegates::OnWorldPreActorTick.AddUObject(this, &URueClockSubsystem::HandlePreActorTick);
 	UE_LOG(LogRue, Log, TEXT("Simulation clock started at %s, rate %.17g"),
 		*FRueSimulationClock::FormatTdbCalendar(Clock.GetSecondsSinceJ2000()), Clock.GetRate());
 }
 
-void URueClockSubsystem::Tick(float DeltaTime)
+void URueClockSubsystem::Deinitialize()
 {
-	Super::Tick(DeltaTime);
-	HandleResult(TEXT("Tick"), Clock.Tick(static_cast<double>(DeltaTime)));
+	FWorldDelegates::OnWorldPreActorTick.Remove(PreActorTickHandle);
+	PreActorTickHandle.Reset();
+	Super::Deinitialize();
 }
 
-TStatId URueClockSubsystem::GetStatId() const
+void URueClockSubsystem::HandlePreActorTick(UWorld* TickedWorld, ELevelTick TickType, float DeltaSeconds)
 {
-	RETURN_QUICK_DECLARE_CYCLE_STAT(URueClockSubsystem, STATGROUP_Tickables);
+	if (TickedWorld != GetWorld() || TickType == LEVELTICK_TimeOnly)
+	{
+		return;
+	}
+	HandleResult(TEXT("Tick"), Clock.Tick(static_cast<double>(DeltaSeconds)));
 }
 
 ERueClockResult URueClockSubsystem::ApplyControl(const TCHAR* ControlName, TFunctionRef<ERueClockResult(FRueSimulationClock&)> Control)

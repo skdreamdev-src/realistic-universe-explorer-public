@@ -16,6 +16,9 @@ namespace
 	constexpr double MinElevationRad = -1.5;
 	constexpr double MaxElevationRad = 1.5;
 	constexpr double MinCameraDistanceM = 100.0;
+	// M15: free-flight speed is 0.6 x the distance to the nearest surface, but at least 0.6 x this: 3 m/s at eye height,
+	// a walking pace around a parked ship (with the 100 m floor above it never went below 60 m/s).
+	constexpr double MinFreeSpeedDistanceM = 5.0;
 	constexpr double MaxCameraDistanceM = 1.0e24; // ~100 million ly: beyond the Virgo cluster (M7)
 	/** Ship rotation request per pixel of mouse movement in one frame (mouse steering). */
 	constexpr double ShipMouseGain = 0.08;
@@ -246,6 +249,40 @@ void ARueExplorerPawn::CarryWithFreeAnchor()
 		{
 			CameraPositionM = Carried;
 		}
+	}
+}
+
+void ARueExplorerPawn::KeepFreeCameraAboveSurface()
+{
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	if (!Simulation)
+	{
+		return;
+	}
+	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	const URueUniverseSubsystem* Universe = GetUniverse();
+	for (int32 Index = 0; Index < States.Num(); ++Index)
+	{
+		const double Radius = BodyRadiusM(Ephemeris.GetRecord(Index));
+		const FVector3d Offset = CameraPositionM - States[Index].PositionM;
+		const double Distance = Offset.Size();
+		if (Radius <= 0.0 || Distance >= 1.2 * Radius || Distance <= UE_DOUBLE_SMALL_NUMBER)
+		{
+			continue;
+		}
+		double Surface = Radius;
+		const FRueReliefMap* Relief = Universe ? Universe->FindReliefMap(Ephemeris.GetRecord(Index).Id) : nullptr;
+		if (Relief && Relief->HasHeights())
+		{
+			Surface += Rue::Relief::SampleHeightM(*Relief, States[Index].BodyToEcliptic.Inverse().RotateVector(Offset));
+		}
+		const double Lowest = Surface + FreeCameraEyeHeightM;
+		if (FMath::IsFinite(Lowest) && Distance < Lowest)
+		{
+			CameraPositionM = States[Index].PositionM + Offset / Distance * Lowest;
+		}
+		return; // within 0.2 radii of one body's surface
 	}
 }
 
@@ -895,10 +932,11 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 		const FVector3d Up = FreeCameraUp(CameraPositionM);
 		const FVector3d Forward = FreeLookDirection.GetSafeNormal();
 		const FVector3d Right = Forward.Cross(Up).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, -1.0, 0.0));
-		const double Speed = FMath::Max(NearestSurfaceDistanceM(CameraPositionM), MinCameraDistanceM) * 0.6 * MoveSpeedMultiplier * (bBoost ? 10.0 : 1.0);
+		const double Speed = FMath::Max(NearestSurfaceDistanceM(CameraPositionM), MinFreeSpeedDistanceM) * 0.6 * MoveSpeedMultiplier * (bBoost ? 10.0 : 1.0);
 		// LocalDirection: X forward, Y right, Z up. In right-handed domain axes Forward x Up points right.
 		const FVector3d Move = Forward * PendingMove.X + Right * PendingMove.Y + Up * PendingMove.Z;
 		CameraPositionM += Move * Speed * DeltaSeconds;
+		KeepFreeCameraAboveSurface();
 		ApplyViewRotation(Forward, Up);
 	}
 	RecordFreeAnchor();

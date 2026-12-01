@@ -156,10 +156,17 @@ private:
 	 */
 	void CarryWithFreeAnchor();
 	/**
-	 * Records the nearest body's state with the camera position of this frame, in every mode: the clock advances after
-	 * the actors tick, so a switch to free flight (V, Tab) happens with the camera placed at the previous clock time.
+	 * Records the nearest body's state with the camera position of this frame, in every mode: a switch to free flight
+	 * (V, Tab) comes with the camera placed in the previous frame, before the clock's next step.
 	 */
 	void RecordFreeAnchor();
+	/**
+	 * M15: keeps the free camera at least FreeCameraEyeHeightM above a solid surface (the terrain where the body has an
+	 * elevation grid, else the mean sphere). Below the surface the view is only stars, as walking in the tour showed.
+	 */
+	void KeepFreeCameraAboveSurface();
+	/** Lowest free-camera height above a surface (m): a standing astronaut's eye height. */
+	static constexpr double FreeCameraEyeHeightM = 1.7;
 	/** Body the camera position was last placed with (none after a frame shift, until the next tick). */
 	FRueObjectId FreeAnchorId;
 	FVector3d FreeAnchorPositionM = FVector3d::ZeroVector;

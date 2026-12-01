@@ -95,6 +95,10 @@ namespace
 				--Settle;
 				return false;
 			}
+			if (Id == TEXT("free_walk") && (Tick == 0 || Tick % 50 == 49))
+			{
+				LogShipView(C, *FString::Printf(TEXT("frame %d"), Tick));
+			}
 			if (bDraining)
 			{
 				// A screenshot request is fulfilled by the next frame's draw: wait one frame before the next segment
@@ -136,6 +140,17 @@ namespace
 		}
 
 	private:
+		/** Logs where the camera is relative to the ship (diagnostics of the walk-around chapter). */
+		static void LogShipView(const FTourContext& C, const TCHAR* Label)
+		{
+			FVector3d ShipM = C.Pawn->GetShipPositionM();
+			FQuat4d Orientation;
+			const bool bParked = C.Pawn->GetParkedShip(ShipM, Orientation);
+			UE_LOG(LogTemp, Display, TEXT("RUE video tour walk %s: t=%.3f mode=%d parked=%d altitude=%.1f m, %.2f m from the ship"),
+				Label, C.Clock->GetClock().GetSecondsSinceJ2000(), static_cast<int32>(C.Pawn->GetCameraMode()), bParked ? 1 : 0,
+				C.Pawn->GetAltitudeAboveFocusM(), (ShipM - C.Pawn->GetCameraPositionM()).Size());
+		}
+
 		void Begin(const FTourContext& C)
 		{
 			Settle = Capture == TEXT("still") ? 12 : 2;
@@ -192,7 +207,9 @@ namespace
 			}
 			else if (Id == TEXT("free_walk"))
 			{
+				LogShipView(C, TEXT("before V"));
 				C.Controller->ToggleShip(); // V again: step out, the free camera stays where the chase camera was
+				LogShipView(C, TEXT("after V"));
 			}
 			else if (Id == TEXT("save"))
 			{
@@ -241,13 +258,14 @@ namespace
 			}
 			else if (Id == TEXT("free_walk"))
 			{
-				if (T > 0.1 && T < 0.45)
+				if (T > 0.1 && T < 0.25)
 				{
-					C.Pawn->AddLookInput(FVector2D(1.5, 0.0)); // look right, towards the astronaut and the rover
+					C.Pawn->AddLookInput(FVector2D(1.5, 0.0)); // look about 15 degrees right, towards the astronaut and the rover
 				}
 				if (T > 0.35 && T < 0.75)
 				{
-					C.Pawn->AddMoveInput(FVector(0.6, 0.15, -0.12)); // walk forward
+					// Walk towards them at about 3 m/s; the view looks 8 degrees down, so a little up input keeps the walk level.
+					C.Pawn->AddMoveInput(FVector(0.45, 0.0, 0.07));
 				}
 			}
 		}

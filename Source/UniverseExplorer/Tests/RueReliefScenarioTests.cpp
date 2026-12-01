@@ -253,8 +253,8 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 	}));
 
 	// 4) M15: stepping out (V) while time runs, the free camera starts where the chase camera was and stays beside the
-	// parked ship (it travels and turns with the Moon). The clock advances after the actors tick, so V comes with the
-	// camera placed at the previous clock time: at 3600x that was a 400 km jump before the anchor was kept in every mode.
+	// parked ship (it travels and turns with the Moon). V comes with the camera placed in the previous frame, before the
+	// clock's next step: at 3600x that was a 400 km jump before the anchor was kept in every mode.
 	struct FParkedView
 	{
 		double DistanceM = 0.0;
@@ -287,6 +287,19 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test]()
 	{
 		const FReliefContext C = FReliefContext::Get();
+		// The clock steps before the actors tick, so the ship (placed by the pawn) and the Moon (drawn by the views) share
+		// the frame's time. When the clock stepped between them, a landed ship sat one step of the Moon's motion off the
+		// drawn terrain: 1.5 km at 1 s/s and 20 frames/s, hundreds of km at 3600x.
+		const FRueBodyState* Moon = C.Simulation->FindState(ReliefId(TEXT("moon")));
+		const FRueShipState& ShipState = C.Pawn->GetShipState();
+		if (Test->TestNotNull(TEXT("Moon state"), Moon))
+		{
+			const FVector3d OnMoonM = Moon->PositionM + Moon->BodyToEcliptic.RotateVector(ShipState.LandedBodyFixedM);
+			const double GapM = (C.Pawn->GetShipPositionM() - OnMoonM).Size();
+			Test->AddInfo(FString::Printf(TEXT("landed ship %.3f m from its place on the Moon at the frame's time (3600x)"), GapM));
+			Test->TestTrue(FString::Printf(TEXT("the landed ship is placed at the frame's time, with the Moon (%.3f m off)"), GapM),
+				ShipState.Phase == ERueShipPhase::Landed && GapM < 1.0);
+		}
 		C.Controller->ToggleShip(); // V: step out with the free camera, time running
 		Test->TestTrue(TEXT("stepped out into the free camera"), C.Pawn->GetCameraMode() == ERueCameraMode::Free);
 		return true;
@@ -297,9 +310,7 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 		FReliefContext::Get().Clock->ApplyControl(TEXT("ReliefScenarioFreeWalkEnd"), [](FRueSimulationClock& Clock) { Clock.Pause(); return ERueClockResult::Ok; });
 		return true;
 	}));
-	// The clock advances after the actors have ticked (the pawn and the views see the same time each frame): measure once
-	// the pawn has seen the paused time, or the last clock step (13 s of Earth's orbit at 3600x and 270 frames/s) shows as a gap.
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.2f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.2f)); // a few frames at the paused time
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Parked, Measure]()
 	{
 		const FReliefContext C = FReliefContext::Get();
@@ -318,6 +329,37 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 			FMath::Abs(After.DistanceM - Parked->DistanceM) < 1.0);
 		Test->TestTrue(FString::Printf(TEXT("and keeps it in the same place in view (cos %.4f, was %.4f)"), After.CosAngle, Parked->CosAngle),
 			FMath::Abs(After.CosAngle - Parked->CosAngle) < 0.01);
+		return true;
+	}));
+
+	// 5) M15: holding Q (down) with Shift, the free camera stops at eye height above the Tycho floor, never below it.
+	TSharedRef<double> DescentStartS = MakeShared<double>(0.0);
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, DescentStartS]()
+	{
+		const FReliefContext C = FReliefContext::Get();
+		if (*DescentStartS == 0.0)
+		{
+			*DescentStartS = FPlatformTime::Seconds();
+			C.Pawn->SetBoost(true);
+		}
+		if (FPlatformTime::Seconds() - *DescentStartS < 1.5)
+		{
+			C.Pawn->AddMoveInput(FVector(0.0, 0.0, -1.0));
+			return false;
+		}
+		C.Pawn->SetBoost(false);
+		const FRueObjectId MoonId = ReliefId(TEXT("moon"));
+		const FRueBodyState* Moon = C.Simulation->FindState(MoonId);
+		const FRueReliefMap* Relief = C.Universe->FindReliefMap(MoonId);
+		if (!Test->TestNotNull(TEXT("Moon state"), Moon) || !Test->TestNotNull(TEXT("Moon relief"), Relief))
+		{
+			return true;
+		}
+		const FVector3d Offset = C.Pawn->GetCameraPositionM() - Moon->PositionM;
+		const double TerrainM = C.RadiusOf(MoonId) + Rue::Relief::SampleHeightM(*Relief, Moon->BodyToEcliptic.Inverse().RotateVector(Offset));
+		const double HeightM = Offset.Size() - TerrainM;
+		Test->AddInfo(FString::Printf(TEXT("after holding Q with Shift, the free camera is %.3f m above the terrain"), HeightM));
+		Test->TestTrue(FString::Printf(TEXT("the free camera stops at eye height above the terrain (%.3f m)"), HeightM), HeightM > 1.69 && HeightM < 2.0);
 		return true;
 	}));
 
