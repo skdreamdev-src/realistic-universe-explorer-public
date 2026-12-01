@@ -2,8 +2,8 @@
 
 Inputs: Tools/Guide/video_script.json (narration, overlays), Saved/VideoGuide/timing.json and audio/<id>.wav
 (Tools/Guide/make_narration.ps1), Saved/VideoGuide/frames/<id>/*.png (the RUE.Runtime.VideoTour capture).
-Output: Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4 (H.264 + AAC, 1280 x 800 at the script's fps:
-the 1280 x 720 app frame above an 80 px caption band) and a matching .srt subtitle file.
+Output: Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4 (H.264 + AAC, 1280 x 820 at the script's fps:
+the 1280 x 720 app frame above a 100 px caption band) and a matching .srt subtitle file.
 
 Overlays: highlighted boxes (the rest of the frame dimmed, an amber outline and label), 'Press ...' key
 badges, text typed into the search box, subtitles split into short cues, chapter names, title and
@@ -26,7 +26,7 @@ WORK = ROOT / "Saved" / "VideoGuide"
 OUT_DIR = ROOT / "Docs" / "Guide"
 OUT_VIDEO = OUT_DIR / "RealisticUniverseExplorer_VideoGuide.mp4"
 OUT_SRT = OUT_DIR / "RealisticUniverseExplorer_VideoGuide.srt"
-W, H, BAND = 1280, 720, 80
+W, H, BAND = 1280, 720, 100  # two 24 px subtitle lines under the chapter row (80 px clipped the second line)
 AMBER = (255, 196, 61)
 INK = (14, 18, 32)
 NAVY = (9, 14, 28)
@@ -160,10 +160,10 @@ def band(cue_text, chapter, index, count, progress_total):
     step = f"{index} / {count}"
     draw.text((W - 16 - draw.textlength(step, font=F_CHAPTER), 5), step, font=F_CHAPTER, fill=(150, 160, 185))
     lines = wrap(draw, cue_text, F_SUB, W - 80) if cue_text else []
-    y = 26 if len(lines) == 2 else 38
+    y = 27 if len(lines) == 2 else 42
     for line in lines[:2]:
         draw.text(((W - draw.textlength(line, font=F_SUB)) / 2, y), line, font=F_SUB, fill=(245, 245, 250))
-        y += 27
+        y += 30
     draw.rectangle((0, BAND - 3, int(W * progress_total), BAND), fill=AMBER)
     return image
 
@@ -266,7 +266,8 @@ def main():
     # Subtitles: cues share the narration time in proportion to their length.
     srt, cue_plan = [], {}
     for segment, _, start, _, lead, narration in plan:
-        parts = cues(segment["narration"], measure)
+        # "subtitle" overrides the spoken text where it is spelled for the voice (e.g. "dot exe").
+        parts = cues(segment.get("subtitle", segment["narration"]), measure)
         weights = [len(p) for p in parts]
         acc, timed = start + lead, []
         for part, weight in zip(parts, weights):

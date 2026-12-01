@@ -1,0 +1,223 @@
+1
+00:00:00,400 --> 00:00:03,066
+Welcome to Realistic Universe Explorer.
+
+2
+00:00:03,066 --> 00:00:12,022
+In the next few minutes you will learn how to explore the solar system, fly your spaceship, land on the Moon, and visit the galaxy.
+
+3
+00:00:13,422 --> 00:00:18,522
+To begin, unzip the download and double-click UniverseExplorer.exe.
+
+4
+00:00:18,522 --> 00:00:21,795
+The program opens with a view of the Earth.
+
+5
+00:00:22,795 --> 00:00:32,178
+Along the top you find the search box, the status line that tells you what you are looking at and how far away it is, and the date and time of the simulation.
+
+6
+00:00:33,178 --> 00:00:40,761
+On the left is the list of objects: the Sun, the planets, their moons, and objects far away in space.
+
+7
+00:00:40,761 --> 00:00:42,713
+Click a name to select it.
+
+8
+00:00:42,713 --> 00:00:50,220
+The tabs above the list show your bookmarks, your discovery log, and coming events such as eclipses.
+
+9
+00:00:51,220 --> 00:00:59,517
+On the right, the information panel shows real data about the selected object, such as its size, its mass and its orbit.
+
+10
+00:00:59,517 --> 00:01:03,112
+The orange notes tell you where the data comes from.
+
+11
+00:01:04,112 --> 00:01:07,874
+At the bottom are the time controls and the main buttons.
+
+12
+00:01:07,874 --> 00:01:13,155
+The last lines list every keyboard shortcut, so you never have to remember them.
+
+13
+00:01:14,155 --> 00:01:15,497
+Let's visit Mars.
+
+14
+00:01:15,497 --> 00:01:18,656
+Click its name in the list to select it.
+
+15
+00:01:18,656 --> 00:01:21,578
+Its information appears on the right.
+
+16
+00:01:22,578 --> 00:01:26,070
+Now press F, or double-click the name.
+
+17
+00:01:26,070 --> 00:01:28,367
+The camera flies to Mars.
+
+18
+00:01:29,367 --> 00:01:33,724
+To look around, hold the right mouse button and move the mouse.
+
+19
+00:01:33,724 --> 00:01:36,490
+Turn the mouse wheel to zoom in and out.
+
+20
+00:01:37,490 --> 00:01:39,118
+Time runs by itself.
+
+21
+00:01:39,118 --> 00:01:43,920
+Press the period key, or the Faster button, to speed it up.
+
+22
+00:01:43,920 --> 00:01:49,210
+Now every second shows a whole hour, and you can watch Mars turn.
+
+23
+00:01:49,210 --> 00:01:52,872
+Press comma to slow down, and space to pause.
+
+24
+00:01:53,872 --> 00:01:56,858
+You can also find any object by name.
+
+25
+00:01:56,858 --> 00:02:00,975
+Click the search box, type Saturn, and press Enter.
+
+26
+00:02:01,975 --> 00:02:05,169
+The camera takes you to Saturn and its rings.
+
+27
+00:02:06,169 --> 00:02:08,299
+Press M for the system map.
+
+28
+00:02:08,299 --> 00:02:12,560
+It shows the orbits of all the planets around the Sun.
+
+29
+00:02:12,560 --> 00:02:14,532
+Press M again to go back.
+
+30
+00:02:15,532 --> 00:02:18,050
+Next, let's fly a spaceship.
+
+31
+00:02:18,050 --> 00:02:23,175
+First, go to the Moon: select it in the list and press F.
+
+32
+00:02:24,175 --> 00:02:26,531
+Press V to take your spaceship.
+
+33
+00:02:26,531 --> 00:02:32,459
+W and S fly forward and back, A and D move sideways, Q and E move down and up.
+
+34
+00:02:32,459 --> 00:02:37,855
+Hold the right mouse button to steer, and hold left shift to go faster.
+
+35
+00:02:37,855 --> 00:02:41,731
+Your speed adapts to your distance from the ground.
+
+36
+00:02:42,731 --> 00:02:46,538
+When you are below two hundred kilometres, press J.
+
+37
+00:02:46,538 --> 00:02:50,344
+The autopilot lands the ship gently on the surface.
+
+38
+00:02:50,344 --> 00:02:53,554
+The landing is shown faster than real time.
+
+39
+00:02:54,554 --> 00:02:55,613
+You have landed!
+
+40
+00:02:55,613 --> 00:03:03,690
+The top line shows your height above the ground and the height of the terrain itself, measured by a real lunar spacecraft.
+
+41
+00:03:03,690 --> 00:03:06,801
+An astronaut and a rover wait beside your ship.
+
+42
+00:03:07,801 --> 00:03:13,253
+Press V again to step out with the free camera, and look around.
+
+43
+00:03:13,253 --> 00:03:18,534
+Use W, A, S and D to move, and the right mouse button to look.
+
+44
+00:03:18,534 --> 00:03:20,494
+Your ship stays parked.
+
+45
+00:03:20,494 --> 00:03:24,838
+Near it, press V to get back in, and J to lift off.
+
+46
+00:03:25,838 --> 00:03:28,769
+Press B to bookmark a place you like.
+
+47
+00:03:28,769 --> 00:03:33,125
+F5 saves your whole exploration, and F9 loads it again.
+
+48
+00:03:33,125 --> 00:03:36,531
+You can also use the buttons at the bottom.
+
+49
+00:03:37,531 --> 00:03:39,567
+Press N for the galaxy map.
+
+50
+00:03:39,567 --> 00:03:43,716
+This is our Milky Way, built from real star catalogues.
+
+51
+00:03:43,716 --> 00:03:47,864
+The Galaxy button on the left takes you to other stars.
+
+52
+00:03:48,864 --> 00:03:53,243
+Wherever you are, press Home to come back to the Solar System.
+
+53
+00:03:54,243 --> 00:03:56,546
+Press F10 to open the settings.
+
+54
+00:03:56,546 --> 00:04:04,196
+Here you can change the graphics quality, the brightness, the size of the text, and every keyboard key.
+
+55
+00:04:05,196 --> 00:04:07,419
+That's all you need to know.
+
+56
+00:04:07,419 --> 00:04:09,960
+Have fun exploring the universe!

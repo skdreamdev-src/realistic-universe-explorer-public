@@ -140,6 +140,11 @@ if ($Zip) {
     # Debug symbols stay local: players do not need them, and they record the build machine's source paths.
     Get-ChildItem -Path $staging -Recurse -File -Filter '*.pdb' | Remove-Item -Force
     Copy-Item (Join-Path $projectRoot 'THIRD_PARTY_NOTICES.md') $staging
+    # M15: the narrated video guide (and its subtitles) beside the executable, for first-time users.
+    foreach ($guide in @('RealisticUniverseExplorer_VideoGuide.mp4', 'RealisticUniverseExplorer_VideoGuide.srt')) {
+        $guidePath = Join-Path $projectRoot "Docs\Guide\$guide"
+        if (Test-Path $guidePath) { Copy-Item $guidePath $staging } else { Write-Host "WARNING: $guide not found (Tools/Guide/README.md makes it)" }
+    }
     # Windows' bsdtar writes standard zip entries (forward slashes); Compress-Archive in PowerShell 5.1
     # stores backslashes, which some extractors turn into odd file names.
     $tar = Join-Path $env:SystemRoot 'System32\tar.exe'

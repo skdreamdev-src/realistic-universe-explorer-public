@@ -1,7 +1,7 @@
 # Project Status
 
-Status: RELEASE 1.3 built and verified (M14 production models; `Docs/RELEASE_AUDIT_1.3.md`); GitHub release uploads are pending the owner  
-Current milestone: M14 — Production models (post-release)  
+Status: M15 narrated video guide done (after release 1.3; `Docs/Guide/`); GitHub release uploads are pending the owner  
+Current milestone: M15 — Video guide and first-use fixes (post-release)  
 Last updated: 2026-12-01
 
 ## Milestone status
@@ -19,6 +19,7 @@ Last updated: 2026-12-01
 - [x] M10 Completion (post-release-candidate remediation, ADR-029): in-app key rebinding, star proper motion, eclipse ground tracks; Shipping package. Evidence: see "M10 evidence"; tag `m10`.
 - [x] M12 Mapped planetary imagery (after the release, ADR-031): public-domain NASA/USGS global maps of Mercury, Earth, the Moon, Mars and Jupiter. Evidence: see "M12 evidence"; tag `m12`. Not in the 1.0.0 zip.
 - [x] M14 Production models (after the release, ADR-033): the ship (v003), the station (v002) and the asteroid (v002) rebuilt with real detail and baked PBR textures, and the boards' astronaut and rover modelled and shown beside the landed ship. Evidence: see "M14 evidence"; tag `m14`. Not in the 1.2.0 zip.
+- [x] M15 Video guide (after the release, ADR-034): a narrated, subtitled four-minute guide filmed from the real program (`Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4`). Making it found and fixed: the clock stepping between the camera and the views (a landed ship sat 1.5 km off the drawn terrain), head-on flights overshooting into the ground, the free camera left behind by the moving Moon or sinking below the ground, and V not re-entering a parked ship. Evidence: see "M15 evidence"; tag `m15`. Not in the 1.3.0 zip.
 - [x] M13 Terrain relief (after the release, ADR-032): LOLA, MOLA and MESSENGER elevation models shade the Moon, Mars and Mercury with their true slopes, and the ship lands on the terrain. Evidence: see "M13 evidence"; tag `m13`. Not in the 1.1.0 zip.
 - [x] M11 Stellar populations (after the release, ADR-030): red giants and white dwarfs in the procedural galaxy, and systems around them laid out from their progenitors. Evidence: see "M11 evidence"; tag `m11`. Not in the 1.0.0 zip.
 
@@ -29,6 +30,19 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - a sourced "Avg Temp" data row (M8, done);
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
+
+## M15 evidence (2026-12-01)
+
+Scope: ADR-034. The owner could not work out how to use the program and asked for a video guide, then said "go end to end". The guide is filmed from the real program by an automation test, narrated by the offline Windows voice and composed with ffmpeg (`Tools/Guide/README.md`). Making it showed what a first-time user would hit, and those problems were fixed in the program.
+
+| Check | Command | Observed result |
+|---|---|---|
+| Narration | `Tools\Guide\make_narration.ps1` | 23 segments, 227.2 s of speech ("Microsoft Zira Desktop", 22,050 Hz). Timing: `Docs/Evidence/M15/narration_timing.json` |
+| Build | `Tools\build.ps1`; `Tools\build.ps1 -Target UniverseExplorer` | Succeeded. `build.ps1` now skips UBT's Live Coding guard (`-NoHotReloadFromIDE`) when only another project's Live Coding session runs: another project's open editor had blocked the build, because all launcher projects share `UnrealEditor.exe` |
+| Unit tests | `Tools\test.ps1` | **176 / 176 passed**. New in `RUE.Exploration.Flight`: flying straight at Earth from 5,000 km ends in a gentle touchdown (`BrakeTimeS` 0.25 s) |
+| Runtime | `Tools\test.ps1 -Runtime` | **12 / 12 passed** (11 scenarios, plus the video tour, which skips without `-RueVideoTour`). New in `RUE.Runtime.ReliefScenario` at Tycho, with time at 3600×:<br>• the landed ship is placed 0.000 m from its spot on the Moon at the frame's time (the clock now steps before the actors tick)<br>• after stepping out (V), the camera stays 34.93 m from the ship with the same bearing (cos 0.9954) while the Moon moves 143,027 km<br>• holding Q with Shift, the free camera stops 1.700 m above the terrain |
+| Filming | `Tools\test.ps1 -Gallery -Filter RUE.Runtime.VideoTour -ExtraArgs "-RueVideoTour -UseFixedTimeStep -FPS=20 -RenderOffScreen" -TimeoutSeconds 3600` | Passed. 2,278 frames in 17 filmed chapters; the landing touches down in the time-lapse; after stepping out, the camera stays 34.93 m from the ship and walks to 28.7 m. Eleven captures in all; review of the frames found:<br>• every still showing the next chapter (a screenshot is taken at the next draw: a drain frame per chapter)<br>• the ship hitting the Moon at 248 km/s (braking)<br>• a black screen after stepping out (the camera left behind, then the clock step, then sinking below the ground)<br>• a capture that hung and one that stopped saving frames in a visible window (now `-RenderOffScreen`) |
+| Video | `python -I Tools\Guide\compose_video.py` | `Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4`: 252.0 s, 5,039 frames, 1280 × 820 H.264 at 20 fps with AAC (22,050 Hz mono), 12.9 MB; 56 subtitle cues in the `.srt` (no local paths). Audio: mean −21.2 dB, peak −2.2 dB. Frames taken from the MP4 were reviewed: highlights, key badges, typing and two-line subtitles (the caption band grew from 80 to 100 px after the second line was clipped). Every key on the quick-reference card matches `FRueUserSettings::DefaultKey`. Frames: `Docs/Evidence/M15/video_*.png` |
 
 ## M14 evidence (2026-12-01)
 
@@ -243,7 +257,7 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M14)
+## Known limitations (after M15)
 
 - Surface appearance: Mercury, Earth, the Moon, Mars and Jupiter show public-domain NASA/USGS maps (M12; Jupiter's longitude placement is approximate). The other bodies are procedural and illustrative (disclosed in the inspector). The Moon, Mars and Mercury are shaded with their true slopes (M13: LOLA, MOLA, MESSENGER DEM), but mountains cast no shadows, and there is no detail texture: up close the maps are soft (about 2.7 km per pixel on the Moon, 10 km on Earth). Earth has no relief layer (its map has shaded topography), no night lights and no real clouds.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
@@ -252,6 +266,8 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - Spacecraft flight is assisted (speed scales with distance to the nearest surface), not orbital mechanics. There is no gravity or damage model.
 - The models (M14) are procedural, hand-tuned hard-surface models with baked PBR textures, not sculpted or photoscanned. Up close, the astronaut and the rover read as good game props, not film-grade characters. They are static: no rig, no animation, no on-foot or rover gameplay. The engine glow is static. The asteroid model is not drawn in the app. A parked ship is not saved with the view: a load leaves it where it is until the ship is launched again.
 - The near-surface patch follows the elevation grid on the Moon, Mars and Mercury (M13), but the grid has 0.25° cells (7.6 km on the Moon), so close to the ground the terrain is smooth; there is no detail texture, and the ship casts no shadow on the ground. Elevations are drawn on the mean sphere: on Mars, absolute radii differ from the real ones by the areoid's departure from it (up to about 10 km, mostly the flattening). Other bodies land on their mean sphere.
+- The video guide (M15) is English only, with a synthetic voice. It shows the 1280 × 720 layout, and there is no interactive tutorial in the program. It must be filmed again after user-interface changes (`Tools/Guide/README.md`).
+- The free camera keeps eye height (1.7 m) above the surface of the body it is near. It cannot go inside a body, including a gas giant's mean sphere.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
 - One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
 - The naked-eye sky is the real Hipparcos catalogue (points), moved by its proper motions as linear space motion (M10; no radial velocities, so nearby fast stars drift slightly in distance only to second order). Procedural galaxy stars are main-sequence stars, red giants and white dwarfs (M11). There are no binaries, supergiants, neutron stars or black holes, and no proper motion or Galactic rotation over time; evolved stars follow the systems' spatial density (no separate scale heights for old stars); extinction is applied only to the Milky Way's integrated light seen from inside.
