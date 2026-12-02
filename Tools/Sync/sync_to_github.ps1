@@ -10,7 +10,9 @@
 .DESCRIPTION
   Private repository:
     1. Copies this project's Claude Code session transcripts (*.jsonl) and memory files from
-       %USERPROFILE%\.claude\projects\<project-slug>\ into Docs/ClaudeSession/.
+       %USERPROFILE%\.claude\projects\<project-slug>\ into Docs/ClaudeSession/. A transcript over 32 MB is
+       stored as gzip parts (<name>.part001.gz, ...; see Save-TranscriptParts). To restore it, decompress
+       the parts in order and concatenate them.
     2. Stages everything (.gitignore still excludes Binaries/Intermediate/Saved/DerivedDataCache and
        Tools/local.settings.json).
     3. Refuses to commit/push if staged text looks like a credential (GitHub/AWS/Slack tokens, private keys).
@@ -20,8 +22,10 @@
     5. Mirrors the tracked files of the private repository into Saved/PublicMirror (its own git
        repository with its own history), skipping the excluded paths (Docs/ClaudeSession, .claude,
        the sync configuration) and replacing local folder paths in text files with placeholders.
-    6. Refuses to publish if any mirrored text still contains an e-mail address, a local/user path,
-       a client folder name or a credential, or if any session file is present.
+    6. Refuses to publish if any mirrored file (text, binary, the entries of a zip archive, or a file
+       path) still contains an e-mail address, a local/user path, a client folder name or a credential,
+       if a binary is compressed in a way the scan cannot read (zstd, gzip, xz, bzip2, 7-Zip), or if any
+       session file is present.
     7. Commits only when something changed, creates the public repository on first use, and pushes.
   Single-instance (lock file); logs to Saved/Logs/RueSync.log.
 
@@ -30,10 +34,16 @@
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\Sync\sync_to_github.ps1 -Reason manual
+
+.EXAMPLE
+  powershell -NoProfile -ExecutionPolicy Bypass -File Tools\Sync\sync_to_github.ps1 -Reason check -CheckPublicOnly
+  Refreshes the public mirror's working tree and runs the publication gate only: nothing is committed or
+  pushed, and the private repository is not touched.
 #>
 param(
     [string]$Reason = 'manual',
-    [switch]$Quiet
+    [switch]$Quiet,
+    [switch]$CheckPublicOnly
 )
 # Native tools (git, gh) report warnings on stderr; Windows PowerShell 5.1 would turn those into
 # terminating errors under 'Stop'. Every git/gh call below checks its exit code explicitly instead.
@@ -61,6 +71,8 @@ function Invoke-Git([string[]]$GitArgs, [string]$Directory = $root) {
 $credentialPatterns = @('gh[pousr]_[A-Za-z0-9]{36,}', 'github_pat_[A-Za-z0-9_]{40,}', 'AKIA[0-9A-Z]{16}',
                         '-----BEGIN [A-Z ]*PRIVATE KEY-----', 'xox[abprs]-[A-Za-z0-9-]{10,}', 'sk-ant-[A-Za-z0-9_-]{20,}')
 $binaryPattern = '\.(uasset|umap|blend1?|fbx|glb|obj|png|jpe?g|tga|exr|hdr|tif|wav|zip|gz|r16|mp4|gif)$'
+# A transcript over this size is stored as gzip parts of at most this much JSONL each (Save-TranscriptParts).
+$transcriptPartBytes = 32MB
 
 function Find-SensitiveText([string]$Directory, [string[]]$Files, [string[]]$Patterns, [switch]$CaseInsensitive) {
     $hits = @()
@@ -91,6 +103,69 @@ function Get-RepositoryVisibility([string]$FullName) {
     return 'public'
 }
 
+# Stores a transcript as <Name>.part001.gz, <Name>.part002.gz, ...: gzip-compressed pieces of at most
+# $transcriptPartBytes of JSONL each, cut after a line end. A session only appends to its transcript, so every
+# part but the last stays byte-identical from one sync to the next (git stores it once) and only the last part
+# changes; no file comes near GitHub's 100 MB limit, however long the session grows.
+# Restore: decompress the parts in order and concatenate them.
+# Each part is compressed into a temporary file inside .git and replaces the tracked part only when complete, so
+# a failure never truncates or deletes the previous snapshot. Returns the number of parts (0: nothing stored).
+function Save-TranscriptParts([IO.FileInfo]$Source, [string]$Directory, [string]$Name) {
+    $tmp = Join-Path $root '.git\rue-sync-part.gz.tmp'
+    $kept = @{}
+    $index = 0
+    $in = $null
+    try {
+        $in = [IO.File]::Open($Source.FullName, 'Open', 'Read', 'ReadWrite') # the session may still be writing it
+        $total = $in.Length # parts cover what was written when the sync started
+        $buffer = New-Object byte[] $transcriptPartBytes
+        $start = [long]0
+        while ($start -lt $total) {
+            $count = [int][math]::Min([long]$transcriptPartBytes, $total - $start)
+            $in.Position = $start
+            $read = 0
+            while ($read -lt $count) {
+                $n = $in.Read($buffer, $read, $count - $read)
+                if ($n -le 0) { break }
+                $read += $n
+            }
+            if ($read -le 0) { break }
+            $count = $read
+            if ($start + $count -lt $total) {
+                # Cut after the last line end, so that every part holds whole JSONL lines.
+                $cut = [Array]::LastIndexOf($buffer, [byte]10, $count - 1)
+                if ($cut -ge 0) { $count = $cut + 1 }
+            }
+            $index++
+            $partName = '{0}.part{1:D3}.gz' -f $Name, $index
+            $partPath = Join-Path $Directory $partName
+            $out = [IO.File]::Create($tmp)
+            try {
+                $gzip = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel]::Optimal, $true)
+                try { $gzip.Write($buffer, 0, $count) } finally { $gzip.Dispose() }
+            } finally { $out.Dispose() }
+            if (-not (Test-Path $partPath) -or (Get-FileHash $partPath).Hash -ne (Get-FileHash $tmp).Hash) {
+                Move-Item -Force $tmp $partPath
+            }
+            $kept[$partName] = $true
+            $start += $count
+        }
+    } catch {
+        Write-SyncLog "Transcript $Name could not be stored ($($_.Exception.Message)); the previous snapshot is kept."
+        return 0
+    } finally {
+        if ($in) { $in.Dispose() }
+        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    }
+    if ($index -eq 0) { return 0 }
+    # Superseded copies: stale higher-numbered parts, a single compressed file (before M16) and the plain copy.
+    Get-ChildItem $Directory -File -Filter "$Name.part*.gz" | Where-Object { -not $kept.ContainsKey($_.Name) } | Remove-Item -Force
+    foreach ($old in @((Join-Path $Directory "$Name.gz"), (Join-Path $Directory $Name))) {
+        if (Test-Path $old) { Remove-Item $old -Force }
+    }
+    return $index
+}
+
 function Sync-Private($Config) {
     # 1) Claude session snapshot.
     $slug = $root -replace '[^A-Za-z0-9]', '-'
@@ -104,26 +179,14 @@ function Sync-Private($Config) {
             Where-Object { $_.FullName -notmatch '\\tool-results\\' } |
             ForEach-Object {
                 $relative = $_.FullName.Substring($sessionDir.Length + 1) -replace '[\\/]', '__'
-                if ($_.Length -gt 95MB) {
-                    # Too close to GitHub's 100 MB file limit: store it gzip-compressed (JSONL shrinks ~10x).
-                    # The plain text is scanned for credentials first, because the staged .gz is not.
-                    $gzPath = Join-Path $transcripts ($relative + '.gz')
-                    $plainPath = Join-Path $transcripts $relative
+                if ($_.Length -gt $transcriptPartBytes) {
+                    # Stored as gzip parts (GitHub refuses files over 100 MB; finished parts never change).
+                    # The plain text is scanned for credentials first, because the staged parts are not.
                     if (Select-String -Path $_.FullName -Pattern $credentialPatterns -CaseSensitive -Quiet) {
-                        Write-SyncLog "Transcript $relative contains credential-like text; not copied."
+                        Write-SyncLog "Transcript $relative contains credential-like text; not copied (the previous snapshot is kept)."
                     } else {
-                        $in = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite') # the session may still be writing it
-                        $out = [IO.File]::Create($gzPath)
-                        $gzip = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel]::Optimal)
-                        try { $in.CopyTo($gzip) } finally { $gzip.Dispose(); $out.Dispose(); $in.Dispose() }
-                        $gzSize = (Get-Item $gzPath).Length
-                        if ($gzSize -gt 95MB) {
-                            Remove-Item $gzPath -Force
-                            Write-SyncLog "Transcript $relative is too large even compressed ($([math]::Round($gzSize / 1MB)) MB); not copied."
-                        } else {
-                            if (Test-Path $plainPath) { Remove-Item $plainPath -Force } # superseded by the compressed copy
-                            Write-SyncLog "Transcript $relative is $([math]::Round($_.Length / 1MB)) MB: stored compressed ($([math]::Round($gzSize / 1MB, 1)) MB)."
-                        }
+                        $parts = Save-TranscriptParts $_ $transcripts $relative
+                        if ($parts -gt 0) { Write-SyncLog "Transcript $relative is $([math]::Round($_.Length / 1MB)) MB: stored as $parts compressed parts." }
                     }
                 } else {
                     Copy-Item $_.FullName (Join-Path $transcripts $relative) -Force
@@ -215,24 +278,52 @@ function Get-PngWithoutText([string]$Source) {
     return $out.ToArray()
 }
 
-# Byte-level scan of binary files for sensitive ASCII / UTF-16 strings.
-function Find-SensitiveBytes([string]$Directory, [string[]]$Files, [string[]]$Needles) {
+# Byte-level scan for sensitive ASCII / UTF-16 strings; writes one line per hit to the pipeline.
+# Content the scan cannot read is refused rather than passed: zstd, gzip, xz, bzip2 and 7-Zip data (Blender saves
+# .blend files zstd-compressed, which hid a client folder name from the raw scan before M16). A zip archive is
+# opened and every entry is scanned the same way (nested zips too, up to three levels).
+function Find-SensitiveContent([byte[]]$Bytes, [string[]]$Needles, [string]$Label, [int]$Depth = 0) {
+    $head = if ($Bytes.Length -gt 0) { [BitConverter]::ToString($Bytes, 0, [math]::Min(6, $Bytes.Length)) } else { '' }
+    foreach ($magic in @('28-B5-2F-FD', '1F-8B', 'FD-37-7A-58-5A-00', '42-5A-68', '37-7A-BC-AF-27-1C')) {
+        if ($head.StartsWith($magic)) { "$Label (compressed: cannot be scanned)"; return }
+    }
+    if ($head.StartsWith('50-4B-03-04')) {
+        if ($Depth -ge 3) { "$Label (archive nested too deeply: not scanned)"; return }
+        try {
+            $zip = [IO.Compression.ZipArchive]::new([IO.MemoryStream]::new($Bytes, $false), [IO.Compression.ZipArchiveMode]::Read)
+            try {
+                foreach ($entry in $zip.Entries) {
+                    if ($entry.FullName.EndsWith('/')) { continue } # folder entry
+                    $entryBytes = New-Object IO.MemoryStream
+                    $entryStream = $entry.Open()
+                    try { $entryStream.CopyTo($entryBytes) } finally { $entryStream.Dispose() }
+                    Find-SensitiveContent $entryBytes.ToArray() $Needles "$Label > $($entry.FullName)" ($Depth + 1)
+                }
+            } finally { $zip.Dispose() }
+        } catch {
+            "$Label (archive could not be read: $($_.Exception.Message))"
+            return
+        }
+    }
+    # The raw bytes too: a zip's file names and stored entries, and every other binary.
     $latin1 = [Text.Encoding]::GetEncoding(28591)
-    $hits = @()
+    $text = $latin1.GetString($Bytes)
+    foreach ($needle in $Needles) {
+        $utf16 = $latin1.GetString([Text.Encoding]::Unicode.GetBytes($needle))
+        if ($text.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $text.IndexOf($utf16, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            "$Label (binary)"
+            return
+        }
+    }
+}
+
+function Find-SensitiveBytes([string]$Directory, [string[]]$Files, [string[]]$Needles) {
+    Add-Type -AssemblyName System.IO.Compression
     foreach ($file in $Files) {
         $path = Join-Path $Directory $file
         if (-not (Test-Path $path) -or $file -notmatch $binaryPattern) { continue }
-        $text = $latin1.GetString([IO.File]::ReadAllBytes($path))
-        foreach ($needle in $Needles) {
-            $ascii = $needle
-            $utf16 = $latin1.GetString([Text.Encoding]::Unicode.GetBytes($needle))
-            if ($text.IndexOf($ascii, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $text.IndexOf($utf16, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-                $hits += "$file (binary)"
-                break
-            }
-        }
+        Find-SensitiveContent ([IO.File]::ReadAllBytes($path)) $Needles $file
     }
-    return $hits
 }
 
 function Sync-Public($Config) {
@@ -324,14 +415,24 @@ function Sync-Public($Config) {
     # Publication gate: no session data, personal addresses, local/user paths, client folder names or credentials.
     $leaks = @($tracked | Where-Object { $_ -like 'Docs/ClaudeSession/*' -or $_ -like '.claude/*' })
     # Fragments are concatenated so this script does not trip its own gate.
-    $sensitive = @('[A-Za-z0-9._%+-]+@gmail\.com', ('Freelancer' + '\.com'), ('Quarry' + 'build'), ('MyAccount' + 'Analysis'), 'Users[\\/]+root')
+    $userNames = @(('ro' + 'ot'), (Split-Path -Leaf $env:USERPROFILE)) | Where-Object { $_ } | Select-Object -Unique
+    $sensitive = @('[A-Za-z0-9._%+-]+@gmail\.com', ('Freelancer' + '\.com'), ('Quarry' + 'build'), ('MyAccount' + 'Analysis')) +
+                 @($userNames | ForEach-Object { 'Users[\\/]+' + [regex]::Escape($_) + '\b' })
+    $leaks += @($tracked | Where-Object { $path = $_; $sensitive | Where-Object { $path -match $_ } } | ForEach-Object { "$_ (file path)" })
     $leaks += Find-SensitiveText $mirror $tracked $sensitive -CaseInsensitive
     $leaks += Find-SensitiveText $mirror $tracked $credentialPatterns
-    $leaks += Find-SensitiveBytes $mirror $tracked @(('Freelancer' + '.com'), ('Quarry' + 'build'), ('MyAccount' + 'Analysis'), ('@' + 'gmail.com'))
+    $needles = @(('Freelancer' + '.com'), ('Quarry' + 'build'), ('MyAccount' + 'Analysis'), ('@' + 'gmail.com')) +
+               @($userNames | ForEach-Object { ('Users\' + $_), ('Users/' + $_) })
+    $leaks += @(Find-SensitiveBytes $mirror $tracked $needles)
     if ($leaks) {
         Invoke-Git @('reset', '-q') $mirror | Out-Null
         Write-SyncLog ("Public mirror NOT published (sensitive content found): " + (($leaks | Select-Object -First 10) -join '; '))
         return 2
+    }
+    if ($CheckPublicOnly) {
+        Invoke-Git @('reset', '-q') $mirror | Out-Null
+        Write-SyncLog "Public mirror check passed: $($tracked.Count) files, nothing sensitive found (check only: not committed or pushed)."
+        return 0
     }
 
     $staged = (Invoke-Git @('diff', '--cached', '--name-only') $mirror).Output -split "`n" | Where-Object { $_ }
@@ -377,6 +478,7 @@ try {
 
 try {
     $config = Get-Content -Raw (Join-Path $PSScriptRoot 'sync.config.json') | ConvertFrom-Json
+    if ($CheckPublicOnly) { exit (Sync-Public $config) }
     $privateResult = Sync-Private $config
     if ($privateResult -eq 2) { exit 2 } # credential found: publish nothing anywhere
     $publicResult = Sync-Public $config
