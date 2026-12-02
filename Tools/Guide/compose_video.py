@@ -26,6 +26,12 @@ WORK = ROOT / "Saved" / "VideoGuide"
 OUT_DIR = ROOT / "Docs" / "Guide"
 OUT_VIDEO = OUT_DIR / "RealisticUniverseExplorer_VideoGuide.mp4"
 OUT_SRT = OUT_DIR / "RealisticUniverseExplorer_VideoGuide.srt"
+# Animated preview for the repository README (GitHub plays GIFs inline, not videos): short clips of the finished
+# video, as (chapter id, seconds into the chapter, length in seconds). --preview-only rebuilds just this file.
+OUT_PREVIEW = OUT_DIR / "RealisticUniverseExplorer_VideoGuide_preview.gif"
+PREVIEW = [("title", 2.0, 2.5), ("fly_mars", 0.9, 3.5), ("fly_saturn", 0.5, 3.0), ("system_map", 1.3, 2.5),
+           ("ship_enter", 3.3, 3.5), ("landing", 0.7, 4.0), ("free_walk", 4.7, 4.0), ("galaxy_map", 2.0, 3.5)]
+PREVIEW_WIDTH, PREVIEW_FPS = 640, 10
 W, H, BAND = 1280, 720, 100  # two 24 px subtitle lines under the chapter row (80 px clipped the second line)
 AMBER = (255, 196, 61)
 INK = (14, 18, 32)
@@ -222,7 +228,27 @@ def srt_time(seconds):
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
 
 
+def write_preview(plan):
+    """Cuts the PREVIEW clips out of the finished MP4 into a palette GIF (ffmpeg palettegen / paletteuse)."""
+    starts = {segment["id"]: (start, duration) for segment, _, start, duration, _, _ in plan}
+    chains, labels = [], []
+    for index, (chapter, offset, length) in enumerate(PREVIEW):
+        start, duration = starts[chapter]
+        begin = start + min(offset, max(duration - length, 0.0))
+        chains.append(f"[0:v]trim=start={begin:.3f}:end={begin + length:.3f},setpts=PTS-STARTPTS[c{index}]")
+        labels.append(f"[c{index}]")
+    graph = (";".join(chains) + ";" + "".join(labels) + f"concat=n={len(PREVIEW)}:v=1:a=0,fps={PREVIEW_FPS},"
+             f"scale={PREVIEW_WIDTH}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];"
+             "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+    command = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(OUT_VIDEO), "-filter_complex", graph, str(OUT_PREVIEW)]
+    if subprocess.run(command).returncode != 0:
+        raise SystemExit("ffmpeg failed (preview)")
+    seconds = sum(length for _, _, length in PREVIEW)
+    print(f"Wrote {OUT_PREVIEW.relative_to(ROOT)} ({seconds:.1f} s, {OUT_PREVIEW.stat().st_size / 1e6:.1f} MB)")
+
+
 def main():
+    preview_only = "--preview-only" in sys.argv[1:]
     script = json.loads(SCRIPT.read_text(encoding="utf-8"))
     timing = {s["id"]: s for s in json.loads((WORK / "timing.json").read_text(encoding="utf-8-sig"))["segments"]}
     fps = int(script["fps"])
@@ -249,6 +275,11 @@ def main():
         plan.append((segment, files, t, duration, lead, narration))
         t += duration
     total = t
+    if preview_only:
+        if not OUT_VIDEO.is_file():
+            raise SystemExit(f"{OUT_VIDEO.relative_to(ROOT)} not found: run without --preview-only first")
+        write_preview(plan)
+        return 0
 
     # Audio track.
     audio = numpy.zeros(int(math.ceil(total * SAMPLE_RATE)) + SAMPLE_RATE, dtype=numpy.int32)
@@ -323,6 +354,8 @@ def main():
     if encoder.wait() != 0:
         raise SystemExit("ffmpeg failed")
     print(f"Wrote {OUT_VIDEO.relative_to(ROOT)} ({written} frames, {total:.1f} s, {OUT_VIDEO.stat().st_size / 1e6:.1f} MB) and {OUT_SRT.relative_to(ROOT)}")
+    write_preview(plan)
+    return 0
 
 
 if __name__ == "__main__":

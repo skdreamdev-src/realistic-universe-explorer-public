@@ -13,5 +13,7 @@ The narrated video guide `Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4` (
    - `-RenderOffScreen` renders without a visible window. Otherwise, minimising the window or locking the remote session stops the drawing, and frames go missing while the tour carries on.
    - The tour starts at the full moon of 2024-04-23, so the landing site is sunlit. It changes settings only in a scratch file.
 4. **Composing:** `python -I Tools\Guide\compose_video.py` adds the overlays, the caption band (chapter name and subtitles) and the title and quick-reference cards. It mixes the narration and encodes H.264 + AAC with ffmpeg (on PATH).
+   - It then cuts the animated preview `Docs/Guide/RealisticUniverseExplorer_VideoGuide_preview.gif` from the finished video (clips listed in `PREVIEW`). The repository README shows it, because GitHub plays GIFs inline but not videos.
+   - `python -I Tools\Guide\compose_video.py --preview-only` rebuilds just the preview.
 
 After a change to the user interface, run steps 3 and 4 again. After a change to the narration, run all steps. The intermediate files in `Saved/VideoGuide/` (about 3 GB of frames) can be deleted afterwards.
