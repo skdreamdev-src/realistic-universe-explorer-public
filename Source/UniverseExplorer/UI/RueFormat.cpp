@@ -61,13 +61,21 @@ FString Rue::Format::Scientific(double Value, const TCHAR* Unit, int32 Significa
 	{
 		return FString::Printf(TEXT("0 %s"), Unit);
 	}
-	const int32 Exponent = FMath::FloorToInt(FMath::LogX(10.0, FMath::Abs(Value)));
-	const double Mantissa = Value / FMath::Pow(10.0, static_cast<double>(Exponent));
-	if (Exponent >= -3 && Exponent <= 4)
+	const int32 Digits = FMath::Max(1, SignificantDigits);
+	// Mantissa and exponent of the value rounded to the shown digits, by the C runtime: 999.7 at three digits is
+	// 1.00 x 10^3, and the mantissa never reads 10 (a floored log10 is one too low for values that round up and for
+	// some exact powers of ten).
+	const FString Rounded = FString::Printf(TEXT("%.*e"), Digits - 1, Value); // e.g. "3.99e+04"
+	int32 ExponentAt = INDEX_NONE;
+	Rounded.FindLastChar(TEXT('e'), ExponentAt);
+	const int32 Exponent = FCString::Atoi(*Rounded.RightChop(ExponentAt + 1)); // "+04" -> 4
+	// Plain digits only below 10^Digits, where %g prints them fixed-point (from there on it switches to "3.99e+04"),
+	// and with at most five digits before the point.
+	if (Exponent >= -3 && Exponent < FMath::Min(Digits, 5))
 	{
-		return FString::Printf(TEXT("%.*g %s"), SignificantDigits, Value, Unit);
+		return FString::Printf(TEXT("%.*g %s"), Digits, Value, Unit);
 	}
-	return FString::Printf(TEXT("%.*f × 10^%d %s"), FMath::Max(0, SignificantDigits - 1), Mantissa, Exponent, Unit);
+	return FString::Printf(TEXT("%s × 10^%d %s"), *Rounded.Left(ExponentAt), Exponent, Unit);
 }
 
 FString Rue::Format::Duration(double Seconds)

@@ -10,6 +10,11 @@ public class UniverseExplorer : ModuleRules
 		// unity batching changes, and missing includes are caught (include-what-you-use).
 		bUseUnity = false;
 
+		// IEEE floating point (/fp:precise) for every target. UBT 5.8 promotes only Editor and Program targets to precise
+		// semantics; Game targets default to /fp:fast, which folds away the clock's double-double sum (ADR-006) and would make
+		// packaged builds compute differently from the editor build the numerical tests run in.
+		FPSemantics = FPSemanticsMode.Precise;
+
 		// Module-root-relative includes, e.g. #include "Core/RueObjectId.h".
 		PublicIncludePaths.Add(ModuleDirectory);
 

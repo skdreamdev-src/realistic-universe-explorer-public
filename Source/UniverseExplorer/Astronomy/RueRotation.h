@@ -4,9 +4,12 @@
 #include "Astronomy/RueCelestialBody.h"
 
 /**
- * Body orientation from the IAU WGCCRE model, linear terms only (TIME_GRAVITY_AND_ROTATION.md).
- * Body-fixed frame: +Z is the north pole (IAU convention: the pole on the north side of the
- * invariable plane), +X is the prime meridian. Positive rotation rate = prograde about +Z.
+ * Body orientation from the IAU WGCCRE model: linear terms plus the periodic terms
+ * (TIME_GRAVITY_AND_ROTATION.md). Body-fixed frame: +Z is the north pole (IAU convention: the pole
+ * on the north side of the invariable plane), +X is the prime meridian. Positive rotation rate =
+ * prograde about +Z. Outside the model's validity span (when given) the linear pole terms are held
+ * at the span's edges, so the pole's mean direction stays where it is there; W and the periodic terms
+ * keep running. IsWithinValidity reports such times.
  */
 namespace Rue::Rotation
 {
@@ -27,6 +30,13 @@ namespace Rue::Rotation
 
 	/** Rotation taking body-fixed coordinates to ecliptic-J2000 coordinates. */
 	UNIVERSEEXPLORER_API FQuat4d BodyFixedToEclipticJ2000(const FRueRotationElements& Rotation, double TimeSecondsSinceJ2000);
+
+	/**
+	 * True when T lies inside the rotation model's validity span (or no span is given). Outside it the linear pole
+	 * terms are held at the span's edges (the periodic terms keep running), so long-term precession of the pole is
+	 * not modelled there and an axial tilt derived from the pole is approximate.
+	 */
+	UNIVERSEEXPLORER_API bool IsWithinValidity(const FRueRotationElements& Rotation, double TimeSecondsSinceJ2000);
 
 	/** Sidereal rotation period, s (0 when the body does not rotate). */
 	UNIVERSEEXPLORER_API double SiderealPeriodS(const FRueRotationElements& Rotation);

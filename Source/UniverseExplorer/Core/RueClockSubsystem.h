@@ -24,6 +24,7 @@ class UNIVERSEEXPLORER_API URueClockSubsystem : public UWorldSubsystem
 
 public:
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnTimeDiscontinuity, double /*NewSecondsSinceJ2000*/);
+	DECLARE_MULTICAST_DELEGATE(FOnClockTicked);
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
@@ -40,12 +41,19 @@ public:
 	/** Broadcast when time jumps (set, reset, limit reached) rather than flowing. */
 	FOnTimeDiscontinuity OnTimeDiscontinuity;
 
+	/**
+	 * Broadcast once per world tick right after the clock's step (also while the clock is paused), before any actor ticks.
+	 * Input handlers run in the player controller's tick: a listener that places things from the states (the camera pawn)
+	 * brings them to the frame's time here, so those handlers never read the previous frame's pose.
+	 */
+	FOnClockTicked OnClockTicked;
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
 	void HandleResult(const TCHAR* Context, ERueClockResult Result);
-	/** Advances the clock by the world's (clamped, dilated) frame time; not called while the world is paused. */
+	/** Advances the clock by the world's (clamped, dilated) frame time, then broadcasts OnClockTicked; not called while the world is paused. */
 	void HandlePreActorTick(UWorld* TickedWorld, ELevelTick TickType, float DeltaSeconds);
 
 	FRueSimulationClock Clock;

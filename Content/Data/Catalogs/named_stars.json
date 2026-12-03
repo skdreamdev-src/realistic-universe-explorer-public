@@ -6,7 +6,7 @@
   "epoch": "J1991.25 (Hipparcos positions, ICRS; proper motion applied at runtime)",
   "generator": {
     "script": "Tools/Data/build_m8_data.py",
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "source": {
     "sourceName": "Hipparcos Catalogue (ESA 1997) and IAU Catalog of Star Names",
@@ -1741,7 +1741,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "umi"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -5766,7 +5767,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -5826,7 +5828,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6130,7 +6133,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6251,7 +6255,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6372,7 +6377,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6432,7 +6438,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6553,7 +6560,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6674,7 +6682,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6734,7 +6743,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cmi"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -6916,7 +6926,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cmi"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -7525,7 +7536,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -8073,7 +8085,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -8133,7 +8146,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -8559,7 +8573,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9107,7 +9122,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9228,7 +9244,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9288,7 +9305,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "lmi"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9348,7 +9366,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9469,7 +9488,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9529,7 +9549,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9711,7 +9732,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -9893,7 +9915,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -10075,7 +10098,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -10318,7 +10342,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -10744,7 +10769,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cvn"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -10926,7 +10952,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cvn"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -11108,7 +11135,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -11290,7 +11318,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cvn"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -11472,7 +11501,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -11593,7 +11623,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -11714,7 +11745,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "uma"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -12689,7 +12721,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "umi"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -12993,7 +13026,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "umi"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -13175,7 +13209,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "crb"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -13235,7 +13270,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "crb"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -14393,7 +14429,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "tra"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -15185,7 +15222,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "umi"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -16770,7 +16808,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "cra"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",
@@ -20124,7 +20163,8 @@
       "tags": [
         "star",
         "named-star",
-        "hipparcos"
+        "hipparcos",
+        "psa"
       ],
       "source": {
         "sourceName": "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)",

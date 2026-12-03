@@ -19,6 +19,7 @@
 #include "Save/RueExplorationState.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 #include "UI/RueInspectorModel.h"
 
 namespace
@@ -87,6 +88,10 @@ bool FRueProceduralScenarioTest::RunTest(const FString& Parameters)
 {
 	const FProcContext Context = FProcContext::Get();
 	if (!TestTrue(TEXT("game world, controller and subsystems"), Context.IsValid()))
+	{
+		return false;
+	}
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("procedural"))))
 	{
 		return false;
 	}
@@ -166,6 +171,7 @@ bool FRueProceduralScenarioTest::RunTest(const FString& Parameters)
 		const FProcContext C = FProcContext::Get();
 		Test->TestTrue(TEXT("back to Sol"), C.IsValid() && C.Controller->ReturnToSol());
 		DeleteProceduralSlot();
+		Rue::Tests::EndRuntimeScenario(TEXT("procedural"));
 		return true;
 	}));
 	return true;

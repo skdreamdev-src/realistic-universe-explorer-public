@@ -3,12 +3,15 @@
 #include "Astronomy/RueCoordinateFrames.h"
 #include "Astronomy/RueUnits.h"
 #include "Camera/CameraComponent.h"
+#include "Core/RueClockSubsystem.h"
 #include "Core/RueUniverseSubsystem.h"
+#include "Core/RueUserSettings.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Rendering/RueGalaxyView.h"
 #include "Rendering/RueScaledSpace.h"
+#include "Rendering/RueSpacecraftView.h"
 #include "Simulation/RueSimulationSubsystem.h"
 
 namespace
@@ -20,6 +23,14 @@ namespace
 	// a walking pace around a parked ship (with the 100 m floor above it never went below 60 m/s).
 	constexpr double MinFreeSpeedDistanceM = 5.0;
 	constexpr double MaxCameraDistanceM = 1.0e24; // ~100 million ly: beyond the Virgo cluster (M7)
+	// Saved views hold the camera's offset from its anchor: up to the camera's range (the orbit zoom's, from a focus that is
+	// itself within that range of the origin; free flight's, from the origin) plus the anchor's own distance.
+	static_assert(2.0 * MaxCameraDistanceM <= Rue::Save::MaxViewDistanceM, "saved views must reach as far as the camera goes");
+	/** Within this many radii of a body's centre (0.2 radii of its surface) the free camera stands on the body: it turns with it,
+	 * its up axis is the local vertical, it stays above the terrain, and its saved views are body-fixed. */
+	constexpr double NearSurfaceRadii = 1.2;
+	/** |Look . Up| above which the rendered view takes its roll from ecliptic north (ApplyViewRotation): within 0.81 degrees of the vertical. */
+	constexpr double NearVerticalCos = 0.9999;
 	/** Ship rotation request per pixel of mouse movement in one frame (mouse steering). */
 	constexpr double ShipMouseGain = 0.08;
 	/** The chase camera looks at a point this far ahead of the ship (m). */
@@ -63,6 +74,67 @@ namespace
 	{
 		return Phase == ERueSavedShipPhase::Landed ? ERueShipPhase::Landed : (Phase == ERueSavedShipPhase::Landing ? ERueShipPhase::Landing : ERueShipPhase::Flying);
 	}
+
+	bool IsNearSurface(const FVector3d& OffsetFromCentreM, double RadiusM)
+	{
+		return RadiusM > 0.0 && OffsetFromCentreM.Size() < NearSurfaceRadii * RadiusM;
+	}
+
+	/** Camera axis of the rendered view in domain axes (Unreal -> domain: Y flips). */
+	FVector3d ToDomainAxes(const FVector& UnrealAxis)
+	{
+		return FVector3d(UnrealAxis.X, -UnrealAxis.Y, UnrealAxis.Z);
+	}
+}
+
+FVector3d Rue::Camera::StepFreeLook(const FVector3d& Look, const FVector3d& Up, const FVector3d& ScreenUp, double YawRad, double PitchRad)
+{
+	// GetSafeNormal passes NaN through (its size tests are false for NaN), so finiteness is checked on the normals.
+	const FVector3d UpAxis = Up.GetSafeNormal();
+	const FVector3d LookAxis = Look.GetSafeNormal();
+	if (UpAxis.IsZero() || LookAxis.IsZero() || !Rue::Coordinates::IsFinite(UpAxis) || !Rue::Coordinates::IsFinite(LookAxis)
+		|| !FMath::IsFinite(YawRad) || !FMath::IsFinite(PitchRad))
+	{
+		return Look;
+	}
+	const double SinElevation = FMath::Clamp(LookAxis.Dot(UpAxis), -1.0, 1.0);
+	FVector3d Heading = LookAxis - UpAxis * SinElevation;
+	if (FMath::Abs(SinElevation) > NearVerticalCos)
+	{
+		// (Almost) straight down or up: the view's own heading is lost in rounding (after Tab from a close orbit it is exactly
+		// vertical). Tilt towards the top of the screen when looking down, towards its bottom when looking up.
+		Heading = (ScreenUp - UpAxis * ScreenUp.Dot(UpAxis)) * (SinElevation < 0.0 ? 1.0 : -1.0);
+	}
+	Heading = Heading.GetSafeNormal();
+	if (Heading.IsZero() || !Rue::Coordinates::IsFinite(Heading))
+	{
+		// No usable screen axis either (along the vertical, or not finite): any horizontal direction.
+		Heading = UpAxis.Cross(FMath::Abs(UpAxis.X) < 0.9 ? FVector3d(1.0, 0.0, 0.0) : FVector3d(0.0, 1.0, 0.0)).GetSafeNormal();
+	}
+	Heading = FQuat4d(UpAxis, YawRad).RotateVector(Heading);
+	// Clamped to the limit, but never pushed further beyond it: a view outside the limit can always tilt back towards it.
+	const double Elevation = FMath::Asin(SinElevation);
+	const double NewElevation = FMath::Clamp(Elevation + PitchRad, FMath::Min(-MaxFreeLookElevationRad, Elevation), FMath::Max(MaxFreeLookElevationRad, Elevation));
+	return (Heading * FMath::Cos(NewElevation) + UpAxis * FMath::Sin(NewElevation)).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, LookAxis);
+}
+
+double Rue::Camera::WrapAngleRad(double AngleRad)
+{
+	if (!FMath::IsFinite(AngleRad))
+	{
+		return 0.0;
+	}
+	// fmod is exact and constant-time; the result lies in (-2 pi, 2 pi).
+	double Wrapped = FMath::Fmod(AngleRad, UE_DOUBLE_TWO_PI);
+	if (Wrapped > UE_DOUBLE_PI)
+	{
+		Wrapped -= UE_DOUBLE_TWO_PI;
+	}
+	else if (Wrapped < -UE_DOUBLE_PI)
+	{
+		Wrapped += UE_DOUBLE_TWO_PI;
+	}
+	return Wrapped;
 }
 
 ARueExplorerPawn::ARueExplorerPawn()
@@ -80,6 +152,42 @@ void ARueExplorerPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	SetActorLocation(FVector::ZeroVector);
+	if (URueClockSubsystem* Clock = GetWorld() ? GetWorld()->GetSubsystem<URueClockSubsystem>() : nullptr)
+	{
+		ClockTickedHandle = Clock->OnClockTicked.AddUObject(this, &ARueExplorerPawn::HandleClockTicked);
+	}
+}
+
+void ARueExplorerPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (URueClockSubsystem* Clock = GetWorld() ? GetWorld()->GetSubsystem<URueClockSubsystem>() : nullptr)
+	{
+		Clock->OnClockTicked.Remove(ClockTickedHandle);
+	}
+	ClockTickedHandle.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ARueExplorerPawn::HandleClockTicked()
+{
+	if (bTransitioning)
+	{
+		return; // the flight places the camera in Tick; the anchor recorded there still belongs to the camera's pose
+	}
+	switch (CameraMode)
+	{
+	case ERueCameraMode::Orbit:
+		UpdateOrbitCamera();
+		break;
+	case ERueCameraMode::Ship:
+		UpdateShipCamera();
+		break;
+	case ERueCameraMode::Free:
+		CarryWithFreeAnchor();
+		ApplyViewRotation(FreeLookDirection.GetSafeNormal(), FreeCameraUp(CameraPositionM));
+		break;
+	}
+	RecordFreeAnchor();
 }
 
 URueUniverseSubsystem* ARueExplorerPawn::GetUniverse() const
@@ -127,8 +235,24 @@ double ARueExplorerPawn::MinimumDistanceM(const FRueObjectId& Id, double RadiusM
 	const URueUniverseSubsystem* Universe = GetUniverse();
 	// Galaxies and nebulae can be entered; catalog stars (M8) keep a body-like stand-off.
 	const FRueCelestialBodyRecord* Record = Universe ? Universe->GetGalaxyCatalog().FindById(Id) : nullptr;
-	const bool bExtended = Record && Record->ObjectType != ERueObjectType::Star;
-	return bExtended ? RadiusM * 1.0e-3 : RadiusM * Factor;
+	if (Record && Record->ObjectType != ERueObjectType::Star)
+	{
+		return RadiusM * 1.0e-3;
+	}
+	// F28: a body of the loaded system is drawn as its triaxial ellipsoid, single-sided: the orbit camera stays outside its
+	// largest semi-axis, not only outside the mean sphere (Jupiter's 1.02 x mean radius lies 182 km inside its drawn
+	// equator, where the whole globe was culled). GetBodyState, the comfortable distance and the altitude keep the mean radius.
+	if (URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr)
+	{
+		const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
+		const int32 Index = Ephemeris.FindIndex(Id);
+		if (Index != INDEX_NONE && Ephemeris.GetRecord(Index).Radii.IsSet())
+		{
+			const FRueRadii& Radii = *Ephemeris.GetRecord(Index).Radii;
+			RadiusM = FMath::Max(RadiusM, FMath::Max3(Radii.EquatorialAM, Radii.EquatorialBM, Radii.PolarM));
+		}
+	}
+	return RadiusM * Factor;
 }
 
 void ARueExplorerPawn::ShiftFrame(const FVector3d& DeltaM)
@@ -159,9 +283,8 @@ FVector3d ARueExplorerPawn::FreeCameraUp(const FVector3d& PositionM) const
 		const TArray<FRueBodyState>& States = Simulation->GetStates();
 		for (int32 Index = 0; Index < States.Num(); ++Index)
 		{
-			const double Radius = BodyRadiusM(Ephemeris.GetRecord(Index));
 			const FVector3d Offset = PositionM - States[Index].PositionM;
-			if (Radius > 0.0 && Offset.Size() < 1.2 * Radius)
+			if (IsNearSurface(Offset, BodyRadiusM(Ephemeris.GetRecord(Index))))
 			{
 				return Offset.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, 0.0, 1.0));
 			}
@@ -230,6 +353,10 @@ void ARueExplorerPawn::CarryWithFreeAnchor()
 	}
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
+	if (Simulation->GetEvaluationCount() == FreeAnchorEvaluation)
+	{
+		return; // the states have not changed since the anchor was recorded: already carried (HandleClockTicked)
+	}
 
 	// Carry the camera with its anchor's motion since the camera was placed (and its spin, close to the surface).
 	const int32 Previous = Ephemeris.FindIndex(FreeAnchorId);
@@ -237,8 +364,7 @@ void ARueExplorerPawn::CarryWithFreeAnchor()
 	{
 		const FRueBodyState& State = States[Previous];
 		FVector3d Offset = CameraPositionM - FreeAnchorPositionM;
-		const double Radius = BodyRadiusM(Ephemeris.GetRecord(Previous));
-		if (Radius > 0.0 && Offset.Size() < 1.2 * Radius)
+		if (IsNearSurface(Offset, BodyRadiusM(Ephemeris.GetRecord(Previous))))
 		{
 			const FQuat4d Turn = (State.BodyToEcliptic * FreeAnchorOrientation.Inverse()).GetNormalized();
 			Offset = Turn.RotateVector(Offset);
@@ -267,7 +393,7 @@ void ARueExplorerPawn::KeepFreeCameraAboveSurface()
 		const double Radius = BodyRadiusM(Ephemeris.GetRecord(Index));
 		const FVector3d Offset = CameraPositionM - States[Index].PositionM;
 		const double Distance = Offset.Size();
-		if (Radius <= 0.0 || Distance >= 1.2 * Radius || Distance <= UE_DOUBLE_SMALL_NUMBER)
+		if (!IsNearSurface(Offset, Radius) || Distance <= UE_DOUBLE_SMALL_NUMBER)
 		{
 			continue;
 		}
@@ -315,6 +441,7 @@ void ARueExplorerPawn::RecordFreeAnchor()
 	FreeAnchorId = Ephemeris.GetRecord(Nearest).Id;
 	FreeAnchorPositionM = States[Nearest].PositionM;
 	FreeAnchorOrientation = States[Nearest].BodyToEcliptic;
+	FreeAnchorEvaluation = Simulation->GetEvaluationCount();
 }
 
 FRueObjectId ARueExplorerPawn::FindNearestBodyId() const
@@ -386,7 +513,7 @@ void ARueExplorerPawn::ApplyViewRotation(const FVector3d& LookDirectionDomain, c
 	{
 		return;
 	}
-	if (Up.IsNearlyZero() || FMath::Abs(Look.Dot(Up)) > 0.9999)
+	if (Up.IsNearlyZero() || FMath::Abs(Look.Dot(Up)) > NearVerticalCos)
 	{
 		Up = FVector3d(0.0, 0.0, 1.0); // ecliptic north (+Z is identical in both axis conventions)
 	}
@@ -417,7 +544,7 @@ void ARueExplorerPawn::SnapToFocus(const FRueObjectId& Id, double DistanceM, dou
 {
 	FocusId = Id;
 	OrbitDistanceM = DistanceM > 0.0 ? DistanceM : ComfortableDistanceM(Id);
-	OrbitAzimuthRad = AzimuthRad;
+	OrbitAzimuthRad = Rue::Camera::WrapAngleRad(AzimuthRad);
 	OrbitElevationRad = FMath::Clamp(ElevationRad, MinElevationRad, MaxElevationRad);
 	bTransitioning = false;
 	CameraMode = ERueCameraMode::Orbit;
@@ -431,22 +558,37 @@ void ARueExplorerPawn::SetCameraMode(ERueCameraMode Mode)
 		EnterShip();
 		return;
 	}
+	if (Mode == ERueCameraMode::Free && bTransitioning)
+	{
+		// Tab during a fly-to ends the flight where it is: free flight starts from this pose and view (the flight's own
+		// branch of Tick would otherwise keep flying), and a later Tab orbits the body that was being flown to.
+		bTransitioning = false;
+		FocusId = TransitionTargetId;
+	}
 	if (Mode == ERueCameraMode::Free && CameraMode != ERueCameraMode::Free)
 	{
 		FreeLookDirection = GetViewDirectionDomain();
 	}
-	if (Mode == ERueCameraMode::Orbit && CameraMode != ERueCameraMode::Orbit && FocusId.IsValid())
+	if (Mode == ERueCameraMode::Orbit && CameraMode != ERueCameraMode::Orbit)
 	{
-		// Re-derive orbit coordinates around the focus from the current position.
+		// Re-derive orbit coordinates around the focus from the current position. After a seamless system entry in free
+		// flight (M7) the focus can be a body of the previous system: orbit the nearest body of this one instead. With
+		// nothing to orbit the mode stays as it is (an orbit camera without a focus would not move or respond).
 		FVector3d FocusPosition;
 		double Radius = 0.0;
-		if (GetBodyState(FocusId, FocusPosition, Radius))
+		if (!GetBodyState(FocusId, FocusPosition, Radius))
 		{
-			const FVector3d Offset = CameraPositionM - FocusPosition;
-			OrbitDistanceM = FMath::Max(Offset.Size(), MinimumDistanceM(FocusId, Radius, 1.05));
-			OrbitAzimuthRad = FMath::Atan2(Offset.Y, Offset.X);
-			OrbitElevationRad = FMath::Clamp(FMath::Asin(FMath::Clamp(Offset.Z / FMath::Max(Offset.Size(), 1.0), -1.0, 1.0)), MinElevationRad, MaxElevationRad);
+			const FRueObjectId Nearest = FindNearestBodyId();
+			if (!GetBodyState(Nearest, FocusPosition, Radius))
+			{
+				return;
+			}
+			FocusId = Nearest;
 		}
+		const FVector3d Offset = CameraPositionM - FocusPosition;
+		OrbitDistanceM = FMath::Max(Offset.Size(), MinimumDistanceM(FocusId, Radius, 1.05));
+		OrbitAzimuthRad = FMath::Atan2(Offset.Y, Offset.X);
+		OrbitElevationRad = FMath::Clamp(FMath::Asin(FMath::Clamp(Offset.Z / FMath::Max(Offset.Size(), 1.0), -1.0, 1.0)), MinElevationRad, MaxElevationRad);
 	}
 	CameraMode = Mode;
 }
@@ -465,23 +607,16 @@ void ARueExplorerPawn::AddLookInput(const FVector2D& DeltaPixels)
 	}
 	else if (CameraMode == ERueCameraMode::Orbit)
 	{
-		OrbitAzimuthRad -= DeltaPixels.X * LookSensitivity;
+		OrbitAzimuthRad = Rue::Camera::WrapAngleRad(OrbitAzimuthRad - DeltaPixels.X * LookSensitivity);
 		OrbitElevationRad = FMath::Clamp(OrbitElevationRad - DeltaPixels.Y * LookSensitivity, MinElevationRad, MaxElevationRad);
 	}
 	else
 	{
-		// Yaw about the free camera's up (the local vertical near a surface, else ecliptic north), pitch about its right axis.
-		const FVector3d Up = FreeCameraUp(CameraPositionM);
-		FVector3d Look = FreeLookDirection.GetSafeNormal();
-		Look = FQuat4d(Up, -DeltaPixels.X * LookSensitivity).RotateVector(Look);
-		const FVector3d Right = Look.Cross(Up).GetSafeNormal();
-		// Rotating Forward about Right by +angle tilts it towards Up, so mouse-up (Y > 0) looks up.
-		const FVector3d Pitched = FQuat4d(Right, DeltaPixels.Y * LookSensitivity).RotateVector(Look);
-		if (FMath::Abs(Pitched.Dot(Up)) < 0.995)
-		{
-			Look = Pitched;
-		}
-		FreeLookDirection = Look;
+		// Yaw about the free camera's up (the local vertical near a surface, else ecliptic north), pitch towards it: mouse-right
+		// (X > 0) turns right, mouse-up (Y > 0) looks up. A view straight down or up (Tab from a close orbit, the system map)
+		// tilts away from the vertical too, towards the top of the screen.
+		FreeLookDirection = Rue::Camera::StepFreeLook(FreeLookDirection, FreeCameraUp(CameraPositionM), ToDomainAxes(Camera->GetUpVector()),
+			-DeltaPixels.X * LookSensitivity, DeltaPixels.Y * LookSensitivity);
 	}
 }
 
@@ -568,10 +703,11 @@ bool ARueExplorerPawn::EnterShip(FString* OutMessage)
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
 
-	// M15: near a parked ship (within 100 km), V gets back into it instead of launching a new one.
+	// M15: near a parked ship (within 100 km), V gets back into it instead of launching a new one. F29: the range within
+	// which a parked ship also lights the scene (ARueSpacecraftView) is the same.
 	FVector3d ParkedM;
 	FQuat4d ParkedOrientation;
-	if (GetParkedShip(ParkedM, ParkedOrientation) && (ParkedM - CameraPositionM).Size() < 1.0e5)
+	if (GetParkedShip(ParkedM, ParkedOrientation) && (ParkedM - CameraPositionM).Size() < ARueSpacecraftView::ParkedShipLightRangeM)
 	{
 		CameraMode = ERueCameraMode::Ship;
 		FocusId = ShipReferenceId;
@@ -579,8 +715,10 @@ bool ARueExplorerPawn::EnterShip(FString* OutMessage)
 		UpdateShipCamera();
 		if (OutMessage)
 		{
+			// F74: the key that lifts off now, after any rebinding in the settings panel.
 			const int32 Reference = Ephemeris.FindIndex(ShipReferenceId);
-			*OutMessage = FString::Printf(TEXT("Back in your ship on %s. Press J to lift off."), Reference != INDEX_NONE ? *Ephemeris.GetRecord(Reference).Name : TEXT("the surface"));
+			*OutMessage = FString::Printf(TEXT("Back in your ship on %s. Press %s to lift off."), Reference != INDEX_NONE ? *Ephemeris.GetRecord(Reference).Name : TEXT("the surface"),
+				*URueUserSettingsSubsystem::GetOrDefault(GetGameInstance()).KeyName(TEXT("Land")));
 		}
 		return true;
 	}
@@ -650,7 +788,8 @@ FString ARueExplorerPawn::ToggleLanding()
 {
 	if (CameraMode != ERueCameraMode::Ship)
 	{
-		return TEXT("Landing needs the ship (V).");
+		// F74: the ship's key now, after any rebinding.
+		return FString::Printf(TEXT("Landing needs the ship (%s)."), *URueUserSettingsSubsystem::GetOrDefault(GetGameInstance()).KeyName(TEXT("ToggleShip")));
 	}
 	FRueFlightBody Body;
 	FVector3d BodyPosition;
@@ -791,8 +930,9 @@ FRueSavedView ARueExplorerPawn::CaptureView() const
 	FRueSavedView View;
 	View.SpeedMultiplier = FMath::Clamp(static_cast<double>(MoveSpeedMultiplier), 0.01, 100.0);
 	View.LookDirection = GetViewDirectionDomain().GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(-1.0, 0.0, 0.0));
-	View.OrbitDistanceM = FMath::Max(OrbitDistanceM, 1.0);
-	View.OrbitAzimuthRad = FMath::IsFinite(OrbitAzimuthRad) ? FMath::UnwindRadians(OrbitAzimuthRad) : 0.0;
+	// Free and ship views carry the last orbit parameters too: keep them within what a save may hold.
+	View.OrbitDistanceM = FMath::Clamp(OrbitDistanceM, 1.0, Rue::Save::MaxViewDistanceM);
+	View.OrbitAzimuthRad = Rue::Camera::WrapAngleRad(OrbitAzimuthRad);
 	View.OrbitElevationRad = FMath::Clamp(OrbitElevationRad, MinElevationRad, MaxElevationRad);
 
 	if (CameraMode == ERueCameraMode::Ship)
@@ -817,7 +957,50 @@ FRueSavedView ARueExplorerPawn::CaptureView() const
 	{
 		View.OffsetFromAnchorM = CameraPositionM - AnchorPosition;
 	}
+	// Near a surface the free camera turns with its anchor body (CarryWithFreeAnchor): store the view in that body's axes, so it
+	// comes back to the same place on the ground at any later time (the map's second M, a bookmark).
+	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+	if (!bOrbit && Simulation && IsNearSurface(View.OffsetFromAnchorM, Radius))
+	{
+		const int32 Index = Simulation->GetEphemeris().FindIndex(View.AnchorId);
+		const TArray<FRueBodyState>& States = Simulation->GetStates();
+		if (States.IsValidIndex(Index))
+		{
+			const FQuat4d ToBodyFixed = States[Index].BodyToEcliptic.Inverse();
+			View.OffsetFromAnchorM = ToBodyFixed.RotateVector(View.OffsetFromAnchorM);
+			View.LookDirection = ToBodyFixed.RotateVector(View.LookDirection).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(-1.0, 0.0, 0.0));
+			View.bBodyFixed = true;
+		}
+	}
 	return View;
+}
+
+bool ARueExplorerPawn::MakeOrbitViewOf(const FRueObjectId& Id, FRueSavedView& OutView) const
+{
+	FVector3d TargetPosition;
+	double Radius = 0.0;
+	if (!GetBodyState(Id, TargetPosition, Radius))
+	{
+		return false;
+	}
+	if (CameraMode == ERueCameraMode::Orbit && !bTransitioning && FocusId == Id)
+	{
+		OutView = CaptureView(); // already orbiting it: exactly this view
+		return true;
+	}
+	FRueSavedView View;
+	View.Mode = ERueSavedViewMode::Orbit;
+	View.AnchorId = Id;
+	View.SpeedMultiplier = FMath::Clamp(static_cast<double>(MoveSpeedMultiplier), 0.01, 100.0);
+	// As FocusOn would arrive: the comfortable distance, on the side approached from (the camera's side of the object).
+	const FVector3d ApproachDir = (CameraPositionM - TargetPosition).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(1.0, 0.0, 0.3).GetSafeNormal());
+	View.OrbitDistanceM = FMath::Clamp(ComfortableDistanceM(Id), 1.0, Rue::Save::MaxViewDistanceM);
+	View.OrbitAzimuthRad = FMath::Atan2(ApproachDir.Y, ApproachDir.X);
+	View.OrbitElevationRad = FMath::Clamp(FMath::Asin(FMath::Clamp(ApproachDir.Z, -1.0, 1.0)), MinElevationRad, MaxElevationRad);
+	View.OffsetFromAnchorM = OrbitOffset(View.OrbitDistanceM, View.OrbitAzimuthRad, View.OrbitElevationRad);
+	View.LookDirection = (-View.OffsetFromAnchorM).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(-1.0, 0.0, 0.0));
+	OutView = View;
+	return true;
 }
 
 bool ARueExplorerPawn::ApplyView(const FRueSavedView& View, FString* OutError)
@@ -842,15 +1025,31 @@ bool ARueExplorerPawn::ApplyView(const FRueSavedView& View, FString* OutError)
 		SnapToFocus(View.AnchorId, View.OrbitDistanceM, View.OrbitAzimuthRad, View.OrbitElevationRad);
 		break;
 	case ERueSavedViewMode::Free:
+	{
+		FVector3d Offset = View.OffsetFromAnchorM;
+		FVector3d Look = View.LookDirection;
+		URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+		if (View.bBodyFixed && Simulation)
+		{
+			// Stored in the anchor's body-fixed axes: placed with the body's orientation now (ecliptic axes when it has no state).
+			const int32 Index = Simulation->GetEphemeris().FindIndex(View.AnchorId);
+			const TArray<FRueBodyState>& States = Simulation->GetStates();
+			if (States.IsValidIndex(Index))
+			{
+				Offset = States[Index].BodyToEcliptic.RotateVector(Offset);
+				Look = States[Index].BodyToEcliptic.RotateVector(Look);
+			}
+		}
 		FocusId = View.AnchorId;
 		OrbitDistanceM = View.OrbitDistanceM;
-		OrbitAzimuthRad = View.OrbitAzimuthRad;
+		OrbitAzimuthRad = Rue::Camera::WrapAngleRad(View.OrbitAzimuthRad);
 		OrbitElevationRad = View.OrbitElevationRad;
-		CameraPositionM = AnchorPosition + View.OffsetFromAnchorM;
-		FreeLookDirection = View.LookDirection.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(-1.0, 0.0, 0.0));
+		CameraPositionM = AnchorPosition + Offset;
+		FreeLookDirection = Look.GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(-1.0, 0.0, 0.0));
 		CameraMode = ERueCameraMode::Free;
 		ApplyViewRotation(FreeLookDirection, FreeCameraUp(CameraPositionM));
 		break;
+	}
 	case ERueSavedViewMode::Ship:
 		Ship = FRueShipState();
 		Ship.PositionM = View.OffsetFromAnchorM;
@@ -878,6 +1077,9 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 
 	if (bTransitioning)
 	{
+		// Movement and steering input during a fly-to is dropped, not kept until the arrival (it would all apply in one frame).
+		PendingMove = FVector::ZeroVector;
+		PendingShipRotation = FVector3d::ZeroVector;
 		FVector3d TargetPosition;
 		double Radius = 0.0;
 		if (!GetBodyState(TransitionTargetId, TargetPosition, Radius))
@@ -927,15 +1129,27 @@ void ARueExplorerPawn::Tick(float DeltaSeconds)
 	}
 	else
 	{
-		CarryWithFreeAnchor();
+		CarryWithFreeAnchor(); // a clock change since HandleClockTicked (e.g. by a key); otherwise nothing to do
 		// Near a surface the free camera keeps a level horizon (local vertical); elsewhere ecliptic north is up.
 		const FVector3d Up = FreeCameraUp(CameraPositionM);
 		const FVector3d Forward = FreeLookDirection.GetSafeNormal();
-		const FVector3d Right = Forward.Cross(Up).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector3d(0.0, -1.0, 0.0));
+		// Looking straight down or up there is no horizontal right: strafe along the screen's right.
+		const FVector3d Right = Forward.Cross(Up).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, ToDomainAxes(Camera->GetRightVector()));
 		const double Speed = FMath::Max(NearestSurfaceDistanceM(CameraPositionM), MinFreeSpeedDistanceM) * 0.6 * MoveSpeedMultiplier * (bBoost ? 10.0 : 1.0);
 		// LocalDirection: X forward, Y right, Z up. In right-handed domain axes Forward x Up points right.
 		const FVector3d Move = Forward * PendingMove.X + Right * PendingMove.Y + Up * PendingMove.Z;
+		const double FromOriginBeforeM = CameraPositionM.Size();
 		CameraPositionM += Move * Speed * DeltaSeconds;
+		// Free flight does not carry the camera beyond the camera's range (MaxCameraDistanceM) of the system's origin, so every
+		// view it reaches can be saved and bookmarked. A camera already farther out (the orbit zoom's range is measured from the
+		// focus: an orbit zoomed out around a distant galaxy, then Tab) is not pulled in, which would jump the view; it only
+		// cannot fly further out.
+		const double FromOriginM = CameraPositionM.Size();
+		const double LimitM = FMath::Max(MaxCameraDistanceM, FromOriginBeforeM);
+		if (FMath::IsFinite(FromOriginM) && FMath::IsFinite(LimitM) && FromOriginM > LimitM)
+		{
+			CameraPositionM *= LimitM / FromOriginM;
+		}
 		KeepFreeCameraAboveSurface();
 		ApplyViewRotation(Forward, Up);
 	}

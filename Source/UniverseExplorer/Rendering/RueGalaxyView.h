@@ -15,6 +15,35 @@ class UMaterialInterface;
 class UStaticMesh;
 class URueUniverseSubsystem;
 
+/** Pure precision rules of the galaxy view (no world; unit-tested). */
+namespace Rue::GalaxyView
+{
+	/**
+	 * F55: a point sprite is a float offset from its layer's double-precision anchor, which M_RueGalaxyPoints adds in float
+	 * to the float anchor-to-camera vector (Rel = Anchor + Offset). Its direction error is about 6e-8 x (|camera - anchor|
+	 * + |offset|) / its distance. Sun-relative float offsets cannot resolve a catalogue star from a fly-to's stand-off (4
+	 * solar radii, 9e-8 pc): the real-sky layer is packed again around the camera once the camera is farther from the
+	 * anchor than this many times the nearest catalogue star's distance (error then about 1e-5 rad at most). From the Solar
+	 * System, whose nearest star is 1.3 pc away, the Sun stays the anchor.
+	 */
+	inline constexpr double CatalogAnchorReach = 100.0;
+	/** F55: the nearest catalogue star may move (proper motion since the layer was packed) this fraction of its distance (~1 px). */
+	inline constexpr double CatalogMaxRelativeDrift = 1.0e-3;
+
+	/** True when an anchor at AnchorPc is out of reach for a camera at CameraPc (CatalogAnchorReach); false for an unknown distance. */
+	UNIVERSEEXPLORER_API bool NeedsCatalogReanchor(const FVector3d& CameraPc, const FVector3d& AnchorPc, double NearestStarDistancePc);
+	/**
+	 * F55: the anchor of the real-sky layer for a camera at CameraPc, its nearest catalogue star NearestStarDistancePc away:
+	 * the Sun whenever it is within reach, so that from the Solar System the layer is packed exactly as before F55 whatever
+	 * stars were visited; else the current anchor while it is within reach; else the camera. True when that is not AnchorPc
+	 * (the layer must be packed again).
+	 */
+	UNIVERSEEXPLORER_API bool ChooseCatalogAnchor(const FVector3d& CameraPc, const FVector3d& AnchorPc, const FVector3d& SunPc, double NearestStarDistancePc,
+		FVector3d& OutAnchorPc);
+	/** True when the nearest catalogue star has moved too far from its packed position (CatalogMaxRelativeDrift). */
+	UNIVERSEEXPLORER_API bool NeedsCatalogRefresh(double NearestStarDriftPc, double NearestStarDistancePc);
+}
+
 /** A galaxy-scale object worth a HUD marker: a deep-sky object or a nearby / bright galaxy star. */
 struct FRueGalaxyMarker
 {
@@ -33,6 +62,8 @@ struct FRueGalaxyViewStats
 {
 	int32 Layers = 0;
 	int32 StarInstances = 0;
+	/** Sprites of the real-sky (Hipparcos catalogue) layer drawn this frame: its instances while it is visible, else 0 (also counted in StarInstances). */
+	int32 CatalogStarInstances = 0;
 	int32 ParticleInstances = 0;
 	/** Instances in visible layers this frame (after the deep-sky LOD and the debug toggle). */
 	int32 DrawnInstances = 0;
@@ -66,7 +97,7 @@ public:
 	const FRueGalaxyViewStats& GetStats() const { return Stats; }
 	/** True when the layers exist (data and generated assets were available). */
 	bool IsReady() const { return bReady; }
-	/** True when no band build is in flight and every band matches the camera's current cells. */
+	/** True when no band build is in flight and every band matches the camera's current cells, the visited star and the quality (F65). */
 	bool IsSettled() const;
 
 	/** Nearest generated galaxy star to the camera (refreshed 4 times a second); distance < 0 when none. */
@@ -86,10 +117,21 @@ public:
 	void SetEnhancedVisibility(bool bEnhanced);
 	bool IsEnhancedVisibility() const { return bEnhancedVisibility; }
 
-	/** M10: simulation time between proper-motion updates of the catalogue stars (0.1 yr: at most 0.7 arcsec for the fastest, HIP 57939). */
+	/**
+	 * M10: simulation time between proper-motion updates of the catalogue stars (0.1 yr: at most 0.7 arcsec for the fastest,
+	 * HIP 57939, seen from the Sun). F55: close to a star the layer is updated sooner (Rue::GalaxyView::CatalogMaxRelativeDrift).
+	 */
 	static constexpr double CatalogRepackSeconds = 0.1 * 365.25 * 86400.0;
 	/** Simulation time the catalogue stars are currently placed for (tests). */
 	double GetCatalogStarsTimeS() const { return CatalogStarsTimeS; }
+	/** F55 (tests): galactocentric anchor (pc) the catalogue stars are packed around; false without the real-sky layer. */
+	bool GetCatalogAnchorPc(FVector3d& OutAnchorPc) const;
+	/**
+	 * F55 (tests): the vector from a camera at CameraPc to catalogue star StarIndex (the star catalogue's order) as
+	 * M_RueGalaxyPoints forms it, in float: the layer's anchor-to-camera vector as Tick sends it plus the star's packed
+	 * offset (Unreal axes, pc); and the same vector from the double-precision positions. False without that star's sprite.
+	 */
+	bool GetCatalogStarSpriteVectorsPc(int32 StarIndex, const FVector3d& CameraPc, FVector3d& OutDrawnPc, FVector3d& OutTruePc) const;
 
 	/** Display gains (presentation only, disclosed in the UI): stars and nebulae vs galaxy-scale integrated light. */
 	float StarExposure = 25.0f;
@@ -148,6 +190,8 @@ private:
 	struct FBandBuild
 	{
 		int32 Band = INDEX_NONE;
+		/** F65: BandGeneration at launch (the visited star and the quality the build filtered with). */
+		uint32 Generation = 0;
 		FVector3d AnchorPc = FVector3d::ZeroVector;
 		FIntVector CameraCell = FIntVector::ZeroValue;
 		TArray<float> CustomData;
@@ -155,10 +199,17 @@ private:
 	};
 
 	bool CreateLayers();
-	/** M10: packs the catalogue stars at a simulation time (proper motion), offsets from the Sun. */
-	void PackCatalogStars(double SecondsSinceJ2000, TArray<float>& OutData) const;
-	/** M10: re-packs the catalogue layer when the date has moved on by more than CatalogRepackSeconds. */
-	void UpdateCatalogStars();
+	/**
+	 * M10: packs the catalogue stars at a simulation time (proper motion), as offsets from AnchorPc (F55: formed in
+	 * double, cast to float last), and their galactocentric positions (pc, instance order).
+	 */
+	void PackCatalogStars(double SecondsSinceJ2000, const FVector3d& AnchorPc, TArray<float>& OutData, TArray<FVector3d>& OutPositionsPc) const;
+	/**
+	 * Re-packs the catalogue layer when the date has moved on by more than CatalogRepackSeconds (M10), when the star
+	 * nearest the camera has moved too far since (F55: CatalogMaxRelativeDrift), around the camera once it comes close to
+	 * a catalogue star, and around the Sun again once it is back within the Sun's reach (F55: ChooseCatalogAnchor).
+	 */
+	void UpdateCatalogStars(const FVector3d& CameraPc);
 	FLayer& AddLayer(ELayerKind Kind, const FString& Name, float Exposure, float MinPixels, float MaxPixels);
 	void FillLayer(FLayer& Layer, const TArray<float>& CustomData);
 	void UpdateBands(const FVector3d& CameraPc);
@@ -186,6 +237,8 @@ private:
 	int32 CatalogLayer = INDEX_NONE;
 	double CatalogStarsTimeS = 0.0;
 	double NextCatalogCheckRealS = 0.0;
+	/** F55: galactocentric positions (pc) of the catalogue stars at CatalogStarsTimeS, in instance order. */
+	TArray<FVector3d> CatalogStarsPc;
 	/** M9: the Milky Way light layer and its full packed data (rebuilt with a stride at Low quality). */
 	int32 MilkyWayLayer = INDEX_NONE;
 	TArray<float> MilkyWayData;
@@ -202,6 +255,11 @@ private:
 	TArray<UE::Tasks::TTask<TSharedPtr<FBandBuild>>> PendingBuilds;
 	TArray<int32> PendingBands;
 	FString BuiltForActiveStar;
+	/**
+	 * F65: bumped whenever every band must be rebuilt (another visited star, another quality). A build launched before
+	 * still fills its layer when it lands, but does not count as built, so the band is launched again.
+	 */
+	uint32 BandGeneration = 0;
 
 	TArray<FRueGalaxyMarker> Markers;
 	double NextMarkerUpdateS = 0.0;

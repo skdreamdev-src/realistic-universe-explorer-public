@@ -33,7 +33,11 @@ public:
 	double Rayleigh(double Sigma);
 	/** Bernoulli trial. */
 	bool Chance(double Probability);
-	/** Poisson(Mean) truncated to [0, Max] (inverse transform over the renormalised CDF). */
+	/**
+	 * Poisson(Mean) truncated to [0, Max] (inverse transform over the renormalised CDF). Only the terms that can
+	 * change the total are tabulated (14 for Mean 0.3, 146 for Mean 63.999, rather than Max + 1), with the same draws
+	 * as the full table.
+	 */
 	int32 PoissonTruncated(double Mean, int32 Max);
 	/** Index drawn with probability proportional to Weights (all >= 0, sum > 0). */
 	int32 Weighted(TConstArrayView<double> Weights);

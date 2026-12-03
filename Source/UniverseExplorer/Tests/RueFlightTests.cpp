@@ -98,16 +98,16 @@ void FRueFlightSpec::Define()
 	{
 		const FRueFlightTuning Tuning;
 		const FRueFlightBody Body = MakeBody(EarthRadiusM);
+		// Assisted flight brakes before the ground whatever the speed setting (boost included), so a fast contact needs a ship
+		// arriving faster than it can stop: 2 km/s towards the surface from 50 m up, no input.
 		FRueShipState Fast;
-		Fast.PositionM = FVector3d(EarthRadiusM + 500.0, 0.0, 0.0);
+		Fast.PositionM = FVector3d(EarthRadiusM + 50.0, 0.0, 0.0);
+		Fast.VelocityMPerS = FVector3d(-2000.0, 0.0, 0.0);
 		Fast.Orientation = FQuat4d(FVector3d(0.0, 0.0, 1.0), UE_DOUBLE_PI); // nose towards the body centre
-		FRueShipInput Dive;
-		Dive.Translation = FVector3d(1.0, 0.0, 0.0);
-		Dive.bBoost = true;
 		ERueFlightEvent FirstEvent = ERueFlightEvent::None;
 		for (int32 Step = 0; Step < 600; ++Step)
 		{
-			const ERueFlightEvent Event = Rue::Flight::Step(Fast, Dive, Body, StepS);
+			const ERueFlightEvent Event = Rue::Flight::Step(Fast, FRueShipInput(), Body, StepS);
 			FirstEvent = FirstEvent == ERueFlightEvent::None ? Event : FirstEvent;
 			if (Fast.PositionM.Size() < EarthRadiusM + Tuning.ClearanceM - 1.0e-6)
 			{
@@ -115,8 +115,8 @@ void FRueFlightSpec::Define()
 				break;
 			}
 		}
-		// The first (fast) contact slides; pushing on afterwards at low speed may then settle the ship.
-		TestTrue(TEXT("fast dive: first contact is not a touchdown"), FirstEvent == ERueFlightEvent::SurfaceContact);
+		// The first (fast) contact slides; at rest on the surface afterwards the ship may then settle.
+		TestTrue(TEXT("fast arrival: first contact is not a touchdown"), FirstEvent == ERueFlightEvent::SurfaceContact);
 
 		FRueShipState Slow;
 		Slow.PositionM = FVector3d(0.0, 0.0, EarthRadiusM + 10.0); // ship up axis == local vertical
@@ -149,6 +149,9 @@ void FRueFlightSpec::Define()
 		TestTrue(TEXT("reaches the ground as a touchdown, not a hard contact"), Contact == ERueFlightEvent::Touchdown);
 		TestTrue(ValueMessage(TEXT("touchdown speed"), Ship.LastTouchdownSpeedMPerS, Tuning.MaxTouchdownSpeedMPerS), Ship.LastTouchdownSpeedMPerS <= Tuning.MaxTouchdownSpeedMPerS);
 		TestTrue(ValueMessage(TEXT("fastest speed below 1 km (m/s)"), FastestNearGround, 1000.0), FastestNearGround < 1000.0);
+		// It arrived nose down; landed, it stands on its gear like an autopilot landing (the hull is not buried nose first).
+		TestTrue(ValueMessage(TEXT("upright on the gear: ship +Z . local vertical"), Ship.Orientation.GetAxisZ().Dot(Ship.PositionM.GetSafeNormal()), 1.0),
+			Ship.Phase == ERueShipPhase::Landed && Ship.Orientation.GetAxisZ().Dot(Ship.PositionM.GetSafeNormal()) > 0.999);
 	});
 
 	It(TEXT("lands under the autopilot from 10 km on the Moon with a gentle touchdown (RUE-016)"), [this]()

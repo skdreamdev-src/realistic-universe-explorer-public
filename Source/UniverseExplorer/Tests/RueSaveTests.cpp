@@ -67,7 +67,7 @@ namespace
 	bool SameView(const FRueSavedView& A, const FRueSavedView& B)
 	{
 		return A.Mode == B.Mode && A.AnchorId == B.AnchorId && A.OffsetFromAnchorM == B.OffsetFromAnchorM && A.LookDirection == B.LookDirection
-			&& A.OrbitDistanceM == B.OrbitDistanceM && A.OrbitAzimuthRad == B.OrbitAzimuthRad && A.OrbitElevationRad == B.OrbitElevationRad
+			&& A.bBodyFixed == B.bBodyFixed && A.OrbitDistanceM == B.OrbitDistanceM && A.OrbitAzimuthRad == B.OrbitAzimuthRad && A.OrbitElevationRad == B.OrbitElevationRad
 			&& A.SpeedMultiplier == B.SpeedMultiplier
 			&& (A.Mode != ERueSavedViewMode::Ship || (A.ShipPhase == B.ShipPhase && A.ShipOrientation == B.ShipOrientation
 				&& A.ShipVelocityMPerS == B.ShipVelocityMPerS && A.ShipLandedBodyFixedM == B.ShipLandedBodyFixedM

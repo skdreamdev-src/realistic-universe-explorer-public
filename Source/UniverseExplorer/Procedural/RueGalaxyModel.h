@@ -107,7 +107,9 @@ struct FRueGalaxyProfile
 	double SunExclusionRadiusPc = 1.0;
 	/**
 	 * M8: procedural stars brighter than this apparent (bolometric) magnitude seen from the Sun are left
-	 * out, because the real star catalog (Hipparcos, V < 6.5) is the naked-eye sky. 0 = keep all.
+	 * out, because the real star catalog (Hipparcos, V < 6.5) is the naked-eye sky. 0 = keep all: the value
+	 * to use when no real catalog is loaded, as nothing would stand in for them (star IDs are the same either way;
+	 * Rue::Galaxy::ApplyRealSkyAvailability sets it).
 	 */
 	double RealSkyLimitingMagnitude = 0.0;
 	int32 IntegratedLightParticles = 120000;
@@ -217,6 +219,15 @@ namespace Rue::Galaxy
 	UNIVERSEEXPLORER_API const TCHAR* PopulationName(ERueGalaxyPopulation Population);
 	/** Letter of the population in star IDs: 'b' (main-sequence band), 'g' (giant bin), 'w' (white-dwarf band). */
 	UNIVERSEEXPLORER_API TCHAR PopulationIdLetter(ERueGalaxyPopulation Population);
+
+	/**
+	 * ADR-027: the procedural stars that would be naked-eye from the Sun are left out only while a real star catalog
+	 * draws that sky. Without one (missing, rejected or not configured) this sets the profile's RealSkyLimitingMagnitude
+	 * to 0, so they stay drawn, listed and visitable under the IDs they always have. Call it before
+	 * FRueGalaxyModel::Initialize. True when it turned the replacement off (worth a warning), false when it left the
+	 * profile as it was (a real catalog is loaded, or the profile replaces nothing).
+	 */
+	UNIVERSEEXPLORER_API bool ApplyRealSkyAvailability(FRueGalaxyProfile& Profile, bool bRealCatalogLoaded);
 }
 
 /**
@@ -250,6 +261,11 @@ public:
 	double ThickDiskDensity(const FVector3d& PositionPc) const;
 	double BulgeDensity(const FVector3d& PositionPc) const;
 	double DensityPerPc3(const FVector3d& PositionPc) const;
+	/**
+	 * An upper bound of DensityPerPc3 anywhere within RadiusPc of PositionPc: each component at the smallest distances
+	 * the sphere allows and the spiral modulation at its crest. RandomStarNear skips the space it proves empty.
+	 */
+	double DensityBoundPerPc3(const FVector3d& PositionPc, double RadiusPc) const;
 	/** Spiral modulation of the thin disc (azimuthal mean 1, equal to 1 at the Sun). */
 	double ArmFactor(double CylindricalRadiusPc, double AzimuthRad) const;
 	double GetThinDiskSystems() const { return ThinSystems; }
@@ -275,8 +291,25 @@ public:
 	 * omitted). bWithIdentity = false skips the ID and name strings (renderer fast path).
 	 */
 	void GenerateCell(const FRueGalaxyCellKey& Key, TArray<FRueGalaxyStar>& OutStars, bool bWithIdentity = true) const;
-	/** Every generated star within RadiusPc of CenterPc, nearest first (stars replaced by the real sky excluded). */
+	/**
+	 * Every generated star within RadiusPc of CenterPc, nearest first (stars replaced by the real sky excluded). The cost
+	 * grows with the cells in the sphere (about 14,000 at 15 pc but 410,000, some 0.1-0.2 s, at 50 pc) and with the stars
+	 * of the cells (millions near the Galactic centre), so use RandomStarNear to pick one.
+	 */
 	void StarsNear(const FVector3d& CenterPc, double RadiusPc, TArray<FRueGalaxyStar>& OutStars) const;
+	/**
+	 * A random star that StarsNear(CenterPc, RadiusPc) would list, other than ExcludeId; deterministic for Seed; false
+	 * when there is none. Where a small probe sphere (a dozen stars expected at the centre's density, 0.5 to 8 pc, at most
+	 * a quarter of RadiusPc) holds at least 4, it lists such probes around random points and picks one of their stars,
+	 * probing again (up to 24 times, which all miss with a chance below 1e-7, giving false) when that star lies outside
+	 * RadiusPc or is ExcludeId: every star is about equally likely (one in a dense clump a little less) and the work stays
+	 * bounded at any density (a probe takes a few ms near the Sun, a few tens of ms near the Galactic centre, where it
+	 * regenerates cells capped at 2,048 stars). Where stars are sparser (a few kiloparsecs above the disc, near its edge)
+	 * it lists the whole sphere and picks uniformly, so it misses none: at 50 pc that costs about 0.1-0.2 s, its cells.
+	 * Space that DensityBoundPerPc3 proves empty (the cells around the sphere could hold under 1e-6 stars, e.g. at the
+	 * galaxy map's viewpoint) returns false at once.
+	 */
+	bool RandomStarNear(const FVector3d& CenterPc, double RadiusPc, uint64 Seed, FRueGalaxyStar& OutStar, const FRueObjectId& ExcludeId = FRueObjectId()) const;
 	/**
 	 * True when the star would be brighter than RealSkyLimitingMagnitude seen from the Sun: the real
 	 * star catalog replaces it, so it is not drawn, listed or visitable (GenerateCell still returns it,

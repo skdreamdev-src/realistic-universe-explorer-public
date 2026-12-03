@@ -1,4 +1,7 @@
 """
+Superseded by make_spacecraft_explorer_v003.py (M14, ADR-033), which writes the same SM_Spacecraft_Explorer
+outputs: this version is kept for the record only, and running it replaces the production ship.
+
 A03 exploration vessel v002 (ASSET_BACKLOG.md; design boards, ADR-023): the v001 original design
 resized to the boards' specification, 28.5 m long (X) x 18.2 m span (Y) x 6.7 m high (Z).
 Parts are moved and resized, not stretched, so spheres stay round. 120 t and 0.35 c are design

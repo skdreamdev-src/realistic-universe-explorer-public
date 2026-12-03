@@ -5,6 +5,8 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RueUserSettings.generated.h"
 
+class UGameInstance;
+
 /** Rendering budget preset (M9, design board "quality level"; ADR-028). */
 enum class ERueQualityLevel : uint8
 {
@@ -74,11 +76,19 @@ struct UNIVERSEEXPLORER_API FRueUserSettings
 	static TConstArrayView<FKey> ReservedKeys();
 	/** The key that triggers a remappable action: the user's binding, else the default. */
 	FKey KeyFor(FName Action) const;
+	/** Display name of the key that triggers a remappable action now ("M", or "K" after a rebinding): messages and labels name it. */
+	FString KeyName(FName Action) const;
 	/** The remappable action whose current key is Key (NAME_None if none). */
 	FName ActionForKey(const FKey& Key) const;
 	/**
+	 * Empty when the engine passes Key on to the game; otherwise what the engine uses it for. The game viewport takes
+	 * F11 to toggle fullscreen (DefaultInput.ini bF11TogglesFullscreen) before the player controller sees it, and in
+	 * builds with the developer console the console keys open it. No action can be bound to such a key.
+	 */
+	static FString EngineKeyUse(const FKey& Key);
+	/**
 	 * Empty when Action may use Key; otherwise the reason it may not: not a remappable action, not a
-	 * keyboard key, reserved for movement, or the current key of another action.
+	 * keyboard key, reserved for movement, kept by the engine (EngineKeyUse), or the current key of another action.
 	 */
 	FString ValidateBinding(FName Action, const FKey& Key) const;
 	/** Binds Action to Key after ValidateBinding (the default key removes the entry). Returns the error, empty on success. */
@@ -99,17 +109,30 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	const FRueUserSettings& Get() const { return Settings; }
+	/** The settings of the game instance's user, or the defaults without one (messages that name the current keys). */
+	static const FRueUserSettings& GetOrDefault(const UGameInstance* GameInstance);
 	/** Replaces the settings (values outside their ranges are rejected with a warning), saves them, bumps the revision. */
 	void Set(const FRueUserSettings& NewSettings);
 	/** Changes on every Set, so consumers can re-apply. */
 	uint32 GetRevision() const { return Revision; }
 
+	/**
+	 * The file the settings are read from and saved to: the test override, else the session's file (-RueUserSettings=),
+	 * else the user's Saved/rue_user_settings.json.
+	 */
 	FString GetFilePath() const;
 	/** Problems found when the file was read (empty when it was clean or absent). */
 	const TArray<FString>& GetLoadWarnings() const { return LoadWarnings; }
 
-	/** Tests: use another file (empty = the default) and reload from it. */
+	/** Tests: use another file (empty = the session's file, see GetFilePath) and reload from it. */
 	void SetFilePathForTesting(const FString& Path);
+
+	/**
+	 * Command-line switch of automated sessions (F20): -RueUserSettings=<file> replaces Saved/rue_user_settings.json for the
+	 * whole session, the startup load included, so a test run never reads or writes the user's file. A relative path is
+	 * taken from the project's Saved directory.
+	 */
+	static constexpr const TCHAR* SessionFileSwitch = TEXT("RueUserSettings=");
 
 private:
 	void Load();
@@ -118,5 +141,7 @@ private:
 	FRueUserSettings Settings;
 	TArray<FString> LoadWarnings;
 	FString FilePathOverride;
+	/** The session's settings file (-RueUserSettings=); empty without the switch. */
+	FString SessionFilePath;
 	uint32 Revision = 1;
 };

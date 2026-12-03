@@ -8,7 +8,10 @@ namespace Rue::Format
 {
 	/** m, km (thousands separators), au or light-years depending on magnitude. */
 	UNIVERSEEXPLORER_API FString Distance(double Meters);
-	/** Scientific notation with a unit, e.g. "5.9722 x 10^24 kg". */
+	/**
+	 * Scientific notation with a unit, rounded to SignificantDigits: "5.9722 x 10^24 kg", "3.99 x 10^4 Lsun".
+	 * Plain digits from 10^-3 up to below 10^min(SignificantDigits, 5), trailing zeros dropped ("123 Lsun", "0.00123 Lsun").
+	 */
 	UNIVERSEEXPLORER_API FString Scientific(double Value, const TCHAR* Unit, int32 SignificantDigits = 5);
 	/** h, d or Julian years depending on magnitude. */
 	UNIVERSEEXPLORER_API FString Duration(double Seconds);

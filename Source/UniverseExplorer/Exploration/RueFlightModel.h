@@ -75,7 +75,7 @@ struct FRueShipInput
 
 struct FRueFlightTuning
 {
-	/** Assisted cruise speed = this x distance to the nearest surface (1/s). */
+	/** Assisted cruise speed = this x distance to the nearest surface (1/s); near the reference body, the height of the gear above it. */
 	double SpeedPerDistancePerS = 0.6;
 	/** Low enough that a manual descent at the gear height (2 m/s) still counts as a touchdown. */
 	double MinCruiseSpeedMPerS = 2.0;
@@ -85,9 +85,17 @@ struct FRueFlightTuning
 	/** Velocity response time constant (s). */
 	double ResponseTimeS = 0.6;
 	/**
-	 * Response time when slowing down (s). Shorter than ResponseTimeS so that a head-on approach is overdamped: the
-	 * target speed falls with the altitude (0.6 per second of it), and with a 0.6 s lag the ship overshot into the ground
-	 * at hundreds of km/s; with 0.25 s it slows to a gentle touchdown instead (M15). Boost can still make a hard contact.
+	 * Response time when slowing down (s). Shorter than ResponseTimeS so that a head-on approach is not underdamped: the
+	 * target speed falls with the height above the gear (k = SpeedPerDistancePerS x multiplier x boost per second of it),
+	 * and with a 0.6 s lag the ship overshot into the ground at hundreds of km/s (M15). In assisted flight the brake time is
+	 * also at most 1 / (4 k), critical damping, and a step that closes on the surface closes at most half the height above
+	 * the gear: flying straight at a surface touches down gently at every speed multiplier (0.01-100) and with boost, at
+	 * 10-60 frames/s (simulated 4-144). The shorter brake time applies to every slowdown in assisted flight, not only near a
+	 * surface: above a multiplier of 1.67, or with boost, releasing the controls stops the ship faster than at 1x (0.10 s at
+	 * 4x, 0.042 s with boost, 0.004 s at 100x), and short of the surface when released on the way down (with 0.25 s a release
+	 * at 4x or with boost still reached the ground). Known limit: an oblique approach at a gain where one frame covers the
+	 * height above the gear (k x frame time about 1 or more, e.g. 10x with boost at 20 frames/s) can slide for one frame
+	 * before it touches down.
 	 */
 	double BrakeTimeS = 0.25;
 	double TurnRateRadPerS = 1.2;
@@ -119,7 +127,10 @@ namespace Rue::Flight
 	/** Assisted cruise speed for a reference distance (m/s), including boost and multiplier. */
 	UNIVERSEEXPLORER_API double CruiseSpeedMPerS(double ReferenceDistanceM, const FRueShipInput& Input, const FRueFlightTuning& Tuning);
 
-	/** Advances the ship by DeltaS seconds of wall time. Non-finite inputs are ignored (treated as zero). */
+	/**
+	 * Advances the ship by DeltaS seconds of wall time. Non-finite inputs are ignored (treated as zero). A touchdown (contact at
+	 * MaxTouchdownSpeedMPerS or less, or under the autopilot) leaves the ship upright on its gear, attached to the body.
+	 */
 	UNIVERSEEXPLORER_API ERueFlightEvent Step(FRueShipState& State, const FRueShipInput& Input, const FRueFlightBody& Body, double DeltaS,
 		const FRueFlightTuning& Tuning = FRueFlightTuning());
 

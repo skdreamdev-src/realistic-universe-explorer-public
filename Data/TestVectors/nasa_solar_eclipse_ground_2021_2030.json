@@ -4,7 +4,7 @@
   "description": "Greatest eclipse of every solar eclipse 2021-2030: gamma and magnitude (4 decimals), the greatest-eclipse point (whole degrees; longitudes east positive), the Sun's altitude there, and for central eclipses the path width and the central duration. Computed by NASA with predicted Delta T (deltaTS).",
   "generator": {
     "script": "Tools/Data/build_m8_data.py",
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "source": {
     "sourceName": "Five Millennium Catalog of Solar Eclipses: 2001 to 2100 (F. Espenak and J. Meeus, NASA/GSFC)",

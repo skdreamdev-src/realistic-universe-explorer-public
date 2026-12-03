@@ -401,7 +401,8 @@ void FRueStellarPopulationSpec::Define()
 				return;
 			}
 			TestEqual(TEXT("galaxy generator version"), FString(Rue::Galaxy::GeneratorVersion), FString(TEXT("1.2.0")));
-			TestEqual(TEXT("system generator version"), FString(Rue::Procedural::GeneratorVersion), FString(TEXT("1.1.0")));
+			// 1.2.0 (audit F9): moons spin at the propagated mean motion; star generation and planet layout are as in 1.1.0.
+			TestEqual(TEXT("system generator version"), FString(Rue::Procedural::GeneratorVersion), FString(TEXT("1.2.0")));
 			const FRueEvolvedStarsProfile& E = F.Galaxy.Evolved;
 			const Rue::Evolution::FRueMassCells GiantCells = Rue::Evolution::GiantProgenitorCells(E);
 			const FRueGalaxyBand& DwarfBand = F.Model.GetBands()[FindBand(F.Model, ERueGalaxyPopulation::WhiteDwarf, true)];

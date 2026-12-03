@@ -1,5 +1,6 @@
 #include "Simulation/RueEclipses.h"
 
+#include "Astronomy/RueOrbit.h"
 #include "Astronomy/RueUnits.h"
 #include "Simulation/RueEphemeris.h"
 #include "Simulation/RueEphemerisTable.h"
@@ -178,9 +179,11 @@ TArray<FRueEclipse> Rue::Eclipses::Find(double From, double To, FPositions Posit
 	{
 		return Out;
 	}
-	// Sun-Moon elongation on a 1-day grid: minima are new moons, maxima full moons.
+	// Sun-Moon elongation on a 1-day grid: minima are new moons, maxima full moons. The grid is the whole days from J2000.0
+	// TDB, whatever From is: every search brackets an eclipse between the same instants and finds the same greatest instant
+	// (F103: the EVENTS tab, rue.Eclipses and the active-path search share the ground circumstances cached under it).
 	TArray<double> Times, Elongations;
-	for (double T = From - SecondsPerDay; T <= To + SecondsPerDay * 1.5; T += SecondsPerDay)
+	for (double T = FMath::FloorToDouble(From / SecondsPerDay) * SecondsPerDay - SecondsPerDay; T <= To + SecondsPerDay * 1.5; T += SecondsPerDay)
 	{
 		FVector3d Sun, Moon;
 		if (Positions(T, Sun, Moon))
@@ -250,6 +253,10 @@ bool FRueEclipseSource::Initialize(const FRueEphemeris& InEphemeris, const FRueE
 	{
 		return Fail(TEXT("radii of the star, planet and moon are required"));
 	}
+	if (!EarthRecord.Orbit.IsSet())
+	{
+		return Fail(TEXT("the planet needs a catalog orbit around the star"));
+	}
 	Bodies.SunRadiusM = *SunRecord.MeanRadiusM;
 	Bodies.EarthEquatorialRadiusM = EarthRecord.Radii.IsSet() ? EarthRecord.Radii->EquatorialAM : *EarthRecord.MeanRadiusM;
 	Bodies.MoonRadiusM = *MoonRecord.MeanRadiusM;
@@ -288,11 +295,23 @@ bool FRueEclipseSource::GetApparentPositions(double Time, FVector3d& OutSunM, FV
 		return false;
 	}
 	constexpr double C = Rue::Units::SpeedOfLightMetersPerSecond;
-	// The Sun as seen from Earth: the geocentric Sun at T - tau (tau = distance / c, iterated once).
-	Ephemeris->Evaluate(Time, Scratch);
-	const double SunLightTime = Scratch[EarthIndex].PositionM.Size() / C;
-	Ephemeris->Evaluate(Time - SunLightTime, Scratch);
-	OutSunM = -Scratch[EarthIndex].PositionM;
+	// The Sun as seen from Earth: the geocentric Sun at T - tau (tau = distance / c, iterated once). Initialize bound Earth
+	// to the root star, which FRueEphemeris::Evaluate places at the origin, and no overrides apply: Earth's state there is
+	// its catalog orbit propagated with the star's GM, exactly as here, without evaluating the rest of the catalog (F103:
+	// a search makes thousands of these calls).
+	const FRueOrbitalElements& EarthOrbit = Ephemeris->GetRecord(EarthIndex).Orbit->Value;
+	const double StarGravitationalParameter = Ephemeris->GetParentGravitationalParameter(EarthIndex);
+	FRueStateVector Earth;
+	if (Rue::Orbit::Propagate(EarthOrbit, StarGravitationalParameter, Time, Earth) != ERueOrbitStatus::Ok)
+	{
+		return false; // no Sun vector at the star's centre: it would divide by zero in the shadow geometry
+	}
+	const double SunLightTime = Earth.PositionM.Size() / C;
+	if (Rue::Orbit::Propagate(EarthOrbit, StarGravitationalParameter, Time - SunLightTime, Earth) != ERueOrbitStatus::Ok)
+	{
+		return false;
+	}
+	OutSunM = -Earth.PositionM;
 	// The Moon at T - tau_moon, relative to Earth.
 	FVector3d Moon, MoonVelocity;
 	if (!MoonTable->Evaluate(Time, Moon, MoonVelocity))

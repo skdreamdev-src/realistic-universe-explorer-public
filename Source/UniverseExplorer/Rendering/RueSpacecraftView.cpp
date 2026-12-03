@@ -78,6 +78,8 @@ void ARueSpacecraftView::Tick(float DeltaSeconds)
 		ShipOrientation = Pawn->GetShipState().Orientation;
 	}
 	bShipVisible = bActive || bParked;
+	// F29: the ship's lights are on only while it lights the scene; a ship parked far from the camera stays drawn, unlit.
+	bLightsScene = ShipLightsScene(bActive, bParked, bParked ? (ShipM - Pawn->GetCameraPositionM()).Size() : 0.0);
 	Mesh->SetVisibility(bShipVisible);
 	bSurfaceCrewVisible = bShipVisible && Pawn->GetShipState().Phase == ERueShipPhase::Landed;
 	Astronaut->SetVisibility(bSurfaceCrewVisible);
@@ -110,7 +112,7 @@ void ARueSpacecraftView::Tick(float DeltaSeconds)
 		}
 		// A directional light's forward vector is the direction the light travels (star -> ship).
 		KeyLight->SetWorldRotation(FRotator(FVector(Rue::ScaledSpace::DomainDirectionToUnreal(-ToStar)).Rotation()));
-		KeyLight->SetIntensity(bInShadow ? 0.0f : KeyLightLux);
+		KeyLight->SetIntensity(bLightsScene && !bInShadow ? KeyLightLux : 0.0f);
 	}
 	else
 	{
@@ -144,12 +146,25 @@ void ARueSpacecraftView::Tick(float DeltaSeconds)
 	{
 		const FVector3d FromBody = (ShipM - States[ReferenceIndex].PositionM).GetSafeNormal();
 		FillLight->SetWorldRotation(FRotator(FVector(Rue::ScaledSpace::DomainDirectionToUnreal(FromBody)).Rotation()));
-		FillLight->SetIntensity(FillLightLux);
+		FillLight->SetIntensity(bLightsScene ? FillLightLux : 0.0f);
 	}
 	else
 	{
 		FillLight->SetIntensity(0.0f);
 	}
+}
+
+bool ARueSpacecraftView::IsShipLightingScene(const ARueExplorerPawn* Pawn)
+{
+	if (!Pawn)
+	{
+		return false;
+	}
+	FVector3d ParkedM = FVector3d::ZeroVector;
+	FQuat4d ParkedOrientation = FQuat4d::Identity;
+	const bool bFlown = Pawn->IsShipActive();
+	const bool bParked = !bFlown && Pawn->GetParkedShip(ParkedM, ParkedOrientation);
+	return ShipLightsScene(bFlown, bParked, bParked ? (ParkedM - Pawn->GetCameraPositionM()).Size() : 0.0);
 }
 
 void ARueSpacecraftView::PlaceOnGround(UStaticMeshComponent* Component, const FVector3d& GroundM, const FVector3d& Facing, const FVector3d& Up, const FVector3d& CameraM)

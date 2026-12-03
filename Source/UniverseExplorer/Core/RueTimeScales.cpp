@@ -132,10 +132,12 @@ ERueUtcStatus FRueLeapSecondTable::TdbToUtc(double TdbSecondsSinceJ2000, FDateTi
 	// TAI as a calendar instant, then UTC = TAI - (TAI - UTC); the offset is looked up at the UTC date
 	// (one refinement handles the hour around a leap second).
 	const FDateTime Tai = J2000Tt + FTimespan::FromSeconds(TdbSecondsSinceJ2000 - TtMinusTaiS);
-	FDateTime Utc = Tai - FTimespan::FromSeconds(TaiMinusUtcAt(Tai.GetModifiedJulianDay()));
-	Utc = Tai - FTimespan::FromSeconds(TaiMinusUtcAt(Utc.GetModifiedJulianDay()));
+	const FDateTime FirstGuess = Tai - FTimespan::FromSeconds(TaiMinusUtcAt(Tai.GetModifiedJulianDay()));
+	const FDateTime Utc = Tai - FTimespan::FromSeconds(TaiMinusUtcAt(FirstGuess.GetModifiedJulianDay()));
 	OutUtc = Utc;
-	if (Utc.GetModifiedJulianDay() < UtcStartMjd)
+	// UTC starts at 1972-01-01 00:00:00 UTC = TAI 00:00:10. For TAI in the 10 s before that, the first guess falls in
+	// 1971, where the table has no offset, so the refinement would return UTC = TAI (10 s late) as if it were defined.
+	if (FirstGuess.GetModifiedJulianDay() < UtcStartMjd || Utc.GetModifiedJulianDay() < UtcStartMjd)
 	{
 		return ERueUtcStatus::BeforeUtc;
 	}

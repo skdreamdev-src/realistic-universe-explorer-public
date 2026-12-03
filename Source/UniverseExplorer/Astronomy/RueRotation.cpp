@@ -7,6 +7,26 @@ namespace
 		return Time - Rotation.EpochSecondsSinceJ2000;
 	}
 
+	/**
+	 * Elapsed time (s) for the linear pole terms: held at the edges of the model's validity span, widened to contain
+	 * the epoch. The pole rates approximate precession over a limited span; extrapolated in a straight line in RA/Dec
+	 * the pole leaves the precession cone (Earth's axial tilt would reach 35.6 deg at +-10 kyr and 92.5 deg at
+	 * +-20 kyr). Without a span the full elapsed time is used.
+	 */
+	double PoleElapsedS(const FRueRotationElements& Rotation, double Time)
+	{
+		double Held = ElapsedS(Rotation, Time);
+		if (Rotation.ValidFromSecondsSinceJ2000.IsSet())
+		{
+			Held = FMath::Max(Held, FMath::Min(0.0, *Rotation.ValidFromSecondsSinceJ2000 - Rotation.EpochSecondsSinceJ2000));
+		}
+		if (Rotation.ValidToSecondsSinceJ2000.IsSet())
+		{
+			Held = FMath::Min(Held, FMath::Max(0.0, *Rotation.ValidToSecondsSinceJ2000 - Rotation.EpochSecondsSinceJ2000));
+		}
+		return Held;
+	}
+
 	double WrapTwoPi(double Angle)
 	{
 		const double Reduced = FMath::Fmod(Angle, UE_DOUBLE_TWO_PI);
@@ -17,8 +37,10 @@ namespace
 	void EvaluateAngles(const FRueRotationElements& Rotation, double Time, double& OutAlpha, double& OutDelta, double& OutW)
 	{
 		const double Dt = ElapsedS(Rotation, Time);
-		OutAlpha = Rotation.PoleRightAscensionRad + Rotation.PoleRightAscensionRateRadPerS * Dt;
-		OutDelta = Rotation.PoleDeclinationRad + Rotation.PoleDeclinationRateRadPerS * Dt;
+		// The linear pole terms stop outside the validity span; W and the periodic terms keep running.
+		const double PoleDt = PoleElapsedS(Rotation, Time);
+		OutAlpha = Rotation.PoleRightAscensionRad + Rotation.PoleRightAscensionRateRadPerS * PoleDt;
+		OutDelta = Rotation.PoleDeclinationRad + Rotation.PoleDeclinationRateRadPerS * PoleDt;
 		// Reduce the rate term first: for fast rotators it grows to ~1e5 rad over decades.
 		OutW = FMath::Fmod(Rotation.PrimeMeridianRad, UE_DOUBLE_TWO_PI) + FMath::Fmod(Rotation.RotationRateRadPerS * Dt, UE_DOUBLE_TWO_PI);
 		for (const FRueRotationPeriodicTerm& Term : Rotation.PeriodicTerms)
@@ -67,6 +89,12 @@ FQuat4d Rue::Rotation::BodyFixedToIcrf(const FRueRotationElements& Rotation, dou
 FQuat4d Rue::Rotation::BodyFixedToEclipticJ2000(const FRueRotationElements& Rotation, double TimeSecondsSinceJ2000)
 {
 	return (IcrfToEclipticJ2000() * BodyFixedToIcrf(Rotation, TimeSecondsSinceJ2000)).GetNormalized();
+}
+
+bool Rue::Rotation::IsWithinValidity(const FRueRotationElements& Rotation, double TimeSecondsSinceJ2000)
+{
+	return (!Rotation.ValidFromSecondsSinceJ2000.IsSet() || TimeSecondsSinceJ2000 >= *Rotation.ValidFromSecondsSinceJ2000)
+		&& (!Rotation.ValidToSecondsSinceJ2000.IsSet() || TimeSecondsSinceJ2000 <= *Rotation.ValidToSecondsSinceJ2000);
 }
 
 double Rue::Rotation::SiderealPeriodS(const FRueRotationElements& Rotation)

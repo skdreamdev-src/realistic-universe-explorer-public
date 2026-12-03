@@ -27,12 +27,23 @@ struct FRueSearchResult
 namespace Rue::Search
 {
 	/**
-	 * Ranks catalog objects for a query (case-insensitive): exact ID 100, exact name 90, name prefix 70,
-	 * ID prefix 60, word prefix within the name 50, tag 30. Ties break by name. Pure function.
+	 * Ranks catalog objects for a query (case-insensitive): exact ID 100; the ID ignoring spaces and punctuation 95
+	 * ("HIP 677" finds hip.677, "M 31" m31, "NGC 6822" ngc6822); exact name 90; name prefix 70; ID prefix, also ignoring
+	 * spaces and punctuation, 60; a word of the name 50, where a word starts after any character that is not a letter or
+	 * digit ("NGC 6822" finds "Barnard's Galaxy (NGC 6822)"); tag 30. Ties break by name. Pure function.
+	 * Catalog records carry no alias list: other names of an object ("Luna") are not found.
 	 */
 	UNIVERSEEXPLORER_API TArray<FRueSearchResult> Run(const FRueCatalog& Catalog, const FString& Query, int32 MaxResults = 10);
 	/** Same ranking over several catalogs (M7: the star system and the galaxy catalog). */
 	UNIVERSEEXPLORER_API TArray<FRueSearchResult> Run(TConstArrayView<const FRueCatalog*> Catalogs, const FString& Query, int32 MaxResults = 10);
+	/** The stable ID a query spells, ignoring surrounding spaces and case (IDs are lower case); false when it spells none. */
+	UNIVERSEEXPLORER_API bool ParseQueryId(const FString& Query, FRueObjectId& OutId);
+	/**
+	 * Adds objects that are in no catalog (procedural galaxy stars) to Results of Run: each of Extras (Id, Name, type and
+	 * classification set) is scored by the rules of Run, matches not listed yet are added, and Results are ranked and
+	 * capped as Run does.
+	 */
+	UNIVERSEEXPLORER_API void AddExtraObjects(TArray<FRueSearchResult>& Results, TConstArrayView<FRueSearchResult> Extras, const FString& Query, int32 MaxResults = 10);
 }
 
 namespace Rue::Galaxy
@@ -80,6 +91,18 @@ public:
 	 */
 	bool ResolveObject(const FString& IdOrName, FRueObjectId& OutId, FString* OutError = nullptr) const;
 
+	/**
+	 * The search box (UX_SPECIFICATION.md "Search"): Rue::Search::Run over the loaded system and the galaxy catalog, plus
+	 * objects in no catalog:
+	 * - the procedural galaxy star whose stable ID is the query (its cell is generated once, then cached);
+	 * - the galaxy stars of ShownStars, the stars on screen with the names they are shown with (Id and Name set; entries
+	 *   that are not galaxy stars are ignored). "PS-" names are not unique and stars are generated per cell, so names are
+	 *   searched only there, and nothing is generated for them here;
+	 * - the Sun while another system is loaded.
+	 * A blank query finds nothing and looks nothing up.
+	 */
+	TArray<FRueSearchResult> SearchObjects(const FString& Query, TConstArrayView<FRueSearchResult> ShownStars, int32 MaxResults = 10) const;
+
 	/** Absolute path for a path relative to the project Content directory. */
 	static FString ResolveContentPath(const FString& ContentRelativePath);
 
@@ -95,7 +118,10 @@ public:
 	bool ActivateStartupSystem();
 	/** Loads a dataset by ID if needed: startup datasets reload the startup catalogs; procedural IDs are regenerated from their seed. */
 	bool EnsureDatasetLoaded(const FRueObjectId& DatasetId, FString* OutError = nullptr);
-	/** Makes an object available, switching systems when its ID identifies one (procedural IDs carry their seed). */
+	/**
+	 * Makes an object available, switching systems when its ID identifies one (procedural IDs carry their seed; any other ID
+	 * comes from the startup catalogs). A non-procedural ID the startup catalogs do not hold fails without switching.
+	 */
 	bool EnsureObjectLoaded(const FRueObjectId& ObjectId, FString* OutError = nullptr);
 
 	/** Seed of the active procedural system; unset while the startup catalogs are loaded. */
@@ -156,6 +182,8 @@ private:
 	FRueCatalog Catalog;
 	TArray<FRueCatalogDiagnostic> Diagnostics;
 	TArray<FRueObjectId> StartupDatasetIds;
+	/** IDs of the startup catalogs' objects: EnsureObjectLoaded switches back to the solar system only for one of these. */
+	TSet<FRueObjectId> StartupObjectIds;
 	TOptional<FRueGenerationProfile> Profile;
 	bool bProfileLoadAttempted = false;
 	TOptional<uint64> ActiveSeed;
@@ -174,6 +202,7 @@ private:
 	FString ActiveSystemName = TEXT("Solar System");
 	FRueObjectId HomeStarId;
 	FString HomeStarName;
+	ERueClassification HomeStarClassification = ERueClassification::Observed;
 	double HomeStarRadiusM = 6.957e8;
 	/** Recently resolved galaxy stars (regenerating a cell costs up to a few thousand stars). */
 	mutable TMap<FRueObjectId, FRueGalaxyStar> GalaxyStarCache;

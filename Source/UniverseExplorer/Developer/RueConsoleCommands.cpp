@@ -19,6 +19,7 @@
 #include "Exploration/RueExplorerPawn.h"
 #include "Rendering/RueGalaxyView.h"
 #include "Core/RueSelectionSubsystem.h"
+#include "Core/RueTimeScales.h"
 #include "Core/RueUniverseSubsystem.h"
 #include "Developer/RueDebugOverlay.h"
 #include "Engine/GameInstance.h"
@@ -26,6 +27,8 @@
 #include "Exploration/RueExplorationSubsystem.h"
 #include "Exploration/RuePlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Procedural/RueStarSystemGenerator.h"
+#include "Simulation/RueEclipseGround.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "UniverseExplorer.h"
 
@@ -276,22 +279,11 @@ namespace
 			TOptional<uint64> Seed;
 			if (!Args.IsEmpty())
 			{
-				const FString& Text = Args[0];
 				uint64 Parsed = 0;
-				const bool bHex = Text.StartsWith(TEXT("0x"), ESearchCase::IgnoreCase);
-				const FString Digits = bHex ? Text.Mid(2) : Text;
-				bool bValid = !Digits.IsEmpty() && Digits.Len() <= (bHex ? 16 : 20);
-				for (const TCHAR Character : Digits)
+				// Out-of-range values are rejected here, never saturated to 2^64 - 1.
+				if (!Rue::Procedural::TryParseSeed(Args[0], Parsed))
 				{
-					bValid &= bHex ? FChar::IsHexDigit(Character) : FChar::IsDigit(Character);
-				}
-				if (bValid)
-				{
-					Parsed = FCString::Strtoui64(*Digits, nullptr, bHex ? 16 : 10);
-				}
-				if (!bValid)
-				{
-					UE_LOG(LogRue, Warning, TEXT("rue.System.Generate: '%s' is not a valid seed (decimal or 0x hex, 64-bit)"), *Text);
+					UE_LOG(LogRue, Warning, TEXT("rue.System.Generate: '%s' is not a valid seed (decimal or 0x hex, 0 to 18446744073709551615)"), *Args[0]);
 					return;
 				}
 				Seed = Parsed;
@@ -462,12 +454,39 @@ namespace
 				return;
 			}
 			const TArray<FRueEclipse> Eclipses = UpcomingEclipses(World, Years);
+			URueSimulationSubsystem* Simulation = World ? World->GetSubsystem<URueSimulationSubsystem>() : nullptr;
+			const URueUniverseSubsystem* Universe = GetUniverse(World);
 			UE_LOG(LogRue, Display, TEXT("rue.Eclipses: %d in the next %.1f years"), Eclipses.Num(), Years);
 			for (int32 Index = 0; Index < Eclipses.Num(); ++Index)
 			{
 				const FRueEclipse& E = Eclipses[Index];
-				UE_LOG(LogRue, Display, TEXT("  [%d] %s %s %s gamma %.4f magnitude %.4f"), Index, *FRueSimulationClock::FormatTdbCalendar(E.GreatestSecondsSinceJ2000),
-					LexToString(E.Type), LexToString(E.Kind), E.Gamma, E.Magnitude);
+				// FRueEclipse::Magnitude is Meeus' u for solar eclipses (umbral cone radius in Earth radii, negative when the umbra
+				// reaches the fundamental plane), not a magnitude. The catalogue-comparable solar magnitude is the ground one (from 1972).
+				FString Size;
+				if (E.Kind == ERueEclipseKind::Solar)
+				{
+					const FRueSolarEclipseGround* Ground = Simulation ? &Simulation->GetSolarEclipseGround(E) : nullptr;
+					if (Ground && Ground->bValid)
+					{
+						Size = FString::Printf(TEXT("magnitude %.4f, u %.4f"), Ground->Magnitude, E.Magnitude);
+					}
+					else
+					{
+						// Name the cause: before UTC began (1972) there is no UT1 for Earth's rotation. Otherwise the ground geometry
+						// could not be computed (no leap-second table, or no Sun and Moon positions near the Moon table's ends).
+						FDateTime Utc;
+						const bool bBeforeUtc = Universe && Universe->GetLeapSeconds().IsValid()
+							&& Universe->GetLeapSeconds().TdbToUtc(E.GreatestSecondsSinceJ2000, Utc) == ERueUtcStatus::BeforeUtc;
+						Size = FString::Printf(TEXT("u %.4f (%s)"), E.Magnitude,
+							bBeforeUtc ? TEXT("ground magnitude needs UTC, 1972 onward") : TEXT("ground magnitude unavailable"));
+					}
+				}
+				else
+				{
+					Size = FString::Printf(TEXT("umbral magnitude %.4f, penumbral magnitude %.4f"), E.Magnitude, E.PenumbralMagnitude);
+				}
+				UE_LOG(LogRue, Display, TEXT("  [%d] %s %s %s gamma %.4f %s"), Index, *FRueSimulationClock::FormatTdbCalendar(E.GreatestSecondsSinceJ2000),
+					LexToString(E.Type), LexToString(E.Kind), E.Gamma, *Size);
 			}
 		}));
 

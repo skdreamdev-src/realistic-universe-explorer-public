@@ -1,6 +1,6 @@
 # M8 data import report
 
-Generator: `Tools/Data/build_m8_data.py` 1.2.0; sources in `Data/Sources/m8/manifest.json`.
+Generator: `Tools/Data/build_m8_data.py` 1.2.1; sources in `Data/Sources/m8/manifest.json`.
 
 - Leap seconds: 28 entries, last 2017-01-01 (TAI-UTC = 37 s); file expires 28 June 2027.
 - Eclipse test vectors: 22 solar and 22 lunar eclipses (2021-2030).

@@ -33,7 +33,8 @@ struct TRueSourced
 
 /**
  * Keplerian elements relative to the parent body, in the mean ecliptic and equinox of J2000
- * (schema v2 "orbit"). Elements vary linearly with time through the optional rates.
+ * (schema v2 "orbit"). Elements vary linearly with time through the optional rates; outside the
+ * validity span the a, e and i rates are held at its edges (Rue::Orbit::ElementsAt).
  * The mean motion is explicit when the source provides it, otherwise it is derived from the
  * parent's gravitational parameter (two-body).
  */
@@ -56,7 +57,7 @@ struct FRueOrbitalElements
 	double LongitudeOfAscendingNodeRateRadPerS = 0.0;
 	double ArgumentOfPeriapsisRateRadPerS = 0.0;
 
-	/** Time span over which the source states the elements are valid. */
+	/** Time span over which the source states the elements are valid; unset = unbounded. */
 	TOptional<double> ValidFromSecondsSinceJ2000;
 	TOptional<double> ValidToSecondsSinceJ2000;
 };
@@ -78,6 +79,8 @@ struct FRueRotationPeriodicTerm
 /**
  * IAU WGCCRE rotation model (schema v2 "rotation"), relative to the ICRF: pole right ascension and
  * declination and prime-meridian angle W, each linear in time plus optional periodic terms.
+ * Outside the optional validity span the linear pole terms are held at its edges (W and the periodic
+ * terms keep running; Rue::Rotation).
  */
 struct FRueRotationElements
 {
@@ -91,6 +94,10 @@ struct FRueRotationElements
 	double PoleDeclinationRateRadPerS = 0.0;
 	double PrimeMeridianRad = 0.0;
 	double RotationRateRadPerS = 0.0;
+
+	/** Time span over which the linear pole terms are taken as valid (optional schema v2 keys, as for orbits); unset = unbounded. */
+	TOptional<double> ValidFromSecondsSinceJ2000;
+	TOptional<double> ValidToSecondsSinceJ2000;
 };
 
 struct FRueRingBand
@@ -136,9 +143,11 @@ struct FRuePresentation
 };
 
 /**
- * Fixed position on the sky (schema v2 "astrometry", M7): objects outside the loaded star system
- * (galaxies, nebulae, clusters). ICRS right ascension and declination at J2000 plus a distance.
- * Proper motions are not modelled: these objects are static over simulated time.
+ * Position on the sky (schema v2 "astrometry", M7): objects outside the loaded star system (named stars,
+ * galaxies, nebulae, clusters). ICRS right ascension and declination plus a distance, at J2000 or, for a
+ * record with a proper motion, at PositionEpochSecondsSinceJ2000 (J1991.25 for the Hipparcos named stars).
+ * Records with a proper motion (M10: the named stars) are placed at the simulation date by
+ * Rue::Galactic::AstrometryIcrsPc; the others are static over simulated time.
  */
 struct FRueAstrometry
 {

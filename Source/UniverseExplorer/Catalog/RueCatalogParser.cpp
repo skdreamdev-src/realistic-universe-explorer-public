@@ -76,7 +76,8 @@ namespace
 	const TCHAR* const RotationKeys[] = {
 		TEXT("model"), TEXT("referenceFrame"), TEXT("epochSecondsSinceJ2000"), TEXT("poleRightAscensionRad"),
 		TEXT("poleRightAscensionRateRadPerS"), TEXT("poleDeclinationRad"), TEXT("poleDeclinationRateRadPerS"),
-		TEXT("primeMeridianRad"), TEXT("rotationRateRadPerS"), TEXT("periodicTerms"), TEXT("classification"), TEXT("source") };
+		TEXT("primeMeridianRad"), TEXT("rotationRateRadPerS"), TEXT("periodicTerms"), TEXT("validFromSecondsSinceJ2000"),
+		TEXT("validToSecondsSinceJ2000"), TEXT("classification"), TEXT("source") };
 	const TCHAR* const PeriodicTermKeys[] = {
 		TEXT("phaseRad"), TEXT("phaseRateRadPerS"), TEXT("phaseQuadraticRadPerS2"), TEXT("raAmplitudeRad"), TEXT("decAmplitudeRad"), TEXT("pmAmplitudeRad") };
 	const TCHAR* const RingKeys[] = { TEXT("innerRadiusM"), TEXT("outerRadiusM"), TEXT("bands"), TEXT("classification"), TEXT("source") };
@@ -757,6 +758,13 @@ namespace
 						ReadNumberOr(TermObject, TEXT("pmAmplitudeRad"), TermPath, 0.0, Term.PmAmplitudeRad);
 					}
 				}
+			}
+			// Optional validity span of the linear pole terms (absent = unbounded); outside it they are held (Rue::Rotation).
+			ReadNumber(*Block, TEXT("validFromSecondsSinceJ2000"), P, R.ValidFromSecondsSinceJ2000);
+			ReadNumber(*Block, TEXT("validToSecondsSinceJ2000"), P, R.ValidToSecondsSinceJ2000);
+			if (R.ValidFromSecondsSinceJ2000.IsSet() && R.ValidToSecondsSinceJ2000.IsSet())
+			{
+				Require(*R.ValidFromSecondsSinceJ2000 < *R.ValidToSecondsSinceJ2000, P, TEXT("validFromSecondsSinceJ2000 must precede validToSecondsSinceJ2000"));
 			}
 			ReadClassification(*Block, P, Sourced.Classification);
 			ReadProvenance(*Block, P, Sourced.Source);

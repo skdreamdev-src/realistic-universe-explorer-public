@@ -201,7 +201,7 @@ void FRueReliefSpec::Define()
 		IFileManager::Get().DeleteDirectory(*Scratch, false, true);
 	});
 
-	It(TEXT("reads little-endian grids and samples them bilinearly, wrapping at 180 deg and clamped at the poles"), [this]()
+	It(TEXT("reads little-endian grids and samples them bilinearly, wrapping at 180 deg and converging to one height at each pole"), [this]()
 	{
 		// 4 x 2 cells: centres at 135 W, 45 W, 45 E, 135 E and 45 N (row 0), 45 S (row 1).
 		const TArray<int16> Heights = { 100, 200, 300, -400, 1000, 2000, 3000, -4000 };
@@ -234,8 +234,14 @@ void FRueReliefSpec::Define()
 		Check(TEXT("between two cells"), 45.0, -90.0, 150.0);
 		Check(TEXT("across the 180 deg seam"), 45.0, 180.0, (100.0 - 400.0) / 2.0);
 		Check(TEXT("between rows"), 0.0, -135.0, (100.0 + 1000.0) / 2.0);
-		Check(TEXT("clamped towards the north pole"), 80.0, 45.0, 300.0);
-		Check(TEXT("clamped towards the south pole"), -89.0, 135.0, -4000.0);
+		// Beyond the polar rows' centres (45 deg here) the row blends linearly to its mean: 50 m north, 500 m south.
+		Check(TEXT("7/9 of the way from the north row to the pole"), 80.0, 45.0, 300.0 + (50.0 - 300.0) * 7.0 / 9.0);
+		Check(TEXT("44/45 of the way from the south row to the pole"), -89.0, 135.0, -4000.0 + (500.0 + 4000.0) * 44.0 / 45.0);
+		for (const double Lon : { -180.0, -135.0, -60.0, 0.0, 45.0, 170.0 })
+		{
+			Check(*FString::Printf(TEXT("north pole seen along %.0f E: the row's mean"), Lon), 90.0, Lon, 50.0);
+			Check(*FString::Printf(TEXT("south pole seen along %.0f E: the row's mean"), Lon), -90.0, Lon, 500.0);
+		}
 		TestEqual(TEXT("no grid: zero"), Rue::Relief::SampleHeightAtM(FRueReliefMap(), 10.0, 10.0), 0.0);
 		TestEqual(TEXT("zero direction: zero"), Rue::Relief::SampleHeightM(Map, FVector3d::ZeroVector), 0.0);
 	});

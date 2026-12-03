@@ -14,6 +14,7 @@
 #include "Rendering/RueSystemView.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 #include "UI/RueInspectorModel.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRueImageryScenarioTest, "RUE.Runtime.ImageryScenario", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
@@ -32,6 +33,10 @@ bool FRueImageryScenarioTest::RunTest(const FString& Parameters)
 	URueUniverseSubsystem* Universe = World ? World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
 	URueSimulationSubsystem* Simulation = World ? World->GetSubsystem<URueSimulationSubsystem>() : nullptr;
 	if (!TestTrue(TEXT("game world, controller, system view and subsystems"), Controller && Universe && Simulation && Controller->GetSystemView()))
+	{
+		return false;
+	}
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("imagery"))))
 	{
 		return false;
 	}
@@ -61,6 +66,7 @@ bool FRueImageryScenarioTest::RunTest(const FString& Parameters)
 		const FString Venus = Notices(TEXT("venus"));
 		Test->TestTrue(TEXT("Earth's inspector names the imagery: ") + Earth, Earth.Contains(TEXT("Surface:")) && Earth.Contains(TEXT("NASA")));
 		Test->TestTrue(TEXT("Venus stays illustrative: ") + Venus, Venus.Contains(TEXT("illustrative")) && !Venus.Contains(TEXT("Surface:")));
+		Rue::Tests::EndRuntimeScenario(TEXT("imagery"));
 		return true;
 	}));
 	return true;

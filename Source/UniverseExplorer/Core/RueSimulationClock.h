@@ -47,7 +47,9 @@ struct FRueClockConfig
  *
  * Time is seconds since J2000.0 on the TDB scale (DECISIONS.md ADR-006). It is kept as a
  * double-double sum, so small per-frame increments still accumulate at very large elapsed
- * times where a single double would stall (at 1e15 s one ULP is 0.125 s).
+ * times where a single double would stall (at 1e15 s one ULP is 0.125 s). The sum needs IEEE
+ * arithmetic, so the module is compiled with precise floating point for every target
+ * (UniverseExplorer.Build.cs; UBT's default for Game targets is /fp:fast).
  * Wall-clock time and simulation time are never mixed: Tick takes wall seconds, Step takes
  * simulation seconds.
  */

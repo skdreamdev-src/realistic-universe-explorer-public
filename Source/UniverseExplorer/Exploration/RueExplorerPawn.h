@@ -20,6 +20,28 @@ enum class ERueCameraMode : uint8
 	Ship
 };
 
+/** Pure camera math of the explorer pawn (domain axes, radians), kept apart so it can be tested without a game session. */
+namespace Rue::Camera
+{
+	/** Steepest elevation above or below the horizon (rad) that look input turns the free camera to: asin(0.995), 84.27 degrees. */
+	inline constexpr double MaxFreeLookElevationRad = 1.4707546131833564;
+
+	/**
+	 * One look step of the free camera, as heading and elevation about Up: YawRad turns the heading (positive: to the left),
+	 * PitchRad raises the elevation (positive: up). The elevation is clamped to +-MaxFreeLookElevationRad without flipping over
+	 * the vertical, but a view already beyond the limit (straight down after Tab from a close orbit, or from the system map) is
+	 * never pushed further and can always tilt back. Within 0.81 degrees of the vertical (where the rendered view takes its roll
+	 * from ecliptic north) the heading is the top of the screen (ScreenUp) when looking down and its bottom when looking up, so
+	 * moving the mouse up tilts the view towards the top of the screen; without a usable ScreenUp (along the vertical, zero or
+	 * not finite) it is some horizontal direction. Returns a unit vector; Look unchanged on degenerate input (a zero or
+	 * non-finite Look or Up, a non-finite angle).
+	 */
+	UNIVERSEEXPLORER_API FVector3d StepFreeLook(const FVector3d& Look, const FVector3d& Up, const FVector3d& ScreenUp, double YawRad, double PitchRad);
+
+	/** Reduces any finite angle to [-pi, pi] in constant time (an unwinding loop never ends for a huge saved value); 0 when not finite. */
+	UNIVERSEEXPLORER_API double WrapAngleRad(double AngleRad);
+}
+
 /**
  * Exploration camera (EXPLORATION in SYSTEM_ARCHITECTURE.md). Holds the camera's authoritative
  * position in domain coordinates (double precision, metres, ecliptic J2000, relative to the
@@ -49,6 +71,11 @@ public:
 	/** Ship roll request (-1 left .. +1 right) for this frame. */
 	void AddRollInput(float Value);
 	void SetBoost(bool bInBoost) { bBoost = bInBoost; }
+	/**
+	 * Switches the camera. Free during a fly-to ends the flight where it is. Orbit re-derives the orbit around the focus from
+	 * the current position; when the focus cannot be placed (a body of the previous system after a seamless system entry in
+	 * free flight) it orbits the nearest body instead, and keeps the current mode when there is nothing to orbit.
+	 */
 	void SetCameraMode(ERueCameraMode Mode);
 	ERueCameraMode GetCameraMode() const { return CameraMode; }
 
@@ -114,8 +141,14 @@ public:
 
 	// --- Saved views (M5, RUE-015) ---
 
-	/** Current camera / ship pose, anchored to a body. */
+	/** Current camera / ship pose, anchored to a body. A free view near a surface is stored in the anchor body's axes (it turns with the body). */
 	FRueSavedView CaptureView() const;
+	/**
+	 * F120 (the inspector's bookmark): an orbit view of Id, without moving the camera. The current view when the orbit
+	 * camera is on Id; else the view a fly-to there ends in: the comfortable distance, on the side the camera is on.
+	 * False when Id cannot be placed now.
+	 */
+	bool MakeOrbitViewOf(const FRueObjectId& Id, FRueSavedView& OutView) const;
 	/** Restores a pose. Fails without changing anything when the anchor body is not loaded. */
 	bool ApplyView(const FRueSavedView& View, FString* OutError = nullptr);
 
@@ -129,12 +162,23 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	/**
+	 * Runs right after the clock's step, before any actor ticks (URueClockSubsystem::OnClockTicked): brings the camera to the
+	 * frame's time (carried free camera, orbit camera, chase camera) and records the free anchor with it. Input handlers run in
+	 * the player controller's tick, before this pawn's: V, B, F5, M, N and Tab then never see the previous frame's pose. Not
+	 * during a fly-to, which Tick places.
+	 */
+	void HandleClockTicked();
+	FDelegateHandle ClockTickedHandle;
+
 	class URueUniverseSubsystem* GetUniverse() const;
 	const class ARueGalaxyView* GetGalaxyView() const;
 	/**
-	 * Closest allowed orbit distance: Factor x radius for solid bodies; deep-sky objects (M7) have no
+	 * Closest allowed orbit distance: Factor x radius for solid bodies, where a body of the loaded system with triaxial
+	 * radii counts its largest semi-axis (F28: the globe is drawn as that ellipsoid); deep-sky objects (M7) have no
 	 * surface, so the camera may orbit inside their visual extent (down to 1/1000 of it).
 	 */
 	double MinimumDistanceM(const FRueObjectId& Id, double RadiusM, double Factor) const;
@@ -153,11 +197,12 @@ private:
 	 * M15: the free camera travels with the nearest body, as if standing on it: it follows that body's motion since the
 	 * camera was last placed, and within 0.2 radii of its surface also its rotation (position and view). Without this the
 	 * camera was left behind at orbital speed (the Moon moves about 30 km/s with the Earth) after stepping out of a ship.
+	 * Does nothing when the states were not re-evaluated since the anchor was recorded (already carried this frame).
 	 */
 	void CarryWithFreeAnchor();
 	/**
-	 * Records the nearest body's state with the camera position of this frame, in every mode: a switch to free flight
-	 * (V, Tab) comes with the camera placed in the previous frame, before the clock's next step.
+	 * Records the nearest body's state with the camera position, in every mode, whenever the camera has been placed with the
+	 * current states (after the clock's step and at the end of Tick): a switch to free flight carries on from that pair.
 	 */
 	void RecordFreeAnchor();
 	/**
@@ -171,6 +216,8 @@ private:
 	FRueObjectId FreeAnchorId;
 	FVector3d FreeAnchorPositionM = FVector3d::ZeroVector;
 	FQuat4d FreeAnchorOrientation = FQuat4d::Identity;
+	/** URueSimulationSubsystem::GetEvaluationCount of the states the anchor was recorded with. */
+	int32 FreeAnchorEvaluation = -1;
 
 	UPROPERTY(VisibleAnywhere, Category = "Universe")
 	TObjectPtr<UCameraComponent> Camera;

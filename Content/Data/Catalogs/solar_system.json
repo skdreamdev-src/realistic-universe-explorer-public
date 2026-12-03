@@ -6,7 +6,7 @@
   "epoch": "J2000.0 TDB (JD 2451545.0)",
   "generator": {
     "script": "Tools/Data/build_solar_system_catalog.py",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "objects": [
     {
@@ -196,6 +196,8 @@
             "pmAmplitudeRad": -9.965830028887623e-08
           }
         ],
+        "validFromSecondsSinceJ2000": -63115200000.0,
+        "validToSecondsSinceJ2000": 63115200000.0,
         "classification": "approximate",
         "source": {
           "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
@@ -206,7 +208,7 @@
           "originalUnit": "deg, deg/Cy, deg/day, km",
           "referenceFrame": "ICRF (J2000 equator)",
           "referenceEpoch": "J2000.0 TDB",
-          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3). Validity span J2000 +/- 20 Julian centuries (project choice: the IAU quotes 0.1 deg accuracy without a span; over it Earth's linear pole stays within 0.15 deg of the IAU 1976 precession). Outside it the linear pole terms are held at the span's edges; W and the periodic terms keep running."
         }
       },
       "presentation": {
@@ -468,6 +470,8 @@
         "poleDeclinationRateRadPerS": -3.0805523657085508e-12,
         "primeMeridianRad": 3.3186912127896577,
         "rotationRateRadPerS": 7.292115373194001e-05,
+        "validFromSecondsSinceJ2000": -63115200000.0,
+        "validToSecondsSinceJ2000": 63115200000.0,
         "classification": "approximate",
         "source": {
           "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
@@ -478,7 +482,7 @@
           "originalUnit": "deg, deg/Cy, deg/day, km",
           "referenceFrame": "ICRF (J2000 equator)",
           "referenceEpoch": "J2000.0 TDB",
-          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3). Validity span J2000 +/- 20 Julian centuries (project choice: the IAU quotes 0.1 deg accuracy without a span; over it Earth's linear pole stays within 0.15 deg of the IAU 1976 precession). Outside it the linear pole terms are held at the span's edges; W and the periodic terms keep running."
         }
       },
       "presentation": {
@@ -707,6 +711,8 @@
             "pmAmplitudeRad": -7.67944870877505e-05
           }
         ],
+        "validFromSecondsSinceJ2000": -63115200000.0,
+        "validToSecondsSinceJ2000": 63115200000.0,
         "classification": "approximate",
         "source": {
           "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
@@ -717,7 +723,7 @@
           "originalUnit": "deg, deg/Cy, deg/day, km",
           "referenceFrame": "ICRF (J2000 equator)",
           "referenceEpoch": "J2000.0 TDB",
-          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3). Validity span J2000 +/- 20 Julian centuries (project choice: the IAU quotes 0.1 deg accuracy without a span; over it Earth's linear pole stays within 0.15 deg of the IAU 1976 precession). Outside it the linear pole terms are held at the span's edges; W and the periodic terms keep running."
         }
       },
       "presentation": {
@@ -971,6 +977,8 @@
             "pmAmplitudeRad": 0.010202182516192693
           }
         ],
+        "validFromSecondsSinceJ2000": -63115200000.0,
+        "validToSecondsSinceJ2000": 63115200000.0,
         "classification": "approximate",
         "source": {
           "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
@@ -981,7 +989,7 @@
           "originalUnit": "deg, deg/Cy, deg/day, km",
           "referenceFrame": "ICRF (J2000 equator)",
           "referenceEpoch": "J2000.0 TDB",
-          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3). Validity span J2000 +/- 20 Julian centuries (project choice: the IAU quotes 0.1 deg accuracy without a span; over it Earth's linear pole stays within 0.15 deg of the IAU 1976 precession). Outside it the linear pole terms are held at the span's edges; W and the periodic terms keep running."
         }
       },
       "presentation": {
@@ -1149,6 +1157,8 @@
             "pmAmplitudeRad": 0.0
           }
         ],
+        "validFromSecondsSinceJ2000": -63115200000.0,
+        "validToSecondsSinceJ2000": 63115200000.0,
         "classification": "approximate",
         "source": {
           "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
@@ -1159,7 +1169,7 @@
           "originalUnit": "deg, deg/Cy, deg/day, km",
           "referenceFrame": "ICRF (J2000 equator)",
           "referenceEpoch": "J2000.0 TDB",
-          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3). Validity span J2000 +/- 20 Julian centuries (project choice: the IAU quotes 0.1 deg accuracy without a span; over it Earth's linear pole stays within 0.15 deg of the IAU 1976 precession). Outside it the linear pole terms are held at the span's edges; W and the periodic terms keep running."
         }
       },
       "presentation": {
@@ -1286,6 +1296,8 @@
         "poleDeclinationRateRadPerS": -2.212245864063591e-14,
         "primeMeridianRad": 0.6789330790257941,
         "rotationRateRadPerS": 0.0001637849901848791,
+        "validFromSecondsSinceJ2000": -63115200000.0,
+        "validToSecondsSinceJ2000": 63115200000.0,
         "classification": "approximate",
         "source": {
           "sourceName": "NAIF generic PCK pck00011.tpc (IAU WGCCRE 2015 rotation elements, radii)",
@@ -1296,7 +1308,7 @@
           "originalUnit": "deg, deg/Cy, deg/day, km",
           "referenceFrame": "ICRF (J2000 equator)",
           "referenceEpoch": "J2000.0 TDB",
-          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3)."
+          "transformationNotes": "Linear terms plus periodic nutation/precession terms (BODYnnn_NUT_PREC_RA/DEC/PM with the system ' BODYn_NUT_PREC_ANGLES phase polynomials); quadratic PM terms omitted. Angles deg->rad; rates per century or per day -> per second; radii km->m; mean radius = (a*b*c)^(1/3). Validity span J2000 +/- 20 Julian centuries (project choice: the IAU quotes 0.1 deg accuracy without a span; over it Earth's linear pole stays within 0.15 deg of the IAU 1976 precession). Outside it the linear pole terms are held at the span's edges; W and the periodic terms keep running."
         }
       },
       "presentation": {

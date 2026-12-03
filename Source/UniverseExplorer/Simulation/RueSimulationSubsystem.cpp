@@ -206,11 +206,15 @@ const FRueSolarEclipseGround* URueSimulationSubsystem::FindActiveEclipsePath(dou
 	}
 	if (Time < ActivePathSearchFromS || Time > ActivePathSearchToS)
 	{
-		// Search a two-day window once; within it, only the cached candidates are checked.
-		ActivePathSearchFromS = Time - 86400.0;
-		ActivePathSearchToS = Time + 86400.0;
+		// Search a window of whole days around Time once; within it, only the cached candidates are checked. Every search
+		// samples the whole days from J2000.0 (Rue::Eclipses::Find), so this one finds the greatest instants the EVENTS tab
+		// and rue.Eclipses list and shares the ground circumstances cached under them: Go on an eclipse computes no second
+		// ground track (F103).
+		constexpr double DayS = 86400.0;
+		ActivePathSearchFromS = FMath::FloorToDouble(Time / DayS) * DayS - DayS;
+		ActivePathSearchToS = ActivePathSearchFromS + 3.0 * DayS;
 		ActivePathCandidates.Reset();
-		for (const FRueEclipse& Eclipse : EclipseSource.Find(ActivePathSearchFromS - 86400.0, ActivePathSearchToS + 86400.0))
+		for (const FRueEclipse& Eclipse : EclipseSource.Find(ActivePathSearchFromS - DayS, ActivePathSearchToS + DayS))
 		{
 			if (Eclipse.Kind == ERueEclipseKind::Solar && GetSolarEclipseGround(Eclipse).bCentral)
 			{

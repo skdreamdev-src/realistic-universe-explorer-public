@@ -16,10 +16,19 @@ occlusion and the tangent-space normal (OpenGL convention: Unreal flips green on
 composites them: base colour x softened AO (space has no sky light, so occlusion is baked into the
 colour), ORM = (AO, roughness, metallic), emissive colour. PNGs are written by a minimal encoder,
 so no colour management can alter the data maps; colour maps are encoded to sRGB explicitly.
+
+Fail fast (ADR-019): the bake runs before the final validation, so the maps are written to a staging folder
+(staging_dir, under the git-ignored Saved/) and moved into Art/Textures/<asset>/ by commit_textures only after
+rue.finish has passed. A run that fails validation leaves the previous maps beside the previous export and
+manifest. A run that stops after the move (an exception or Ctrl+C during the export, the .blend or the preview
+renders) can leave the new maps beside the previous manifest: Tools/Unreal/import_assets.py then refuses the
+asset, because the files no longer match the manifest's SHA-256, until the script is run again.
 """
+import errno
 import math
 import os
 import random
+import shutil
 import struct
 import zlib
 
@@ -533,8 +542,40 @@ def write_png(path, array):
         handle.write(signature + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
+def staging_dir(project_root, asset):
+    """Folder that bake_textures writes an asset's maps to until its validation passes: under the project's Saved/
+    (ignored by git, so a failed run's maps are never committed; normally on the same drive as Art/)."""
+    return os.path.join(project_root, "Saved", "RueBakeStaging", asset)
+
+
+def _move_file(source, target):
+    """Replaces target with source: a rename, or a copy and delete when they are on different volumes (e.g. Saved/
+    is a junction to another drive), which os.replace refuses (EXDEV; Windows error 17, ERROR_NOT_SAME_DEVICE)."""
+    try:
+        os.replace(source, target)
+    except OSError as error:
+        if error.errno != errno.EXDEV and getattr(error, "winerror", None) != 17:
+            raise
+        shutil.copy2(source, target)
+        os.remove(source)
+
+
+def commit_textures(staged, out_dir):
+    """Moves the maps written by bake_textures from the staging folder into out_dir (Art/Textures/<asset>).
+    Call it after rue.finish has passed, before the export, the .blend and the manifest refer to the maps.
+    Returns {map: final path}."""
+    os.makedirs(out_dir, exist_ok=True)
+    final = {}
+    for key, path in staged.items():
+        final[key] = os.path.join(out_dir, os.path.basename(path))
+        _move_file(path, final[key])
+    rue.log(f"textures moved to {out_dir}")
+    return final
+
+
 def bake_textures(obj, size, out_dir, prefix, ao_distance, ao_strength=0.8, ao_samples=48):
-    """Bakes and writes <prefix>_BaseColor/_ORM/_Normal/_Emissive.png (size x size). Returns {map: path}."""
+    """Bakes and writes <prefix>_BaseColor/_ORM/_Normal/_Emissive.png (size x size) into out_dir, normally
+    staging_dir(...): commit_textures moves them into Art/Textures once the asset is validated. Returns ({map: path}, stats)."""
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"

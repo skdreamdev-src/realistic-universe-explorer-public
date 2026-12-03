@@ -12,16 +12,22 @@ maps imported with the classic texture factory (BaseColor and Emissive sRGB; ORM
 a normal map with green flipped, Blender bakes OpenGL normals) under /Game/Generated/Textures/Assets/<asset>,
 and a lit material /Game/Generated/Materials/Assets/M_<name> sampling them is built and assigned to the
 mesh's slot. Every created package is checked for absolute local paths (the public mirror's gate).
+
+Before anything is deleted or imported, the export and every baked map must match the SHA-256 the Blender
+script recorded with them (exportSha256, textures[*].sha256): files left by a failed or interrupted run
+beside an older manifest fail the asset (exportMatchesManifest, texture<Key>MatchesManifest), and the
+last good import stays in place.
 RUE_IMPORT_ASSETS=<asset>[,<asset>...] imports only those manifests and keeps the report's other entries.
 Writes Data/Reports/asset_import_report.json. Run: Tools/Unreal/run_python.ps1 Tools/Unreal/import_assets.py
 """
 import glob
+import hashlib
 import json
 import os
 
 import unreal
 
-SCRIPT_VERSION = "1.1.0"  # 1.1.0 (M14): baked PBR textures and materials
+SCRIPT_VERSION = "1.2.0"  # 1.1.0 (M14): baked PBR textures and materials; 1.2.0: files checked against the manifest hashes
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 DESTINATION_ROOT = "/Game/Generated/Meshes"
 ASSET_TOOLS = unreal.AssetToolsHelpers.get_asset_tools()
@@ -40,6 +46,30 @@ def has_absolute_path(object_path):
         data = handle.read()
     absolute = PROJECT.replace("\\", "/").rstrip("/")
     return absolute.encode("utf-8") in data or absolute.replace("/", "\\").encode("utf-8") in data
+
+
+def file_sha256(relative_path):
+    """SHA-256 (hex) of a file given relative to the project, or None when it does not exist."""
+    path = os.path.join(PROJECT, relative_path)
+    if not os.path.isfile(path):
+        return None
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def manifest_file_checks(manifest):
+    """{check: passed} for the export and every baked map: each file exists and has the SHA-256 recorded with it."""
+    def matches(relative_path, recorded):
+        digest = file_sha256(relative_path)
+        return digest is not None and digest == recorded
+
+    checks = {"exportMatchesManifest": matches(manifest["export"], manifest.get("exportSha256"))}
+    for key, entry in manifest.get("textures", {}).items():
+        checks[f"texture{key}MatchesManifest"] = matches(entry["path"], entry.get("sha256"))
+    return checks
 
 
 def import_texture(asset, key, relative_path):
@@ -151,6 +181,10 @@ def close(a, b, extent):
 
 def import_one(manifest):
     asset = manifest["asset"]
+    # Checked before the previous import is deleted: files that do not match the manifest keep the last good import.
+    file_checks = manifest_file_checks(manifest)
+    if not all(file_checks.values()):
+        return {"asset": asset, "source": manifest["export"], "checks": file_checks, "passed": False}
     destination = f"{DESTINATION_ROOT}/{asset}"
     if EAL.does_directory_exist(destination):
         EAL.delete_directory(destination)
@@ -164,7 +198,7 @@ def import_one(manifest):
     imported = list(task.imported_object_paths)
     meshes = [unreal.load_asset(path) for path in imported]
     meshes = [mesh for mesh in meshes if isinstance(mesh, unreal.StaticMesh)]
-    report = {"asset": asset, "source": manifest["export"], "importedObjects": imported, "checks": {}}
+    report = {"asset": asset, "source": manifest["export"], "importedObjects": imported, "checks": dict(file_checks)}
     if not meshes:
         report["checks"]["staticMeshCreated"] = False
         report["passed"] = False

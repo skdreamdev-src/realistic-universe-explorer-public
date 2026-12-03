@@ -12,6 +12,90 @@ namespace
 {
 	constexpr int32 MaxCachedGalaxyStars = 512;
 	constexpr double SolarRadiusM = 6.957e8;
+
+	/** Letters and digits only, in lower case: "HIP 677", "hip.677" and "Hip677" share the key "hip677". */
+	FString CompactSearchKey(const FString& Text)
+	{
+		FString Compact;
+		Compact.Reserve(Text.Len());
+		for (const TCHAR Character : Text)
+		{
+			if (FChar::IsAlnum(Character))
+			{
+				Compact.AppendChar(FChar::ToLower(Character));
+			}
+		}
+		return Compact;
+	}
+
+	/** True when a word of Text starts with Needle: a match at the start or after a character that is not a letter or digit. */
+	bool HasWordStartingWith(const FString& Text, const FString& Needle)
+	{
+		int32 At = Text.Find(Needle, ESearchCase::CaseSensitive, ESearchDir::FromStart, 0);
+		while (At != INDEX_NONE)
+		{
+			if (At == 0 || !FChar::IsAlnum(Text[At - 1]))
+			{
+				return true;
+			}
+			// FString::Find clamps the start to the last character: never search again from past the end.
+			At = At + 1 < Text.Len() ? Text.Find(Needle, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1) : INDEX_NONE;
+		}
+		return false;
+	}
+
+	/**
+	 * Score of one object (Rue::Search::Run) for a trimmed lower-case query and its compact key; 0 when it does not
+	 * match. LowerName is the object's name in lower case.
+	 */
+	int32 SearchScore(const FString& Needle, const FString& CompactNeedle, const FString& Id, const FString& LowerName, TConstArrayView<FString> Tags)
+	{
+		if (Id.Equals(Needle, ESearchCase::CaseSensitive))
+		{
+			return 100;
+		}
+		const FString CompactId = CompactSearchKey(Id);
+		if (!CompactNeedle.IsEmpty() && CompactId.Equals(CompactNeedle, ESearchCase::CaseSensitive))
+		{
+			return 95;
+		}
+		if (LowerName.Equals(Needle, ESearchCase::CaseSensitive))
+		{
+			return 90;
+		}
+		if (LowerName.StartsWith(Needle, ESearchCase::CaseSensitive))
+		{
+			return 70;
+		}
+		if (Id.StartsWith(Needle, ESearchCase::CaseSensitive) || (!CompactNeedle.IsEmpty() && CompactId.StartsWith(CompactNeedle, ESearchCase::CaseSensitive)))
+		{
+			return 60;
+		}
+		if (HasWordStartingWith(LowerName, Needle))
+		{
+			return 50;
+		}
+		for (const FString& Tag : Tags)
+		{
+			if (Tag.Equals(Needle, ESearchCase::IgnoreCase))
+			{
+				return 30;
+			}
+		}
+		return 0;
+	}
+
+	void RankAndCap(TArray<FRueSearchResult>& Results, int32 MaxResults)
+	{
+		Results.Sort([](const FRueSearchResult& A, const FRueSearchResult& B)
+		{
+			return A.Score != B.Score ? A.Score > B.Score : A.Name < B.Name;
+		});
+		if (Results.Num() > FMath::Max(MaxResults, 0))
+		{
+			Results.SetNum(FMath::Max(MaxResults, 0));
+		}
+	}
 }
 
 void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -80,6 +164,7 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 	for (const FRueCelestialBodyRecord* Record : Catalog.GetAllObjects())
 	{
+		StartupObjectIds.Add(Record->Id);
 		if (const FRueCatalogDataset* Dataset = Catalog.FindDatasetContaining(Record->Id))
 		{
 			StartupDatasetIds.AddUnique(Dataset->DatasetId);
@@ -88,6 +173,7 @@ void URueUniverseSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			HomeStarId = Record->Id;
 			HomeStarName = Record->Name;
+			HomeStarClassification = Record->Classification;
 			HomeStarRadiusM = Record->MeanRadiusM.Get(HomeStarRadiusM);
 		}
 	}
@@ -144,6 +230,14 @@ void URueUniverseSubsystem::InitializeGalaxy()
 	{
 		UE_LOG(LogRue, Error, TEXT("Galactic frame unavailable: %s"), Home ? *Error : TEXT("home galaxy record missing"));
 		return;
+	}
+	// ADR-027: the real star catalog stands in for the procedural stars that would be naked-eye from the Sun. Without it
+	// (missing, rejected or not configured) they stay procedural, under the same IDs (F81).
+	const double ConfiguredRealSkyMagnitude = GalaxyProfile.RealSkyLimitingMagnitude;
+	if (Rue::Galaxy::ApplyRealSkyAvailability(GalaxyProfile, StarCatalog.IsValid()))
+	{
+		UE_LOG(LogRue, Warning, TEXT("No real star catalog: the procedural galaxy keeps its naked-eye stars (realSkyLimitingMagnitude %.1f not applied)."),
+			ConfiguredRealSkyMagnitude);
 	}
 	const FRueGenerationProfile* StarProfile = GetGenerationProfile();
 	if (!StarProfile || !GalaxyModel.Initialize(GalaxyProfile, *StarProfile, GalacticFrame.GetSunPositionPc(), &Error))
@@ -474,9 +568,11 @@ bool URueUniverseSubsystem::EnsureObjectLoaded(const FRueObjectId& ObjectId, FSt
 			return false;
 		}
 	}
-	else if (ActiveSeed.IsSet())
+	else if (ActiveSeed.IsSet() && StartupObjectIds.Contains(ObjectId))
 	{
-		ActivateStartupSystem(); // not procedural: it can only come from the startup catalogs
+		// Not procedural: only the startup catalogs can hold it. An ID they do not hold fails below without leaving the
+		// current system (F83: a load or bookmark anchored to it would have switched to the solar system and back).
+		ActivateStartupSystem();
 	}
 	if (!Catalog.FindById(ObjectId))
 	{
@@ -594,6 +690,7 @@ TArray<FRueSearchResult> Rue::Search::Run(TConstArrayView<const FRueCatalog*> Ca
 	{
 		return Results;
 	}
+	const FString CompactNeedle = CompactSearchKey(Needle);
 	for (const FRueCatalog* CatalogPtr : Catalogs)
 	{
 		if (!CatalogPtr)
@@ -603,36 +700,7 @@ TArray<FRueSearchResult> Rue::Search::Run(TConstArrayView<const FRueCatalog*> Ca
 		const FRueCatalog& Catalog = *CatalogPtr;
 		for (const FRueCelestialBodyRecord* Record : Catalog.GetAllObjects())
 		{
-			const FString Name = Record->Name.ToLower();
-			const FString& Id = Record->Id.ToString();
-			int32 Score = 0;
-			if (Id == Needle)
-			{
-				Score = 100;
-			}
-			else if (Name == Needle)
-			{
-				Score = 90;
-			}
-			else if (Name.StartsWith(Needle))
-			{
-				Score = 70;
-			}
-			else if (Id.StartsWith(Needle))
-			{
-				Score = 60;
-			}
-			else if (Name.Contains(TEXT(" ") + Needle))
-			{
-				Score = 50;
-			}
-			else
-			{
-				for (const FString& Tag : Record->Tags)
-				{
-					Score = Tag.Equals(Needle, ESearchCase::IgnoreCase) ? 30 : Score;
-				}
-			}
+			const int32 Score = SearchScore(Needle, CompactNeedle, Record->Id.ToString(), Record->Name.ToLower(), Record->Tags);
 			if (Score > 0)
 			{
 				FRueSearchResult& Result = Results.AddDefaulted_GetRef();
@@ -646,14 +714,80 @@ TArray<FRueSearchResult> Rue::Search::Run(TConstArrayView<const FRueCatalog*> Ca
 			}
 		}
 	}
-	Results.Sort([](const FRueSearchResult& A, const FRueSearchResult& B)
+	RankAndCap(Results, MaxResults);
+	return Results;
+}
+
+bool Rue::Search::ParseQueryId(const FString& Query, FRueObjectId& OutId)
+{
+	return FRueObjectId::TryParse(Query.TrimStartAndEnd().ToLower(), OutId);
+}
+
+void Rue::Search::AddExtraObjects(TArray<FRueSearchResult>& Results, TConstArrayView<FRueSearchResult> Extras, const FString& Query, int32 MaxResults)
+{
+	const FString Needle = Query.TrimStartAndEnd().ToLower();
+	if (Needle.IsEmpty())
 	{
-		return A.Score != B.Score ? A.Score > B.Score : A.Name < B.Name;
-	});
-	if (Results.Num() > MaxResults)
-	{
-		Results.SetNum(MaxResults);
+		return;
 	}
+	const FString CompactNeedle = CompactSearchKey(Needle);
+	for (const FRueSearchResult& Extra : Extras)
+	{
+		if (!Extra.Id.IsValid() || Results.ContainsByPredicate([&Extra](const FRueSearchResult& Listed) { return Listed.Id == Extra.Id; }))
+		{
+			continue;
+		}
+		const int32 Score = SearchScore(Needle, CompactNeedle, Extra.Id.ToString(), Extra.Name.ToLower(), TConstArrayView<FString>());
+		if (Score > 0)
+		{
+			FRueSearchResult& Added = Results.Add_GetRef(Extra);
+			Added.Score = Score;
+		}
+	}
+	RankAndCap(Results, MaxResults);
+}
+
+TArray<FRueSearchResult> URueUniverseSubsystem::SearchObjects(const FString& Query, TConstArrayView<FRueSearchResult> ShownStars, int32 MaxResults) const
+{
+	if (Query.TrimStartAndEnd().IsEmpty())
+	{
+		return TArray<FRueSearchResult>(); // the box is blank after every Enter: nothing to rank, no star to look up
+	}
+	const FRueCatalog* Catalogs[] = { &Catalog, &GalaxyCatalog };
+	TArray<FRueSearchResult> Results = Rue::Search::Run(MakeArrayView(Catalogs), Query, MaxResults);
+	TArray<FRueSearchResult> Extras;
+	auto AddStar = [&Extras](const FRueObjectId& StarId, const FString& StarName, ERueClassification StarClassification)
+	{
+		FRueSearchResult& Extra = Extras.AddDefaulted_GetRef();
+		Extra.Id = StarId;
+		Extra.Name = StarName;
+		Extra.ObjectType = ERueObjectType::Star;
+		Extra.Classification = StarClassification;
+	};
+	// Galaxy stars are generated on demand, so they are in no catalog. By stable ID from anywhere (the inspector shows
+	// it): only a query that spells a whole star ID generates a cell, at most one per keystroke, and a star found before
+	// comes from the cache.
+	FRueGalaxyStar Star;
+	FRueObjectId Typed;
+	if (Rue::Search::ParseQueryId(Query, Typed) && IsGalaxyStarOrSystemId(Typed) && FindGalaxyStar(Typed, Star))
+	{
+		AddStar(Star.Id, Star.Name, ERueClassification::Procedural);
+	}
+	// By "PS-" name only while on screen (names are hashes, not unique, and cannot be indexed galaxy-wide), under the
+	// names they are shown with: typing generates nothing for them.
+	for (const FRueSearchResult& Shown : ShownStars)
+	{
+		if (IsGalaxyStarOrSystemId(Shown.Id))
+		{
+			AddStar(Shown.Id, Shown.Name, ERueClassification::Procedural);
+		}
+	}
+	// The Sun is listed (and selectable) while another system is loaded, so it is found as well.
+	if (ActiveSeed.IsSet() && HomeStarId.IsValid())
+	{
+		AddStar(HomeStarId, HomeStarName, HomeStarClassification);
+	}
+	Rue::Search::AddExtraObjects(Results, Extras, Query, MaxResults);
 	return Results;
 }
 

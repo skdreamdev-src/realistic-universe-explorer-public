@@ -23,7 +23,7 @@ enum class ERueUtcStatus : uint8
 	Defined,
 	/** After the table's expiry: no future leap seconds known (estimate). */
 	Estimated,
-	/** Before 1972-01-01: UTC with leap seconds did not exist; show TDB. */
+	/** Before 1972-01-01 00:00:00 UTC (TAI 1972-01-01 00:00:10): UTC with leap seconds did not exist; show TDB. */
 	BeforeUtc
 };
 

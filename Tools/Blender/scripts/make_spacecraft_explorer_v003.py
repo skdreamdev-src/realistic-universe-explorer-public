@@ -344,10 +344,12 @@ def main():
     pbr.unwrap(visual, margin=0.002)
     paths = rue.output_paths(args.project_root, asset)
     texture_dir = os.path.join(args.project_root, "Art", "Textures", asset)
-    textures, stats = pbr.bake_textures(visual, TEXTURE_SIZE, texture_dir, "T_Spacecraft_Explorer", ao_distance=1.2)
+    # Baked into the staging folder; the maps reach texture_dir only once validation has passed (fail fast).
+    staged, stats = pbr.bake_textures(visual, TEXTURE_SIZE, pbr.staging_dir(args.project_root, asset), "T_Spacecraft_Explorer", ao_distance=1.2)
     pbr.plain_material(visual, "M_Spacecraft_Explorer")
     results = {asset: rue.validate(visual, closed=True, expected_material_slots=1, expected_dimensions_m=TARGET_DIMENSIONS_M, tolerance=0.02)}
     rue.finish(results)
+    textures = pbr.commit_textures(staged, texture_dir)
     rue.export_glb([visual], paths["glb"])
     pbr.apply_baked_material(visual, "M_Spacecraft_Explorer_Baked", textures, emissive_strength=8.0)
     rue.save_blend(paths["blend"])

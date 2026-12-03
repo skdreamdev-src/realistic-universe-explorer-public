@@ -10,9 +10,12 @@
   packaged build is verified like the development build.
 
   -LaunchCheck (any configuration, M10) starts the packaged game rendered in a 1280x720 window,
-  checks that it is still running after -LaunchSeconds, saves a screenshot of its window to
-  Saved\Packaged\<configuration>-launch.png, closes it and looks for crash reports. Shipping builds
-  have no automation, so this is their check. -Zip writes Saved\Packaged\UniverseExplorer-<version>-Win64-<configuration>.zip.
+  checks that it is still running after -LaunchSeconds (exit 3 if not), saves a screenshot of its window to
+  Saved\Packaged\<configuration>-launch.png, closes it and looks for new crash reports (exit 4) in both places
+  the engine writes them: beside the game (Development) and under %LOCALAPPDATA%\UniverseExplorer\Saved\Crashes
+  (Shipping counts as an installed build, so it saves per user). The game must also close within 20 s with
+  exit code 0 (exit 5 otherwise). Shipping builds have no automation, so this is their check.
+  -Zip writes Saved\Packaged\UniverseExplorer-<version>-Win64-<configuration>.zip.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File Tools\package.ps1
@@ -25,7 +28,9 @@ param(
     [string]$EngineDir = $(if ($env:RUE_ENGINE_DIR) { $env:RUE_ENGINE_DIR } else { 'C:\Program Files\Epic Games\UE_5.8' }),
     [switch]$SkipPackage,
     [switch]$Smoke,
-    [string]$SmokeFilter = 'StartsWith:RUE.Runtime',
+    # The runtime scenarios, plus the unit specs whose numerics depend on game-target code generation (audit F3:
+    # the clock's TwoSum, time scales, orbit and rotation validity, procedural systems). '+' separates filters.
+    [string]$SmokeFilter = 'StartsWith:RUE.Runtime+StartsWith:RUE.Core.Clock+StartsWith:RUE.Audit.TimeScales+StartsWith:RUE.Audit.OrbitValidity+StartsWith:RUE.Audit.RotationValidity+StartsWith:RUE.Audit.ProceduralSystems',
     [switch]$LaunchCheck,
     [int]$LaunchSeconds = 40,
     [switch]$Zip,
@@ -42,9 +47,16 @@ New-Item -ItemType Directory -Force (Split-Path $log), $archive | Out-Null
 if (-not $SkipPackage) {
     if (-not (Test-Path $runUat)) { throw "RunUAT.bat not found at '$runUat'. Set -EngineDir or RUE_ENGINE_DIR." }
     Write-Host "Packaging Win64 $Configuration -> $archive (log: $log)"
+    # Windows PowerShell 5.1 turns each redirected stderr line of a native program into an error record; under 'Stop'
+    # the first one would end this script and stop RunUAT. The log keeps every line; RunUAT's exit code decides.
+    # Under 'Continue' a program that cannot be started is only reported, so its unset exit code is checked below.
+    $global:LASTEXITCODE = $null
+    $ErrorActionPreference = 'Continue'
     & $runUat -WaitForUATMutex BuildCookRun "-project=$uproject" -noP4 -platform=Win64 "-clientconfig=$Configuration" -build -cook -stage -pak -archive `
         "-archivedirectory=$archive" -unattended -utf8output -nocompileeditor "-ubtargs=-WaitMutex" *> $log
     $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($null -eq $code) { Write-Host "FAILED: RunUAT did not start ($runUat): $($Error[0])"; exit 1 }
     Select-String -Path $log -Pattern 'BUILD SUCCESSFUL|BUILD FAILED|AutomationTool exiting with ExitCode|Error:' | Select-Object -Last 8 | ForEach-Object { $_.Line }
     Write-Host "RunUAT exit code: $code"
     if ($code -ne 0) { exit $code }
@@ -62,7 +74,11 @@ if ($Smoke) {
     if (Test-Path $reportDir) { Remove-Item -Recurse -Force $reportDir }
     New-Item -ItemType Directory -Force $reportDir | Out-Null
     Write-Host "Smoke test: $($exe.Name) -nullrhi, filter '$SmokeFilter'"
-    $arguments = @('-nullrhi', '-unattended', '-nosplash', '-nopause', '-nosound', '-NoLogTimes',
+    # The smoke run reads and writes a session settings file of its own, never the package's user settings (audit
+    # F20). A relative -RueUserSettings value is taken from the game's own Saved folder; an earlier run's file is cleared.
+    $sessionSettings = Join-Path (Split-Path -Parent $exe.FullName) 'UniverseExplorer\Saved\rue_user_settings_session.json'
+    if (Test-Path -LiteralPath $sessionSettings) { Remove-Item -LiteralPath $sessionSettings -Force }
+    $arguments = @('-nullrhi', '-unattended', '-nosplash', '-nopause', '-nosound', '-NoLogTimes', '-RueUserSettings=rue_user_settings_session.json',
         "-ExecCmds=`"Automation RunTests $SmokeFilter; Quit`"", "-ReportExportPath=`"$reportDir`"", "-abslog=`"$smokeLog`"")
     $process = Start-Process -FilePath $exe.FullName -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden
     Write-Host "Packaged game exit code: $($process.ExitCode)"
@@ -76,14 +92,22 @@ if ($Smoke) {
 
 if ($LaunchCheck) {
     $gameRoot = Split-Path -Parent $exe.FullName
-    $crashDir = Join-Path $gameRoot 'UniverseExplorer\Saved\Crashes'
-    $crashesBefore = @(if (Test-Path $crashDir) { Get-ChildItem $crashDir -Directory })
+    # The engine writes a crash report to <ProjectSavedDir>\Crashes\<id>. A Development package saves beside the game;
+    # a Shipping desktop build counts as installed (FApp::IsInstalled), so it saves under the user's local
+    # application data (%LOCALAPPDATA%\UniverseExplorer\Saved). Both are watched, by folder name.
+    $crashDirs = @((Join-Path $gameRoot 'UniverseExplorer\Saved\Crashes'),
+        (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'UniverseExplorer\Saved\Crashes'))
+    function Get-RueCrashReports {
+        @(foreach ($dir in $crashDirs) { if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Directory | ForEach-Object { $_.FullName } } })
+    }
+    $crashesBefore = @(Get-RueCrashReports)
     # The root UniverseExplorer.exe is a small bootstrap that starts the real binary: watch the game itself.
     $gameExe = Get-ChildItem -Path (Join-Path $gameRoot 'UniverseExplorer\Binaries\Win64') -Filter 'UniverseExplorer*.exe' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -notmatch 'CrashReport' } | Select-Object -First 1
     if (-not $gameExe) { throw "No game binary under UniverseExplorer\Binaries\Win64 of the package" }
     Write-Host "Launch check: $($gameExe.Name) rendered, 1280x720 windowed, $LaunchSeconds s"
     $process = Start-Process -FilePath $gameExe.FullName -ArgumentList @('-windowed', '-ResX=1280', '-ResY=720', '-nosound', '-unattended') -PassThru
+    $null = $process.Handle # keeps the process handle open, so the exit code can still be read after the game exits
     Start-Sleep -Seconds $LaunchSeconds
     $process.Refresh()
     if ($process.HasExited) { Write-Host "FAILED: the game exited after less than $LaunchSeconds s (exit code $($process.ExitCode))"; exit 3 }
@@ -120,18 +144,23 @@ public static class RueWindow {
         Write-Host "Screenshot: $shot (${width}x${height}, window title '$($process.MainWindowTitle.Trim())')"
     } catch { Write-Host "No screenshot: $($_.Exception.Message)" }
     [void]$process.CloseMainWindow()
-    if (-not $process.WaitForExit(20000)) { Write-Host 'Did not close within 20 s: stopping it'; $process.Kill(); $process.WaitForExit() }
-    Write-Host "Closed (exit code $($process.ExitCode))"
-    $crashesAfter = @(if (Test-Path $crashDir) { Get-ChildItem $crashDir -Directory })
-    if ($crashesAfter.Count -gt $crashesBefore.Count) { Write-Host "FAILED: new crash report under $crashDir"; exit 4 }
-    Write-Host 'Launch check passed: no crash report'
+    $killed = $false
+    if (-not $process.WaitForExit(20000)) { Write-Host 'Did not close within 20 s: stopping it'; $process.Kill(); $process.WaitForExit(); $killed = $true }
+    $exitCode = $process.ExitCode
+    Write-Host "Closed (exit code $exitCode)"
+    $newCrashes = @(Get-RueCrashReports | Where-Object { $crashesBefore -notcontains $_ })
+    if ($newCrashes.Count -gt 0) { Write-Host "FAILED: new crash report: $($newCrashes -join ', ')"; exit 4 }
+    # A crash while closing ends the process with a non-zero code (3 after the engine's crash handler).
+    if ($killed -or $exitCode -ne 0) { Write-Host "FAILED: the game did not close cleanly (exit code $exitCode)"; exit 5 }
+    Write-Host 'Launch check passed: closed cleanly, no crash report'
 }
 
 if ($Zip) {
     $zipPath = Join-Path $projectRoot "Saved\Packaged\UniverseExplorer-$Version-Win64-$Configuration.zip"
     if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
     $gameDir = Split-Path -Parent $exe.FullName
-    # Ship the game only: never the local Saved folder (settings, logs) created by a launch check.
+    # Ship the game only: never a Saved folder (settings, logs) beside it, such as the one a Development launch check
+    # or smoke test creates (Shipping saves under %LOCALAPPDATA%\UniverseExplorer\Saved instead).
     $staging = Join-Path $projectRoot "Saved\Packaged\zip-$Configuration"
     if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
     New-Item -ItemType Directory -Force $staging | Out-Null

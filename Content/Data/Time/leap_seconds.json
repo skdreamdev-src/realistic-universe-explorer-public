@@ -5,7 +5,7 @@
   "expires": "28 June 2027",
   "generator": {
     "script": "Tools/Data/build_m8_data.py",
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "source": {
     "sourceName": "IERS Earth Orientation Center, Leap_Second.dat (Bulletin C)",

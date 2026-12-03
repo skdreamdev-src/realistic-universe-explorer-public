@@ -13,7 +13,9 @@
 .NOTES
   Only public astronomy services are contacted (SIMBAD TAP via the CDS mirror at IDIA, arXiv,
   the Montreal White Dwarf cooling tables).
-  No credentials or personal data are sent. Re-running replaces the files and the manifest.
+  No credentials or personal data are sent. Re-running replaces the files and the manifest; each
+  download goes to Saved\RueDownloads\deep_sky\<file>.part first (git-ignored) and must reach the
+  Content-Length the server announces, so a failed or cut-short one leaves the previous file in place.
   SIMBAD acknowledgement: "This research has made use of the SIMBAD database, CDS, Strasbourg
   Astronomical Observatory, France" (Wenger et al. 2000, A&AS 143, 9).
 #>
@@ -26,7 +28,9 @@ $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $out = Join-Path $root 'Data\Sources\deep_sky'
-New-Item -ItemType Directory -Force $out | Out-Null
+# Partial downloads stay in the git-ignored Saved\, so one left by a killed run is never committed with the sources.
+$partDir = Join-Path $root 'Saved\RueDownloads\deep_sky'
+New-Item -ItemType Directory -Force $out, $partDir | Out-Null
 
 # SIMBAD identifiers of the objects imported by Tools/Data/build_deep_sky_catalog.py.
 $identifiers = @('M 31', 'M 33', 'NAME LMC', 'NAME SMC', 'M 51', 'M 104', 'M 87', 'NGC 6822', 'NAME Sgr A*',
@@ -73,7 +77,21 @@ foreach ($name in $sources.Keys) {
     $url = $sources[$name]
     $path = Join-Path $out $name
     Write-Host "GET $name"
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -TimeoutSec 180
+    # Downloaded to Saved\RueDownloads\deep_sky\<file>.part and moved into place only when complete: an interrupted
+    # transfer never replaces the tracked file, whose SHA-256 the manifest still records (and leaves no .part behind).
+    # Windows PowerShell 5.1 reports success when a server closes the connection early, so the size is compared with
+    # the response's Content-Length (-PassThru returns the response; these files are small).
+    $part = Join-Path $partDir "$name.part"
+    try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $part -TimeoutSec 180 -PassThru
+        $announced = $response.Headers['Content-Length']
+        $received = (Get-Item -LiteralPath $part).Length
+        if ($announced -and $received -lt [long]$announced) { throw "Incomplete download of ${name}: $received of $announced bytes" }
+        Move-Item -LiteralPath $part -Destination $path -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+    }
     $item = Get-Item $path
     $manifest.files += [ordered]@{
         file = "Data/Sources/deep_sky/$name"

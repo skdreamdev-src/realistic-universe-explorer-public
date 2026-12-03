@@ -62,6 +62,30 @@ namespace
 	}
 }
 
+bool Rue::GalaxyView::NeedsCatalogReanchor(const FVector3d& CameraPc, const FVector3d& AnchorPc, double NearestStarDistancePc)
+{
+	return FMath::IsFinite(NearestStarDistancePc) && (CameraPc - AnchorPc).Size() > CatalogAnchorReach * NearestStarDistancePc;
+}
+
+bool Rue::GalaxyView::ChooseCatalogAnchor(const FVector3d& CameraPc, const FVector3d& AnchorPc, const FVector3d& SunPc, double NearestStarDistancePc,
+	FVector3d& OutAnchorPc)
+{
+	if (!NeedsCatalogReanchor(CameraPc, SunPc, NearestStarDistancePc))
+	{
+		OutAnchorPc = SunPc;
+	}
+	else
+	{
+		OutAnchorPc = NeedsCatalogReanchor(CameraPc, AnchorPc, NearestStarDistancePc) ? CameraPc : AnchorPc;
+	}
+	return OutAnchorPc != AnchorPc;
+}
+
+bool Rue::GalaxyView::NeedsCatalogRefresh(double NearestStarDriftPc, double NearestStarDistancePc)
+{
+	return NearestStarDriftPc > CatalogMaxRelativeDrift * NearestStarDistancePc;
+}
+
 ARueGalaxyView::ARueGalaxyView()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -167,45 +191,116 @@ void ARueGalaxyView::FillLayer(FLayer& Layer, const TArray<float>& CustomData)
 	Component->SetVisibility(true);
 }
 
-void ARueGalaxyView::PackCatalogStars(double SecondsSinceJ2000, TArray<float>& OutData) const
+void ARueGalaxyView::PackCatalogStars(double SecondsSinceJ2000, const FVector3d& AnchorPc, TArray<float>& OutData, TArray<FVector3d>& OutPositionsPc) const
 {
 	const URueUniverseSubsystem* Universe = GetUniverse();
 	const FRueStarCatalog& Catalog = Universe->GetStarCatalog();
 	const FRueGalacticFrame& Frame = Universe->GetGalacticFrame();
 	const Rue::Galactic::FRueRotation3& EclipticToGc = Frame.GetEclipticToGalactocentric();
 	const Rue::Galactic::FRueRotation3& IcrsToGc = Frame.GetIcrsToGalactocentric();
+	// F55: each offset from the anchor is formed in double and cast to float last; (Sun - anchor) + (star - Sun) keeps the
+	// Sun-anchored offsets exactly as before.
+	const FVector3d SunFromAnchorPc = Frame.GetSunPositionPc() - AnchorPc;
 	OutData.Reset(Catalog.GetStars().Num() * FloatsPerInstance);
+	OutPositionsPc.Reset(Catalog.GetStars().Num());
 	for (const FRueCatalogStar& Star : Catalog.GetStars())
 	{
 		// The luminosity is fixed by the catalogue magnitude and distance; the distance changes (slightly) with the motion.
-		const FVector3d OffsetPc = IcrsToGc.Apply(Catalog.IcrsPositionPcAt(Star, SecondsSinceJ2000));
-		PackInstance(OutData, GalactocentricToUnreal(EclipticToGc, OffsetPc), FRueStarCatalog::LuminositySolarV(Star.ApparentMagnitudeV, Star.DistancePc), 0.0,
+		const FVector3d FromSunPc = IcrsToGc.Apply(Catalog.IcrsPositionPcAt(Star, SecondsSinceJ2000));
+		OutPositionsPc.Add(Frame.GetSunPositionPc() + FromSunPc);
+		PackInstance(OutData, GalactocentricToUnreal(EclipticToGc, SunFromAnchorPc + FromSunPc), FRueStarCatalog::LuminositySolarV(Star.ApparentMagnitudeV, Star.DistancePc), 0.0,
 			FRueStarCatalog::ColorFromBV(Star.ColorIndexBV));
 	}
 }
 
-void ARueGalaxyView::UpdateCatalogStars()
+void ARueGalaxyView::UpdateCatalogStars(const FVector3d& CameraPc)
 {
 	const URueUniverseSubsystem* Universe = GetUniverse();
-	const double NowRealS = FPlatformTime::Seconds();
-	if (CatalogLayer == INDEX_NONE || !Universe || NowRealS < NextCatalogCheckRealS)
+	if (CatalogLayer == INDEX_NONE || !Universe || CatalogStarsPc.IsEmpty() || CatalogStarsPc.Num() != Universe->GetStarCatalog().GetStars().Num())
 	{
 		return;
 	}
-	NextCatalogCheckRealS = NowRealS + 0.25;
+	const FRueStarCatalog& Catalog = Universe->GetStarCatalog();
 	const double TimeS = Universe->GetSimulationSecondsSinceJ2000();
-	if (FMath::Abs(TimeS - CatalogStarsTimeS) < CatalogRepackSeconds)
+
+	// F55: the catalogue star nearest the camera, every frame (a fly-to closes in on a star within a few frames).
+	int32 Nearest = INDEX_NONE;
+	double NearestSq = TNumericLimits<double>::Max();
+	for (int32 Index = 0; Index < CatalogStarsPc.Num(); ++Index)
+	{
+		const double DistanceSq = (CatalogStarsPc[Index] - CameraPc).SizeSquared();
+		if (DistanceSq < NearestSq)
+		{
+			NearestSq = DistanceSq;
+			Nearest = Index;
+		}
+	}
+	if (Nearest == INDEX_NONE)
+	{
+		return;
+	}
+	const FRueGalacticFrame& Frame = Universe->GetGalacticFrame();
+	const FVector3d NearestNowPc = Frame.GetSunPositionPc() + Frame.GetIcrsToGalactocentric().Apply(Catalog.IcrsPositionPcAt(Catalog.GetStars()[Nearest], TimeS));
+	const double NearestDistancePc = (NearestNowPc - CameraPc).Size();
+	FLayer& Layer = Layers[CatalogLayer];
+	// Close to a star the layer is packed around the camera (around the Sun again once back within its reach), and follows
+	// that star's proper motion within about a pixel.
+	FVector3d AnchorPc = Layer.AnchorPc;
+	const bool bReanchor = Rue::GalaxyView::ChooseCatalogAnchor(CameraPc, Layer.AnchorPc, Frame.GetSunPositionPc(), NearestDistancePc, AnchorPc);
+	bool bRepack = bReanchor || Rue::GalaxyView::NeedsCatalogRefresh((NearestNowPc - CatalogStarsPc[Nearest]).Size(), NearestDistancePc);
+	const double NowRealS = FPlatformTime::Seconds();
+	if (!bRepack && NowRealS >= NextCatalogCheckRealS)
+	{
+		// M10: every star follows the date in steps of at most CatalogRepackSeconds (checked four times a second).
+		NextCatalogCheckRealS = NowRealS + 0.25;
+		bRepack = FMath::Abs(TimeS - CatalogStarsTimeS) >= CatalogRepackSeconds;
+	}
+	if (!bRepack)
 	{
 		return;
 	}
 	TArray<float> Data;
-	PackCatalogStars(TimeS, Data);
-	FLayer& Layer = Layers[CatalogLayer];
+	TArray<FVector3d> PositionsPc;
+	PackCatalogStars(TimeS, AnchorPc, Data, PositionsPc);
 	if (Layer.Component && Data.Num() == Layer.Instances * FloatsPerInstance && Layer.Instances > 0)
 	{
 		Layer.Component->SetCustomData(0, Layer.Instances - 1, MakeArrayView(Data.GetData(), Data.Num()), true);
+		Layer.AnchorPc = AnchorPc; // Tick sends the anchor-to-camera vector after this
 		CatalogStarsTimeS = TimeS;
+		CatalogStarsPc = MoveTemp(PositionsPc);
 	}
+}
+
+bool ARueGalaxyView::GetCatalogAnchorPc(FVector3d& OutAnchorPc) const
+{
+	if (!Layers.IsValidIndex(CatalogLayer))
+	{
+		return false;
+	}
+	OutAnchorPc = Layers[CatalogLayer].AnchorPc;
+	return true;
+}
+
+bool ARueGalaxyView::GetCatalogStarSpriteVectorsPc(int32 StarIndex, const FVector3d& CameraPc, FVector3d& OutDrawnPc, FVector3d& OutTruePc) const
+{
+	if (!Layers.IsValidIndex(CatalogLayer) || !CatalogStarsPc.IsValidIndex(StarIndex))
+	{
+		return false;
+	}
+	const FLayer& Layer = Layers[CatalogLayer];
+	const UInstancedStaticMeshComponent* Component = Layer.Component;
+	const int32 First = StarIndex * FloatsPerInstance;
+	if (!Component || Component->NumCustomDataFloats != FloatsPerInstance || !Component->PerInstanceSMCustomData.IsValidIndex(First + 2))
+	{
+		return false;
+	}
+	// What the GPU adds: the anchor-to-camera vector as Tick sends it (float) and the packed offset (float).
+	const FVector3d AnchorFromCameraPc = ToUnrealPc(Layer.AnchorPc - CameraPc);
+	const FVector3f DrawnPc = FVector3f(static_cast<float>(AnchorFromCameraPc.X), static_cast<float>(AnchorFromCameraPc.Y), static_cast<float>(AnchorFromCameraPc.Z))
+		+ FVector3f(Component->PerInstanceSMCustomData[First], Component->PerInstanceSMCustomData[First + 1], Component->PerInstanceSMCustomData[First + 2]);
+	OutDrawnPc = FVector3d(DrawnPc);
+	OutTruePc = ToUnrealPc(CatalogStarsPc[StarIndex] - CameraPc);
+	return true;
 }
 
 bool ARueGalaxyView::CreateLayers()
@@ -288,11 +383,12 @@ bool ARueGalaxyView::CreateLayers()
 
 	// 3) The real naked-eye sky (M8): Hipparcos stars brighter than V 6.5, anchored at the Sun. The
 	//    luminosity reproduces the catalogue's V magnitude from the Sun; colour from B-V. M10: placed at
-	//    the simulation date by their proper motions (UpdateCatalogStars follows the clock).
+	//    the simulation date by their proper motions (UpdateCatalogStars follows the clock; F55: and
+	//    moves the anchor to the camera when it comes close to one of them, back to the Sun after).
 	if (Universe->GetStarCatalog().IsValid())
 	{
 		CatalogStarsTimeS = Universe->GetSimulationSecondsSinceJ2000();
-		PackCatalogStars(CatalogStarsTimeS, Data);
+		PackCatalogStars(CatalogStarsTimeS, Frame.GetSunPositionPc(), Data, CatalogStarsPc);
 		FLayer& Catalog = AddLayer(ELayerKind::DeepSky, TEXT("CatalogStars"), StarExposure, 1.3f, StarMaxPixels);
 		Catalog.Material->SetScalarParameterValue(TEXT("BoostSlope"), StarBoostSlope);
 		Catalog.AnchorPc = Frame.GetSunPositionPc();
@@ -397,11 +493,12 @@ void ARueGalaxyView::ApplyQualityToLayers()
 		}
 		FillLayer(Layers[MilkyWayLayer], Data);
 	}
-	// Band stars are filtered by radius when they are rebuilt.
+	// Band stars are filtered by radius when they are rebuilt (F65: builds in flight filtered with the old radius).
 	for (bool& bBuilt : BandBuilt)
 	{
 		bBuilt = false;
 	}
+	++BandGeneration;
 }
 
 void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
@@ -426,7 +523,8 @@ void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
 			PendingBands.RemoveAtSwap(Index);
 		}
 	}
-	// A newly visited galaxy star must disappear from its band (the star-system view draws it).
+	// A newly visited galaxy star must disappear from its band (the star-system view draws it). F65: builds still in
+	// flight filtered with the previous star; the new generation makes them land as not built, so they are launched again.
 	const FString ActiveStar = Universe->GetActiveGalaxyStar().IsSet() ? Universe->GetActiveGalaxyStar()->Id.ToString() : FString();
 	if (ActiveStar != BuiltForActiveStar)
 	{
@@ -435,9 +533,11 @@ void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
 		{
 			bBuilt = false;
 		}
+		++BandGeneration;
 	}
 	const TOptional<FRueGalaxyStar> Excluded = Universe->GetActiveGalaxyStar();
 	const Rue::Galactic::FRueRotation3 EclipticToGc = Universe->GetGalacticFrame().GetEclipticToGalactocentric();
+	const uint32 BuildGeneration = BandGeneration;
 	for (int32 Band = 0; Band < Model->GetBands().Num() && PendingBuilds.Num() < MaxConcurrentBuilds; ++Band)
 	{
 		const double Edge = Model->GetBands()[Band].CellEdgePc;
@@ -449,10 +549,11 @@ void ARueGalaxyView::UpdateBands(const FVector3d& CameraPc)
 		PendingBands.Add(Band);
 		// Quality below High keeps a fraction of each band radius; High keeps every generated star (as in M7/M8).
 		const double KeepRadiusPc = BandRadiusScale() < 1.0 ? Model->GetBands()[Band].GenerationRadiusPc * BandRadiusScale() : TNumericLimits<double>::Max();
-		PendingBuilds.Add(UE::Tasks::Launch(UE_SOURCE_LOCATION, [Model, Band, CameraPc, CameraCell, Excluded, EclipticToGc, KeepRadiusPc]()
+		PendingBuilds.Add(UE::Tasks::Launch(UE_SOURCE_LOCATION, [Model, Band, CameraPc, CameraCell, Excluded, EclipticToGc, KeepRadiusPc, BuildGeneration]()
 		{
 			TSharedPtr<FBandBuild> Build = MakeShared<FBandBuild>();
 			Build->Band = Band;
+			Build->Generation = BuildGeneration;
 			Build->AnchorPc = CameraPc;
 			Build->CameraCell = CameraCell;
 			TArray<FIntVector> Cells;
@@ -494,7 +595,9 @@ void ARueGalaxyView::ApplyBandBuild(const FBandBuild& Build)
 	FillLayer(Layer, Build.CustomData);
 	BandStars[Build.Band] = Build.Stars;
 	BuiltCameraCells[Build.Band] = Build.CameraCell;
-	BandBuilt[Build.Band] = true;
+	// F65: a build launched before the visited star or the quality changed still fills the layer (better than an older
+	// one), but is not current: UpdateBands launches the band again, in the same call, with the present filter.
+	BandBuilt[Build.Band] = Build.Generation == BandGeneration;
 	++Stats.BandRebuilds;
 }
 
@@ -677,7 +780,7 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 	const FVector3d CameraSystemM = Pawn->GetCameraPositionM();
 	const FVector3d CameraPc = Universe->SystemToGalactocentricPc(CameraSystemM);
 	UpdateBands(CameraPc);
-	UpdateCatalogStars();
+	UpdateCatalogStars(CameraPc);
 
 	const bool bEnabled = CVarGalaxyEnable.GetValueOnGameThread() != 0;
 	const double PixelsPerRad = PixelsPerRadian();
@@ -715,6 +818,7 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 	}
 	Stats.Layers = Layers.Num();
 	Stats.StarInstances = 0;
+	Stats.CatalogStarInstances = 0;
 	Stats.PendingBuilds = PendingBuilds.Num();
 	for (FLayer& Layer : Layers)
 	{
@@ -726,6 +830,7 @@ void ARueGalaxyView::Tick(float DeltaSeconds)
 		Layer.Material->SetVectorParameterValue(TEXT("Anchor"), FLinearColor(static_cast<float>(Anchor.X), static_cast<float>(Anchor.Y), static_cast<float>(Anchor.Z), 0.0f));
 		Layer.Material->SetScalarParameterValue(TEXT("PixelAngle"), PixelAngle);
 		Stats.StarInstances += (Layer.Kind == ELayerKind::StarBand || Layer.bCatalogStars) ? Layer.Instances : 0;
+		Stats.CatalogStarInstances += Layer.bCatalogStars ? Layer.Instances : 0; // F92: the real-sky layer on its own
 	}
 
 	const double Now = FPlatformTime::Seconds();

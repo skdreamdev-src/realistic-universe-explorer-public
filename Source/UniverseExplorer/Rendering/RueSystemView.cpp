@@ -2,7 +2,9 @@
 
 #include "Astronomy/RueOrbit.h"
 #include "Astronomy/RueRotation.h"
+#include "Astronomy/RueUnits.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Catalog/RueReliefMaps.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
@@ -16,6 +18,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Exploration/RueExplorerPawn.h"
+#include "Exploration/RuePlayerController.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -23,6 +26,8 @@
 #include "ProceduralMeshComponent.h"
 #include "Rendering/RueAssets.h"
 #include "Rendering/RueScaledSpace.h"
+#include "Rendering/RueSpacecraftView.h"
+#include "Simulation/RueEphemeris.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "UniverseExplorer.h"
 
@@ -65,6 +70,16 @@ namespace
 		return Record.MeanRadiusM.Get(Record.Radii.IsSet() ? Record.Radii->EquatorialAM : 1.0e6);
 	}
 
+	/** A body's GM (m^3/s^2): the sourced value, else derived from its mass; 0 when unknown. */
+	double GravitationalParameterOf(const FRueCelestialBodyRecord& Record)
+	{
+		if (Record.GravitationalParameterM3S2.IsSet())
+		{
+			return *Record.GravitationalParameterM3S2;
+		}
+		return Record.MassKg.IsSet() ? *Record.MassKg * Rue::Units::GravitationalConstant : 0.0;
+	}
+
 	void ApplyBodyStyle(UMaterialInstanceDynamic* Material, const FRuePresentation& Presentation)
 	{
 		Material->SetVectorParameterValue(TEXT("BaseColor"), Linear(Presentation.Color));
@@ -96,6 +111,160 @@ namespace
 		Presentation.SecondaryColor = FColor(100, 100, 100);
 		return Presentation;
 	}
+}
+
+bool Rue::SystemView::OsculatingElementsFromState(const FVector3d& PositionRelativeToParentM, const FVector3d& VelocityRelativeToParentMPerS,
+	double GravitationalParameterM3S2, double TimeSecondsSinceJ2000, FRueOrbitalElements& OutElements)
+{
+	const FVector3d& R = PositionRelativeToParentM;
+	const FVector3d& V = VelocityRelativeToParentMPerS;
+	const double Mu = GravitationalParameterM3S2;
+	const double Distance = R.Size();
+	const double SpeedSquared = V.SizeSquared();
+	const FVector3d AngularMomentum = R.Cross(V);
+	const double AngularMomentumSize = AngularMomentum.Size();
+	if (!FMath::IsFinite(Mu) || !FMath::IsFinite(Distance) || !FMath::IsFinite(SpeedSquared) || !FMath::IsFinite(AngularMomentumSize)
+		|| !FMath::IsFinite(TimeSecondsSinceJ2000) || !(Mu > 0.0) || !(Distance > 0.0) || !(AngularMomentumSize > 0.0))
+	{
+		return false; // no parent GM, at the parent, radial motion or non-finite input
+	}
+	const double InverseA = 2.0 / Distance - SpeedSquared / Mu; // vis-viva
+	if (!(InverseA > 0.0))
+	{
+		return false; // parabolic or hyperbolic: no closed path
+	}
+	const double RadialSpeedTimesDistance = R.Dot(V);
+	const FVector3d EccentricityVector = (R * (SpeedSquared - Mu / Distance) - V * RadialSpeedTimesDistance) / Mu;
+	const double Eccentricity = EccentricityVector.Size();
+	if (!(Eccentricity < 1.0))
+	{
+		return false;
+	}
+
+	// Orientation from the orbit normal W. The node lies on +X for an orbit in the reference plane (Earth's ecliptic
+	// inclination is ~0, where the node is undefined); the argument of periapsis is measured from the node actually used,
+	// in the orbit plane, so the periapsis direction is reproduced however poorly the node itself is conditioned.
+	const FVector3d W = AngularMomentum / AngularMomentumSize;
+	const double SinInclination = FMath::Sqrt(W.X * W.X + W.Y * W.Y);
+	const double Inclination = FMath::Atan2(SinInclination, W.Z);
+	const double Node = SinInclination > 0.0 ? FMath::Atan2(W.X, -W.Y) : 0.0;
+	const FVector3d NodeAxis(FMath::Cos(Node), FMath::Sin(Node), 0.0);
+	const FVector3d PlaneAxis = W.Cross(NodeAxis); // 90 deg ahead of the node, in the orbit plane
+	// A circular orbit has no periapsis: measure from the body itself (it is then at eccentric anomaly 0).
+	const FVector3d PeriapsisDirection = Eccentricity > 1.0e-12 ? EccentricityVector / Eccentricity : R / Distance;
+	const double ArgumentOfPeriapsis = FMath::Atan2(PeriapsisDirection.Dot(PlaneAxis), PeriapsisDirection.Dot(NodeAxis));
+	// The body's true anomaly from the periapsis the elements describe, so the propagated body lies along R.
+	const FVector3d P = NodeAxis * FMath::Cos(ArgumentOfPeriapsis) + PlaneAxis * FMath::Sin(ArgumentOfPeriapsis);
+	const FVector3d Q = W.Cross(P);
+	const double TrueAnomaly = FMath::Atan2(R.Dot(Q), R.Dot(P));
+	const double EccentricAnomaly = FMath::Atan2(FMath::Sqrt(1.0 - Eccentricity * Eccentricity) * FMath::Sin(TrueAnomaly), Eccentricity + FMath::Cos(TrueAnomaly));
+
+	OutElements = FRueOrbitalElements();
+	OutElements.Model = TEXT("osculating");
+	OutElements.ReferenceFrame = TEXT("ecliptic-j2000");
+	OutElements.EpochSecondsSinceJ2000 = TimeSecondsSinceJ2000;
+	OutElements.SemiMajorAxisM = 1.0 / InverseA;
+	OutElements.Eccentricity = Eccentricity;
+	OutElements.InclinationRad = Inclination;
+	OutElements.LongitudeOfAscendingNodeRad = Node;
+	OutElements.ArgumentOfPeriapsisRad = ArgumentOfPeriapsis;
+	OutElements.MeanAnomalyAtEpochRad = EccentricAnomaly - Eccentricity * FMath::Sin(EccentricAnomaly);
+	OutElements.MeanMotionRadPerS = FMath::Sqrt(Mu * InverseA * InverseA * InverseA);
+	return true;
+}
+
+bool Rue::SystemView::SampleDrawnOrbitPath(const FRueOrbitalElements& CatalogElements, double ParentGravitationalParameterM3S2,
+	double BodyGravitationalParameterM3S2, const FRueBodyState& State, double TimeSecondsSinceJ2000, int32 NumPoints,
+	TArray<FVector3d>& OutPathM, int32* OutBodyIndex)
+{
+	int32 BodyIndex = INDEX_NONE;
+	bool bSampled = false;
+	if ((State.StateSource == ERueStateSource::Table || State.StateSource == ERueStateSource::NBody) && State.bOrbitEvaluated)
+	{
+		// M8: the Moon table or the N-body model placed the body, not its catalog elements (they differ by up to 15,000 km
+		// for the Moon). Its osculating ellipse is tangent to its motion and has the parent at a focus.
+		const double SystemGravitationalParameterM3S2 = ParentGravitationalParameterM3S2 + FMath::Max(0.0, BodyGravitationalParameterM3S2);
+		FRueOrbitalElements Osculating;
+		bSampled = OsculatingElementsFromState(State.PositionRelativeToParentM, State.VelocityRelativeToParentMPerS, SystemGravitationalParameterM3S2,
+				TimeSecondsSinceJ2000, Osculating)
+			&& Rue::Orbit::SampleOrbitPathAroundBody(Osculating, SystemGravitationalParameterM3S2, TimeSecondsSinceJ2000, NumPoints, OutPathM, &BodyIndex);
+	}
+	if (!bSampled && !Rue::Orbit::SampleOrbitPathAroundBody(CatalogElements, ParentGravitationalParameterM3S2, TimeSecondsSinceJ2000, NumPoints, OutPathM, &BodyIndex))
+	{
+		return false;
+	}
+	if (State.bOrbitEvaluated && OutPathM.IsValidIndex(BodyIndex))
+	{
+		// ADR-020: the line passes exactly through the drawn body. On the catalog orbit this moves nothing; on the osculating
+		// ellipse it only removes rounding; for an overridden state with no closed orbit it moves the catalog ellipse onto it.
+		const FVector3d ShiftM = State.PositionRelativeToParentM - OutPathM[BodyIndex];
+		if (ShiftM.ContainsNaN())
+		{
+			OutPathM.Reset();
+			return false;
+		}
+		for (FVector3d& Point : OutPathM)
+		{
+			Point += ShiftM;
+		}
+	}
+	if (OutBodyIndex)
+	{
+		*OutBodyIndex = BodyIndex;
+	}
+	return true;
+}
+
+double Rue::SystemView::InsideBodyRadiusM(double MeanSphereRadiusM, double LowestTerrainHeightM)
+{
+	return MeanSphereRadiusM + FMath::Min(0.0, LowestTerrainHeightM);
+}
+
+double Rue::SystemView::GlobeScaleUnderPatch(double MeanSphereRadiusM, double LargestSemiAxisM, double LowestTerrainHeightM)
+{
+	if (!(MeanSphereRadiusM > 0.0) || !(LargestSemiAxisM > 0.0))
+	{
+		return 1.0;
+	}
+	const double LowestGroundM = InsideBodyRadiusM(MeanSphereRadiusM, LowestTerrainHeightM);
+	return FMath::Max(0.5, FMath::Min(1.0, LowestGroundM / LargestSemiAxisM) - 0.002);
+}
+
+double Rue::SystemView::DrawnRadiusAlongM(const FVector3d& RadiiM, const FVector3d& DirectionBodyFixed)
+{
+	const double LargestSemiAxisM = RadiiM.GetMax();
+	const FVector3d Unit = DirectionBodyFixed.GetSafeNormal();
+	if (Unit.IsZero() || !(RadiiM.X > 0.0) || !(RadiiM.Y > 0.0) || !(RadiiM.Z > 0.0))
+	{
+		return LargestSemiAxisM;
+	}
+	// The ray r * Unit meets (x/A)^2 + (y/B)^2 + (z/C)^2 = 1 at r = 1 / sqrt((Ux/A)^2 + (Uy/B)^2 + (Uz/C)^2).
+	const double InverseRadiusSquared = FMath::Square(Unit.X / RadiiM.X) + FMath::Square(Unit.Y / RadiiM.Y) + FMath::Square(Unit.Z / RadiiM.Z);
+	return InverseRadiusSquared > 0.0 && FMath::IsFinite(InverseRadiusSquared) ? 1.0 / FMath::Sqrt(InverseRadiusSquared) : LargestSemiAxisM;
+}
+
+double Rue::SystemView::PatchAltitudeThresholdM(double MaxPatchAltitudeM, double MeanSphereRadiusM, double DrawnRadiusTowardsCameraM)
+{
+	return FMath::Min(MaxPatchAltitudeM, 0.1 * MeanSphereRadiusM) + FMath::Max(0.0, DrawnRadiusTowardsCameraM - MeanSphereRadiusM);
+}
+
+double Rue::SystemView::HorizonAngleRad(double MeanSphereRadiusM, double AltitudeM)
+{
+	return FMath::Acos(FMath::Clamp(MeanSphereRadiusM / (MeanSphereRadiusM + AltitudeM), -1.0, 1.0));
+}
+
+double Rue::SystemView::PatchCapRadiusRad(double MeanSphereRadiusM, double AltitudeM)
+{
+	return FMath::Clamp(HorizonAngleRad(MeanSphereRadiusM, AltitudeM) * 1.3, 0.002, 0.6);
+}
+
+bool Rue::SystemView::NeedsPatchRebuild(double BuiltCapRadiusRad, double BuiltAltitudeM, double MovedRad, double MeanSphereRadiusM, double AltitudeM)
+{
+	// F28: the globe beneath the patch is sunk, so the cap must keep reaching past the horizon on every side (a climb
+	// combined with a sideways move can leave it short before either alone calls for a rebuild).
+	const double HorizonRad = HorizonAngleRad(MeanSphereRadiusM, AltitudeM);
+	const bool bShortOfHorizon = BuiltCapRadiusRad - MovedRad < 1.1 * HorizonRad && PatchCapRadiusRad(MeanSphereRadiusM, AltitudeM) >= 1.1 * HorizonRad;
+	return bShortOfHorizon || MovedRad > 0.15 * BuiltCapRadiusRad || AltitudeM > 2.0 * BuiltAltitudeM || AltitudeM < 0.5 * BuiltAltitudeM;
 }
 
 ARueSystemView::ARueSystemView()
@@ -243,27 +412,30 @@ void ARueSystemView::RebuildIfNeeded()
 						*SurfaceMap->TexturePath, *Record.Id.ToString());
 				}
 			}
-			// M13: terrain relief where the body has a slope map and an elevation grid. The material's relief node
-			// assumes the build's layout (-180 deg at the left edge, east to the right).
+			// M13: terrain relief where the body has an elevation grid. F86: the grid alone shapes the drawn ground (the
+			// near-surface patch, the globe sunk below its deepest terrain), as it shapes the flight model's and the free
+			// camera's surface, so landings never follow terrain that is not drawn. The slope map only shades it; the
+			// material's relief node assumes the build's layout (-180 deg at the left edge, east to the right).
 			const FRueReliefMap* Relief = MapSource ? MapSource->FindReliefMap(Record.Id) : nullptr;
 			if (Relief && Relief->HasHeights())
 			{
+				Visual.Relief = Relief;
 				UTexture2D* ReliefTexture = LoadObject<UTexture2D>(nullptr, *Relief->NormalTextureObjectPath());
 				if (!ReliefTexture)
 				{
-					UE_LOG(LogRue, Warning, TEXT("Relief texture %s for %s is missing (run Tools/Unreal/run_python.ps1 Tools/Unreal/import_textures.py); the surface stays smooth."),
+					UE_LOG(LogRue, Warning, TEXT("Relief texture %s for %s is missing (run Tools/Unreal/run_python.ps1 Tools/Unreal/import_textures.py); its slopes are not shaded (the ground still follows the elevation grid)."),
 						*Relief->NormalTexturePath, *Record.Id.ToString());
 				}
 				else if (Relief->LongitudeAtLeftEdgeDeg != -180.0 || !Relief->bEastToRight)
 				{
-					UE_LOG(LogRue, Warning, TEXT("Relief map of %s is not laid out from -180 deg eastwards; the surface stays smooth."), *Record.Id.ToString());
+					UE_LOG(LogRue, Warning, TEXT("Relief map of %s is not laid out from -180 deg eastwards; its slopes are not shaded (the ground still follows the elevation grid)."), *Record.Id.ToString());
 				}
 				else
 				{
 					Material->SetTextureParameterValue(TEXT("ReliefMap"), ReliefTexture);
 					Material->SetScalarParameterValue(TEXT("ReliefStrength"), 1.0f);
 					Material->SetScalarParameterValue(TEXT("ReliefMaxSlope"), static_cast<float>(Relief->MaxSlope));
-					Visual.Relief = Relief;
+					Visual.bReliefShaded = true;
 				}
 			}
 			if (AtmosphereMaterial && Presentation.AtmosphereColor.IsSet() && Presentation.AtmosphereStrength > 0.0)
@@ -440,6 +612,10 @@ void ARueSystemView::Tick(float DeltaSeconds)
 		SelectedIndex = Selection->HasSelection() ? Ephemeris.FindIndex(Selection->GetSelected()) : INDEX_NONE;
 	}
 
+	// F32: this frame's near-surface patch is decided before the bodies are placed, so a globe sinks below the patch in
+	// the very frame the patch appears, and is back to size in the frame it goes.
+	UpdateSurfacePatch(CameraM);
+
 	Placements.SetNum(Visuals.Num());
 	bool bSpacecraftLit = false;
 	bool bSpacecraftShadowed = false;
@@ -453,17 +629,22 @@ void ARueSystemView::Tick(float DeltaSeconds)
 		const double MeanRadius = MeanRadiusM(Record);
 		const double AngularRadius = Placement.DistanceM > MeanRadius ? FMath::Asin(MeanRadius / Placement.DistanceM) : UE_DOUBLE_HALF_PI;
 		const double PixelRadius = AngularRadius * PixelsPerRad;
-		const bool bMeshVisible = PixelRadius >= MinMeshPixelRadius && Placement.DistanceM > MeanRadius;
 
 		const FQuat Rotation = FQuat(Rue::ScaledSpace::DomainRotationToUnreal(State.BodyToEcliptic));
 		const FVector Location = ToVector(Placement.PositionUU);
 		if (Visual.bIsSpacecraft)
 		{
+			// F31: an open structure (hub, ring, spokes, arrays). Its mean radius is half its largest extent (picking,
+			// markers), not a solid surface: a camera within it can be beside or between its parts. So the mesh is drawn by
+			// its pixel size alone, and within that radius the placement has no occluding disc (a 90 deg disc would hide
+			// every marker in the station's half of the sky).
+			const bool bInsideBound = !(Placement.DistanceM > MeanRadius);
+			const bool bCraftVisible = PixelRadius >= MinMeshPixelRadius;
 			// Solar arrays (+Z of the mesh) face the star; true size (the mesh is authored in metres -> cm).
 			const FVector3d ToStarDomain = (StarPositionM - State.PositionM).GetSafeNormal();
 			const FVector ToStar = ToVector(Rue::ScaledSpace::DomainDirectionToUnreal(ToStarDomain));
-			Visual.Mesh->SetVisibility(bMeshVisible);
-			if (bMeshVisible)
+			Visual.Mesh->SetVisibility(bCraftVisible);
+			if (bCraftVisible)
 			{
 				Visual.Mesh->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(ToStar).ToQuat(), Location, FVector(Placement.SizeScale)));
 				bSpacecraftLit = true;
@@ -482,25 +663,28 @@ void ARueSystemView::Tick(float DeltaSeconds)
 			Out.EphemerisIndex = Visual.EphemerisIndex;
 			Out.PositionUU = Location;
 			Out.DistanceM = Placement.DistanceM;
-			Out.AngularRadiusRad = AngularRadius;
-			Out.bMeshVisible = bMeshVisible;
+			Out.AngularRadiusRad = bInsideBound ? 0.0 : AngularRadius;
+			Out.bMeshVisible = bCraftVisible;
 			Out.bIsStar = false;
 			Out.Depth = Ephemeris.GetDepth(Visual.EphemerisIndex);
 			continue;
 		}
-		FVector3d BodyScaleUU = Visual.RadiiM * (Placement.SizeScale * 100.0 / BasicShapeHalfSizeUU);
-		if (Visual.Relief && Visual.EphemerisIndex == PatchEphemerisIndex && MeanRadius > 0.0)
-		{
-			// M13: while the displaced near-surface patch is shown (it covers the whole visible surface), the globe sinks
-			// below the deepest terrain so that it cannot hide basin floors; 0.2 % more covers the sphere mesh's facets.
-			BodyScaleUU *= FMath::Max(0.5, (MeanRadius + FMath::Min(0, Visual.Relief->MinHeightM)) / MeanRadius - 0.002);
-		}
+		// F30: the camera is inside a solid body only below its lowest drawn ground (the deepest terrain of a body with an
+		// elevation grid): standing in a basin it is drawn, and its disc keeps hiding the markers below the horizon.
+		const double LowestTerrainHeightM = Visual.Relief ? static_cast<double>(Visual.Relief->MinHeightM) : 0.0;
+		const bool bMeshVisible = PixelRadius >= MinMeshPixelRadius && Placement.DistanceM > Rue::SystemView::InsideBodyRadiusM(MeanRadius, LowestTerrainHeightM);
+		// The shells and rings follow the true radii. M13/F28: while the near-surface patch is shown (it covers the whole
+		// visible surface), the globe of that body sinks below it, along its largest semi-axis, so that it cannot hide
+		// basin floors or the ground of an oblate body; F97: only the solid globe sinks, not the shells above the horizon.
+		const FVector3d BodyScaleUU = Visual.RadiiM * (Placement.SizeScale * 100.0 / BasicShapeHalfSizeUU);
+		const FVector3d GlobeScaleUU = Visual.EphemerisIndex == PatchEphemerisIndex
+			? BodyScaleUU * Rue::SystemView::GlobeScaleUnderPatch(MeanRadius, Visual.RadiiM.GetMax(), LowestTerrainHeightM) : BodyScaleUU;
 		UStaticMesh* const SphereForSize = PixelRadius > SphereLod0MinPixelRadius ? SphereLod0 : SphereLod1;
 		Visual.Mesh->SetVisibility(bMeshVisible);
 		if (bMeshVisible)
 		{
 			Visual.Mesh->SetStaticMesh(SphereForSize); // no-op when unchanged
-			Visual.Mesh->SetWorldTransform(FTransform(Rotation, Location, ToVector(BodyScaleUU)));
+			Visual.Mesh->SetWorldTransform(FTransform(Rotation, Location, ToVector(GlobeScaleUU)));
 		}
 
 		// Lighting comes from the true direction of the star, independent of the compressed placement.
@@ -570,7 +754,7 @@ void ARueSystemView::Tick(float DeltaSeconds)
 			Visual.Material->SetVectorParameterValue(TEXT("ShadowTint"), ShadowTint);
 		}
 
-		// M4 shells: same transform and LOD as the body, slightly larger.
+		// M4 shells: same transform and LOD as the body, slightly larger than its true radii (F97: not sunk with the globe).
 		auto UpdateShell = [&](UStaticMeshComponent* Shell, UMaterialInstanceDynamic* ShellMaterial, double Factor)
 		{
 			if (!Shell)
@@ -628,7 +812,9 @@ void ARueSystemView::Tick(float DeltaSeconds)
 		Out.ShadowOccluderId = ShadowOccluderId;
 	}
 
-	// M8: one key light for catalog spacecraft; the player's ship view lights the scene itself while flying.
+	// M8: one key light for catalog spacecraft. F29: off while the player's ship lights the scene (flown, or parked near
+	// the camera; the same rule switches the ship's own lights), so a station is lit once, and a ship parked far away
+	// (on the Moon) no longer lights it inside Earth's umbra.
 	if (!SpacecraftLight)
 	{
 		SpacecraftLight = NewObject<UDirectionalLightComponent>(this, TEXT("SpacecraftLight"));
@@ -639,11 +825,10 @@ void ARueSystemView::Tick(float DeltaSeconds)
 		SpacecraftLight->SetupAttachment(RootComponent);
 		SpacecraftLight->RegisterComponent();
 	}
-	const bool bShipLights = Pawn && Pawn->IsShipActive();
+	const bool bShipLights = bSpacecraftLit && ARueSpacecraftView::IsShipLightingScene(Pawn); // asked only while a craft is drawn
 	SpacecraftLight->SetWorldRotation(SpacecraftLightDirection.Rotation());
 	SpacecraftLight->SetIntensity(bSpacecraftLit && !bSpacecraftShadowed && !bShipLights ? SpacecraftLightLux : 0.0f);
 
-	UpdateSurfacePatch(CameraM);
 	UpdateOrbitLines(CameraM, SelectedIndex);
 	UpdateEclipsePath(CameraM);
 }
@@ -717,7 +902,14 @@ void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)
 	}
 	const int32 Body = BestVisual != INDEX_NONE ? Visuals[BestVisual].EphemerisIndex : INDEX_NONE;
 	const double Radius = Body != INDEX_NONE ? MeanRadiusM(Ephemeris.GetRecord(Body)) : 0.0;
-	if (Body == INDEX_NONE || BestAltitude > FMath::Min(PatchMaxAltitudeM, 0.1 * Radius))
+	// The camera's sub-point direction in the body's axes: the centre of the patch.
+	const FVector3d CentreBodyFixed = Body != INDEX_NONE
+		? States[Body].BodyToEcliptic.Inverse().RotateVector((CameraPositionM - States[Body].PositionM).GetSafeNormal()) : FVector3d::ZeroVector;
+	// F28: the threshold includes how far the drawn (triaxial, single-sided) globe rises above the mean sphere towards the
+	// camera, so a camera inside that globe sees the patch on the mean sphere, the surface the camera and the ship stop on;
+	// over a flattened pole, below the mean sphere, it stays the M5 threshold.
+	if (Body == INDEX_NONE || BestAltitude > Rue::SystemView::PatchAltitudeThresholdM(PatchMaxAltitudeM, Radius,
+		Rue::SystemView::DrawnRadiusAlongM(Visuals[BestVisual].RadiiM, CentreBodyFixed)))
 	{
 		SurfacePatch->SetVisibility(false);
 		PatchEphemerisIndex = INDEX_NONE;
@@ -725,13 +917,11 @@ void ARueSystemView::UpdateSurfacePatch(const FVector3d& CameraPositionM)
 	}
 
 	const FRueBodyState& State = States[Body];
-	const FVector3d CentreBodyFixed = State.BodyToEcliptic.Inverse().RotateVector((CameraPositionM - State.PositionM).GetSafeNormal());
 	// Size the cap from at least 500 m altitude so small height changes near the ground do not rebuild it.
 	const double Altitude = FMath::Max(BestAltitude, 500.0);
-	const double HorizonRad = FMath::Acos(FMath::Clamp(Radius / (Radius + Altitude), -1.0, 1.0));
-	const double AngularRadius = FMath::Clamp(HorizonRad * 1.3, 0.002, 0.6);
+	const double AngularRadius = Rue::SystemView::PatchCapRadiusRad(Radius, Altitude);
 	const double MovedRad = FMath::Acos(FMath::Clamp(CentreBodyFixed.Dot(PatchCentreBodyFixed), -1.0, 1.0));
-	if (Body != PatchEphemerisIndex || MovedRad > 0.15 * PatchAngularRadiusRad || Altitude > 2.0 * PatchBuiltAltitudeM || Altitude < 0.5 * PatchBuiltAltitudeM)
+	if (Body != PatchEphemerisIndex || Rue::SystemView::NeedsPatchRebuild(PatchAngularRadiusRad, PatchBuiltAltitudeM, MovedRad, Radius, Altitude))
 	{
 		BuildSurfacePatch(Radius, CentreBodyFixed, AngularRadius, Visuals[BestVisual].Relief);
 		SurfacePatch->SetMaterial(0, Visuals[BestVisual].Material);
@@ -753,7 +943,7 @@ TArray<FRueObjectId> ARueSystemView::GetReliefBodyIds() const
 	URueSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<URueSimulationSubsystem>() : nullptr;
 	for (const FBodyVisual& Visual : Visuals)
 	{
-		if (Visual.Relief && Simulation && Visual.EphemerisIndex >= 0 && Visual.EphemerisIndex < Simulation->GetEphemeris().Num())
+		if (Visual.bReliefShaded && Simulation && Visual.EphemerisIndex >= 0 && Visual.EphemerisIndex < Simulation->GetEphemeris().Num())
 		{
 			Ids.Add(Simulation->GetEphemeris().GetRecord(Visual.EphemerisIndex).Id);
 		}
@@ -773,6 +963,28 @@ TArray<FRueObjectId> ARueSystemView::GetMappedBodyIds() const
 		}
 	}
 	return Ids;
+}
+
+void ARueSystemView::GetBodyDrawScales(int32 EphemerisIndex, FVector& OutGlobeScale, FVector& OutAtmosphereScale) const
+{
+	OutGlobeScale = FVector::ZeroVector;
+	OutAtmosphereScale = FVector::ZeroVector;
+	for (const FBodyVisual& Visual : Visuals)
+	{
+		if (Visual.EphemerisIndex != EphemerisIndex)
+		{
+			continue;
+		}
+		if (Visual.Mesh && Visual.Mesh->IsVisible())
+		{
+			OutGlobeScale = Visual.Mesh->GetComponentScale();
+		}
+		if (Visual.Atmosphere && Visual.Atmosphere->IsVisible())
+		{
+			OutAtmosphereScale = Visual.Atmosphere->GetComponentScale();
+		}
+		return;
+	}
 }
 
 void ARueSystemView::BuildSurfacePatch(double RadiusM, const FVector3d& CentreDirectionBodyFixed, double AngularRadiusRad, const FRueReliefMap* Relief)
@@ -848,11 +1060,15 @@ void ARueSystemView::BuildSurfacePatch(double RadiusM, const FVector3d& CentreDi
 void ARueSystemView::UpdateOrbitLines(const FVector3d& CameraPositionM, int32 SelectedIndex)
 {
 	OrbitLines->Flush();
+	OrbitLinesDrawn.Reset();
 	// Near a surface (patch active) heliocentric orbit overlays only clutter the horizon view.
-	if (!bOrbitsVisible || PatchEphemerisIndex != INDEX_NONE)
+	if (PatchEphemerisIndex != INDEX_NONE)
 	{
 		return;
 	}
+	// F120: every line while orbit lines are on (O), else none, except the lines the inspector showed or hid on their own
+	// (ARuePlayerController::IsOrbitShown).
+	const ARuePlayerController* RueController = Cast<ARuePlayerController>(GetWorld()->GetFirstPlayerController());
 	URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
@@ -863,9 +1079,15 @@ void ARueSystemView::UpdateOrbitLines(const FVector3d& CameraPositionM, int32 Se
 	for (int32 Index = 0; Index < Ephemeris.Num(); ++Index)
 	{
 		const FRueCelestialBodyRecord& Record = Ephemeris.GetRecord(Index);
+		if (!(RueController ? RueController->IsOrbitShown(Record.Id) : bOrbitsVisible))
+		{
+			continue;
+		}
 		const int32 Parent = Ephemeris.GetParentIndex(Index);
-		if (!Record.Orbit.IsSet() || Parent == INDEX_NONE
-			|| !Rue::Orbit::SampleOrbitPathAroundBody(Record.Orbit->Value, Ephemeris.GetParentGravitationalParameter(Index), Time, OrbitSegments, Path))
+		// F1: through the drawn body whatever placed it (its catalog elements, the Moon table or the N-body model).
+		if (!Record.Orbit.IsSet() || Parent == INDEX_NONE || !States.IsValidIndex(Index) || !States.IsValidIndex(Parent)
+			|| !Rue::SystemView::SampleDrawnOrbitPath(Record.Orbit->Value, Ephemeris.GetParentGravitationalParameter(Index), GravitationalParameterOf(Record),
+				States[Index], Time, OrbitSegments, Path))
 		{
 			continue;
 		}
@@ -880,6 +1102,7 @@ void ARueSystemView::UpdateOrbitLines(const FVector3d& CameraPositionM, int32 Se
 			Lines.Emplace(Previous, Current, Color, 0.0f, 0.0f, SDPG_World);
 			Previous = Current;
 		}
+		OrbitLinesDrawn.Add(Record.Id);
 	}
 	OrbitLines->DrawLines(Lines);
 }

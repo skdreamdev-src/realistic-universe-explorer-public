@@ -49,10 +49,16 @@ $galleryDir = Join-Path $projectRoot 'Saved\Screenshots\Gallery'
 if ($Gallery) { New-Item -ItemType Directory -Force $galleryDir | Out-Null }
 $screenshot = Join-Path $projectRoot 'Saved\Screenshots\RueRuntimeOverlay.png'
 if ($Rendered -and (Test-Path $screenshot)) { Remove-Item -Force $screenshot }
+# Game sessions read and write a session settings file of their own from the first frame, never the user's
+# Saved\rue_user_settings.json (audit F20). A relative -RueUserSettings value is taken from the project's Saved
+# folder. Each scenario then switches to its own scratch file (Rue::Tests::BeginRuntimeScenario).
+$sessionSettings = Join-Path $projectRoot 'Saved\rue_user_settings_session.json'
+if ($Runtime -and (Test-Path -LiteralPath $sessionSettings)) { Remove-Item -LiteralPath $sessionSettings -Force }
 
 $arguments = @(
     "`"$uproject`""
     $(if ($Runtime) { '-game' })
+    $(if ($Runtime) { '-RueUserSettings=rue_user_settings_session.json' })
     "-ExecCmds=`"Automation RunTests $Filter`""
     '-TestExit="Automation Test Queue Empty"'
     "-ReportExportPath=`"$reportDir`""

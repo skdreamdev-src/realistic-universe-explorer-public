@@ -147,7 +147,21 @@ void FRueUiModelSpec::Define()
 		TestTrue(TEXT("stable ID"), All.Contains(TEXT("Stable ID=earth")));
 		TestTrue(TEXT("parent"), All.Contains(TEXT("Parent=Sun (sol)")));
 		TestTrue(TEXT("sidereal day"), All.Contains(TEXT("Sidereal rotation=23.9345 h")));
-		TestTrue(TEXT("axial tilt"), All.Contains(TEXT("Axial tilt (to orbit)=23.439")));
+		// Against the orbit plane of 2026-11-30: 23.4358 deg (IAU 2006 mean obliquity of date); 23.439 is the J2000 value.
+		// Checked with a tolerance: the computed 23.43579 deg lies 0.0003 deg above the rounding boundary of the shown "23.436°".
+		const FRueInspectorRow* TiltRow = nullptr;
+		for (const FRueInspectorSection& Section : Model.Sections)
+		{
+			for (const FRueInspectorRow& Row : Section.Rows)
+			{
+				if (Row.Label == TEXT("Axial tilt (to orbit)"))
+				{
+					TiltRow = &Row;
+				}
+			}
+		}
+		const double TiltDeg = TiltRow ? FCString::Atod(*TiltRow->Value) : 0.0;
+		TestTrue(ValueMessage(TEXT("axial tilt (to orbit), deg"), TiltDeg, 23.4358), TiltRow != nullptr && FMath::Abs(TiltDeg - 23.4358) < 0.002);
 		TestTrue(TEXT("mass labelled derived"), All.Contains(TEXT("[derived (GM/G)]")));
 		TestTrue(TEXT("orbit source cited"), All.Contains(TEXT("Approximate Positions of the Planets")));
 		TestTrue(TEXT("illustrative visuals disclosed"), Model.Notices.ContainsByPredicate([](const FString& N) { return N.Contains(TEXT("illustrative")); }));

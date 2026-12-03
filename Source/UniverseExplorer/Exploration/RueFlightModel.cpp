@@ -37,12 +37,22 @@ namespace
 		return (FQuat4d::Slerp(FQuat4d::Identity, Full, Alpha) * Orientation).GetNormalized();
 	}
 
+	/** Assisted speed per metre of reference distance (1/s): the user multiplier (clamped to [0.01, 100], 1 when not finite) and boost included. */
+	double SpeedGainPerS(const FRueShipInput& Input, const FRueFlightTuning& Tuning)
+	{
+		const double Multiplier = FMath::IsFinite(Input.SpeedMultiplier) ? FMath::Clamp(Input.SpeedMultiplier, 0.01, 100.0) : 1.0;
+		return Tuning.SpeedPerDistancePerS * Multiplier * (Input.bBoost ? Tuning.BoostFactor : 1.0);
+	}
+
 	void SettleOnSurface(FRueShipState& State, const FRueFlightBody& Body, const FRueFlightTuning& Tuning)
 	{
 		const FVector3d Up = LocalUp(State.PositionM);
 		State.LastTouchdownSpeedMPerS = State.VelocityMPerS.Size();
 		State.PositionM = Up * (Rue::Flight::SurfaceRadiusM(Body, State.PositionM) + Tuning.ClearanceM);
 		State.VelocityMPerS = FVector3d::ZeroVector;
+		// The ship rests upright on its gear (ClearanceM is the pad-sole depth of an upright ship), as the autopilot leaves it: a manual
+		// touchdown can come at any attitude, e.g. nose down after a head-on approach. The smallest turn that levels it keeps the heading.
+		State.Orientation = AlignUp(State.Orientation, Up, 1.0);
 		const FQuat4d ToBodyFixed = Body.BodyToEcliptic.Inverse();
 		State.LandedBodyFixedM = ToBodyFixed.RotateVector(State.PositionM);
 		State.LandedBodyFixedOrientation = (ToBodyFixed * State.Orientation).GetNormalized();
@@ -76,10 +86,8 @@ double Rue::Flight::SurfaceRadiusM(const FRueFlightBody& Body, const FVector3d& 
 
 double Rue::Flight::CruiseSpeedMPerS(double ReferenceDistanceM, const FRueShipInput& Input, const FRueFlightTuning& Tuning)
 {
-	const double Multiplier = FMath::IsFinite(Input.SpeedMultiplier) ? FMath::Clamp(Input.SpeedMultiplier, 0.01, 100.0) : 1.0;
 	const double Distance = FMath::IsFinite(ReferenceDistanceM) ? FMath::Max(ReferenceDistanceM, 0.0) : 0.0;
-	const double Speed = Distance * Tuning.SpeedPerDistancePerS * Multiplier * (Input.bBoost ? Tuning.BoostFactor : 1.0);
-	return FMath::Clamp(Speed, Tuning.MinCruiseSpeedMPerS, Tuning.MaxCruiseSpeedMPerS);
+	return FMath::Clamp(Distance * SpeedGainPerS(Input, Tuning), Tuning.MinCruiseSpeedMPerS, Tuning.MaxCruiseSpeedMPerS);
 }
 
 ERueFlightEvent Rue::Flight::Step(FRueShipState& State, const FRueShipInput& Input, const FRueFlightBody& Body, double DeltaS, const FRueFlightTuning& Tuning)
@@ -121,12 +129,14 @@ ERueFlightEvent Rue::Flight::Step(FRueShipState& State, const FRueShipInput& Inp
 	}
 
 	const double Altitude = AltitudeM(State, Body);
+	// Height of the pad soles above the surface (m).
+	const double GearHeightM = FMath::Max(Altitude - Tuning.ClearanceM, 0.0);
 	FVector3d TargetVelocity;
+	double BrakeTimeConstantS = Tuning.BrakeTimeS;
 	if (State.Phase == ERueShipPhase::Landing)
 	{
 		const FVector3d Up = LocalUp(State.PositionM);
-		const double Height = FMath::Max(Altitude - Tuning.ClearanceM, 0.0);
-		const double Descent = FMath::Clamp(Height / Tuning.DescentTimeConstantS, Tuning.MinDescentSpeedMPerS, Tuning.MaxDescentSpeedMPerS);
+		const double Descent = FMath::Clamp(GearHeightM / Tuning.DescentTimeConstantS, Tuning.MinDescentSpeedMPerS, Tuning.MaxDescentSpeedMPerS);
 		TargetVelocity = -Up * Descent; // horizontal velocity is nulled
 		State.Orientation = AlignUp(State.Orientation, Up, Blend(DeltaS, 1.0));
 	}
@@ -144,12 +154,30 @@ ERueFlightEvent Rue::Flight::Step(FRueShipState& State, const FRueShipInput& Inp
 		{
 			Request.Normalize();
 		}
-		const double ReferenceDistance = Body.SpeedReferenceDistanceM > 0.0 ? FMath::Min(Body.SpeedReferenceDistanceM, Altitude) : Altitude;
+		// Measured to the gear, so the requested speed falls to its minimum (MinCruiseSpeedMPerS) at touchdown height.
+		const double ReferenceDistance = Body.SpeedReferenceDistanceM > 0.0 ? FMath::Min(Body.SpeedReferenceDistanceM, GearHeightM) : GearHeightM;
 		TargetVelocity = State.Orientation.RotateVector(Request) * CruiseSpeedMPerS(ReferenceDistance, Input, Tuning);
+		// Flying at a surface, the target speed falls by k (SpeedGainPerS) per metre of height and the velocity follows it with the
+		// brake time constant tau: tau h'' + h' + k h = 0, which overshoots into the ground unless 4 k tau <= 1. Braking is kept at
+		// least critically damped for every speed multiplier and with boost; this applies to every slowdown in assisted flight, so a
+		// released control also stops short of the surface (FRueFlightTuning::BrakeTimeS).
+		BrakeTimeConstantS = FMath::Min(Tuning.BrakeTimeS, 1.0 / FMath::Max(4.0 * SpeedGainPerS(Input, Tuning), UE_DOUBLE_SMALL_NUMBER));
 	}
-	// Brake faster than accelerating (BrakeTimeS): approaching a surface head-on then never overshoots into it.
-	const double TimeConstant = TargetVelocity.SizeSquared() < State.VelocityMPerS.SizeSquared() ? Tuning.BrakeTimeS : Tuning.ResponseTimeS;
+	// Brake faster than accelerating: approaching a surface head-on then never overshoots into it.
+	const double TimeConstant = TargetVelocity.SizeSquared() < State.VelocityMPerS.SizeSquared() ? BrakeTimeConstantS : Tuning.ResponseTimeS;
 	State.VelocityMPerS += (TargetVelocity - State.VelocityMPerS) * Blend(DeltaS, TimeConstant);
+	if (State.Phase == ERueShipPhase::Flying)
+	{
+		// With a large gain or a long step (k x DeltaS near 1: high multipliers, boost, a low frame rate) one step would still
+		// overshoot the braking law. While the request closes on the surface, a step closes at most half the height above the gear.
+		const FVector3d Up = LocalUp(State.PositionM);
+		const double ClosingMPerS = -State.VelocityMPerS.Dot(Up);
+		const double MaxClosingMPerS = FMath::Max(0.5 * GearHeightM / DeltaS, Tuning.MinCruiseSpeedMPerS);
+		if (TargetVelocity.Dot(Up) < 0.0 && ClosingMPerS > MaxClosingMPerS)
+		{
+			State.VelocityMPerS += Up * (ClosingMPerS - MaxClosingMPerS);
+		}
+	}
 	State.PositionM += State.VelocityMPerS * DeltaS;
 
 	const double Floor = SurfaceRadiusM(Body, State.PositionM) + Tuning.ClearanceM;

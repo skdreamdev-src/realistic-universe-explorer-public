@@ -17,6 +17,7 @@
 #include "Simulation/RueEclipses.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 
 namespace
 {
@@ -73,6 +74,10 @@ bool FRueCompletionScenarioTest::RunTest(const FString& Parameters)
 {
 	const FCompletionContext Context = FCompletionContext::Get();
 	if (!TestTrue(TEXT("game world, controller, views and subsystems"), Context.IsValid()))
+	{
+		return false;
+	}
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("completion"))))
 	{
 		return false;
 	}
@@ -144,6 +149,7 @@ bool FRueCompletionScenarioTest::RunTest(const FString& Parameters)
 			Test->TestTrue(Rue::Tests::ValueMessage(TEXT("Arcturus shift (arcsec)"), Arcsec, 227.9), FMath::Abs(Arcsec - 227.9) < 3.0);
 		}
 		C.SetTime(State->StartTimeS);
+		Rue::Tests::EndRuntimeScenario(TEXT("completion"));
 		return true;
 	}));
 	return true;

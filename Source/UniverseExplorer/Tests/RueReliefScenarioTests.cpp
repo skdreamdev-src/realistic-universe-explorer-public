@@ -24,6 +24,7 @@
 #include "Save/RueExplorationState.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 #include "UI/RueInspectorModel.h"
 
 namespace
@@ -147,6 +148,10 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 {
 	const FReliefContext Start = FReliefContext::Get();
 	if (!TestTrue(TEXT("game world, controller, pawn, system view and subsystems"), Start.IsValid()))
+	{
+		return false;
+	}
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("relief"))))
 	{
 		return false;
 	}
@@ -376,6 +381,7 @@ bool FRueReliefScenarioTest::RunTest(const FString& Parameters)
 			C.Controller->SelectObject(ReliefId(TEXT("earth")));
 			C.Clock->ApplyControl(TEXT("ReliefScenarioRestore"), [](FRueSimulationClock& Clock) { Clock.Resume(); return Clock.SetRate(1.0); });
 		}
+		Rue::Tests::EndRuntimeScenario(TEXT("relief"));
 		return true;
 	}));
 	return true;

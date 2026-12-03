@@ -695,6 +695,18 @@ void FRueAdvancedSimulationSpec::Define()
 				TestTrue(TEXT("Vega at 7.76 pc"), Vega->Astrometry.IsSet() && FMath::IsNearlyEqual(Vega->Astrometry->Value.DistanceM / Rue::Units::MetersPerParsec, 1000.0 / 128.93, 1.0e-6));
 				TestTrue(TEXT("Vega V = 0.03"), Vega->Photometry.IsSet() && Vega->Photometry->Value.ApparentMagnitudeV == 0.03);
 			}
+			// Audit F50: every named star carries its IAU constellation as its fourth tag, also the ten abbreviations with an
+			// inner capital (CMa, UMa, UMi, ...) that build_m8_data.py used to drop.
+			const auto ConstellationOf = [&Result](const TCHAR* Id) -> FString
+			{
+				const FRueCelestialBodyRecord* Record = Result.Dataset->Objects.FindByPredicate([Id](const FRueCelestialBodyRecord& Each) { return Each.Id.ToString() == Id; });
+				return Record && Record->Tags.Num() == 4 ? Record->Tags[3] : FString();
+			};
+			TestEqual(TEXT("Sirius constellation tag"), ConstellationOf(TEXT("hip.32349")), FString(TEXT("cma")));
+			TestEqual(TEXT("Dubhe constellation tag"), ConstellationOf(TEXT("hip.54061")), FString(TEXT("uma")));
+			TestEqual(TEXT("Polaris constellation tag"), ConstellationOf(TEXT("hip.11767")), FString(TEXT("umi")));
+			TestTrue(TEXT("every named star has a constellation tag"),
+				Result.Dataset->Objects.FindByPredicate([](const FRueCelestialBodyRecord& Each) { return Each.Tags.Num() != 4; }) == nullptr);
 		});
 
 		It(TEXT("leaves out procedural stars that would be naked-eye from the Sun, keeping every other ID"), [this]()

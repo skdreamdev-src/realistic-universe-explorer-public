@@ -17,17 +17,29 @@
 #include "Exploration/RuePlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Rendering/RueSpacecraftView.h"
 #include "Save/RueExplorationState.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
+#include "UI/SRueMainOverlay.h"
 
 namespace
 {
 	const TCHAR* ScenarioSlot = TEXT("rue_test_scenario");
+	/** Saved while time runs: the load must start the clock again. */
+	const TCHAR* RunningSlot = TEXT("rue_test_running");
 	const TCHAR* ShipSlot = TEXT("rue_test_ship");
 	const TCHAR* CorruptSlot = TEXT("rue_test_corrupt");
+
+	/**
+	 * A discovery dated up to this long (simulation s) after the launch view was recorded counts as made from the opening
+	 * view: the discovery log is updated every 0.25 s of real time at the default 1 s/s. A later framing of the same body
+	 * (the eclipse framings of 2027 in the scenarios that run before this one) cannot pass for it: first visits are kept.
+	 */
+	constexpr double LaunchVisitWindowS = 60.0;
 
 	FRueObjectId ScenarioId(const TCHAR* Text)
 	{
@@ -92,10 +104,12 @@ namespace
 		int32 Samples = 0;
 		int32 BookmarkIndex = INDEX_NONE;
 		double SavedTimeS = 0.0;
+		double SavedRate = 0.0;
 		double SavedDistanceM = 0.0;
 		int32 SavedDiscoveries = 0;
 		double LandingStartS = 0.0;
 		FVector3d LandedBodyFixedM = FVector3d::ZeroVector;
+		uint32 InspectorHeaderBuilds = 0;
 	};
 
 	void DeleteSlot(const TCHAR* Slot)
@@ -116,9 +130,14 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	// Scratch user settings, and the launch view recorded if this is the session's first runtime scenario.
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("exploration"))))
+	{
+		return false;
+	}
 	const ARueGameMode* GameMode = Cast<ARueGameMode>(Context.World->GetAuthGameMode());
 	TestTrue(TEXT("spacecraft view spawned"), GameMode && GameMode->GetSpacecraftView() != nullptr);
-	for (const TCHAR* Slot : { ScenarioSlot, ShipSlot, CorruptSlot })
+	for (const TCHAR* Slot : { ScenarioSlot, RunningSlot, ShipSlot, CorruptSlot })
 	{
 		DeleteSlot(Slot);
 	}
@@ -128,16 +147,33 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 	FAutomationTestBase* Test = this;
 	const TSharedRef<FScenarioState> State = MakeShared<FScenarioState>();
 
-	// 1) Launch: the initial scene shows Earth, selected, and the discovery log records it.
+	// 1) Launch: the session opened on Earth, selected and framed by the orbit camera within the discovery range, and the
+	//    discovery log recorded Earth, not the Sun, from that view. The runtime scenarios share one session and run in
+	//    name order, and the ones before this one frame Earth for eclipses: the launch is checked as the session's first
+	//    runtime scenario recorded it (Rue::Tests::SessionLaunchView), not in the current scene. The wait lets the
+	//    discovery log catch up when this scenario is the first.
 	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.6f));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test]()
 	{
 		const FScenarioContext C = FScenarioContext::Get();
-		Test->TestEqual(TEXT("launch: Earth selected"), C.Controller->GetSelectedId().ToString(), FString(TEXT("earth")));
-		Test->TestEqual(TEXT("launch: camera focused on Earth"), C.Pawn->GetFocusId().ToString(), FString(TEXT("earth")));
-		Test->TestTrue(TEXT("launch: Earth in the discovery log"), C.Exploration->GetLog().HasDiscovered(ScenarioId(TEXT("earth"))));
+		const Rue::Tests::FRueLaunchView& Launch = Rue::Tests::SessionLaunchView();
+		Test->AddInfo(FString::Printf(TEXT("launch view (recorded by the %s scenario): selected '%s', focus '%s', camera mode %d, %.0f km from the focus"),
+			*Launch.RecordedBy, *Launch.SelectedId, *Launch.FocusId, static_cast<int32>(Launch.CameraMode), Launch.OrbitDistanceM / 1000.0));
+		Test->TestTrue(TEXT("launch: the opening view was placed before the first runtime scenario"), Launch.bRecorded && Launch.bOpeningViewPlaced);
+		Test->TestEqual(TEXT("launch: Earth selected"), Launch.SelectedId, FString(TEXT("earth")));
+		Test->TestEqual(TEXT("launch: camera focused on Earth"), Launch.FocusId, FString(TEXT("earth")));
+		const double EarthRadiusM = C.RadiusOf(TEXT("earth"));
+		Test->TestTrue(FString::Printf(TEXT("launch: orbit camera outside Earth and within its discovery range (%.0f km from its centre)"), Launch.OrbitDistanceM / 1000.0),
+			Launch.CameraMode == ERueCameraMode::Orbit && Launch.OrbitDistanceM > EarthRadiusM && Launch.OrbitDistanceM < C.Exploration->DiscoveryRadiusFactor * EarthRadiusM);
+		const auto VisitedAtLaunch = [&C, &Launch](const TCHAR* Body)
+		{
+			const FRueObjectId Id = ScenarioId(Body);
+			const FRueDiscovery* Visit = C.Exploration->GetLog().Discoveries.FindByPredicate([&Id](const FRueDiscovery& Discovery) { return Discovery.Id == Id; });
+			return Visit && Visit->FirstVisitSecondsSinceJ2000 <= Launch.SimulationSecondsSinceJ2000 + LaunchVisitWindowS;
+		};
+		Test->TestTrue(TEXT("launch: Earth in the discovery log from the opening view"), VisitedAtLaunch(TEXT("earth")));
 		// Regression: the placeholder camera position before the opening shot used to "visit" the Sun.
-		Test->TestFalse(TEXT("launch: the Sun is not visited"), C.Exploration->GetLog().HasDiscovered(ScenarioId(TEXT("sol"))));
+		Test->TestFalse(TEXT("launch: the Sun is not visited"), VisitedAtLaunch(TEXT("sol")));
 		return true;
 	}));
 
@@ -151,8 +187,21 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 		{
 			return true;
 		}
-		C.Controller->SelectObject(Results[0].Id);
-		C.Controller->FocusOn(Results[0].Id);
+		// Audit F71: through the OBJECTS list, as a user clicks it: one click selects Mars without flying; a second click on
+		// the same row within the double-click time flies there (SRueMainOverlay::ClickListEntry is what a row does).
+		const TSharedPtr<SRueMainOverlay> Overlay = C.Controller->GetOverlayWidget();
+		if (!Test->TestTrue(TEXT("overlay"), Overlay.IsValid()))
+		{
+			C.Controller->SelectObject(Results[0].Id);
+			C.Controller->FocusOn(Results[0].Id);
+			return true;
+		}
+		const bool bFlyingBefore = C.Pawn->IsTransitioning();
+		Overlay->ClickListEntry(Results[0].Id);
+		Test->TestEqual(TEXT("a list click selects Mars"), C.Controller->GetSelectedId().ToString(), FString(TEXT("mars")));
+		Test->TestTrue(TEXT("a list click alone does not fly"), bFlyingBefore || !C.Pawn->IsTransitioning());
+		Overlay->ClickListEntry(Results[0].Id);
+		Test->TestTrue(TEXT("a second click on the row flies there"), C.Pawn->IsTransitioning());
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
@@ -172,6 +221,30 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 		Test->TestEqual(TEXT("arrived at Mars"), C.Pawn->GetFocusId().ToString(), FString(TEXT("mars")));
 		Test->TestTrue(FString::Printf(TEXT("approach is monotonic over %d frames (largest increase %.3g m)"), State->Samples, State->LargestIncreaseM),
 			State->Samples > 10 && State->LargestIncreaseM <= 1.0e-6 * C.DistanceTo(TEXT("mars")) + 1.0);
+		return true;
+	}));
+	// Audit F34: while the selection stays, the inspector's 0.25 s refresh rebuilds only its rows; the header (title,
+	// subtitle, action buttons) is kept, so a click whose press and release straddle a refresh is not lost. Slate paints and
+	// ticks widgets only in a session that can render (with -nullrhi it skips drawing), so this needs -Runtime -Rendered.
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([State]()
+	{
+		const FScenarioContext C = FScenarioContext::Get();
+		const TSharedPtr<SRueMainOverlay> Overlay = C.Controller->GetOverlayWidget();
+		State->InspectorHeaderBuilds = Overlay.IsValid() ? Overlay->GetInspectorHeaderBuilds() : 0;
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(1.1f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
+	{
+		const FScenarioContext C = FScenarioContext::Get();
+		const TSharedPtr<SRueMainOverlay> Overlay = C.Controller->GetOverlayWidget();
+		if (!FApp::CanEverRender() || !Overlay.IsValid())
+		{
+			Test->AddInfo(TEXT("Inspector header check skipped: Slate does not tick widgets in a session that cannot render (-nullrhi)."));
+			return true;
+		}
+		Test->TestEqual(TEXT("inspector header kept through four refreshes of its rows (selection unchanged)"),
+			static_cast<int32>(Overlay->GetInspectorHeaderBuilds()), static_cast<int32>(State->InspectorHeaderBuilds));
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.6f));
@@ -206,29 +279,46 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
-	// 4) Save, change everything, load: time, selection, view and log come back exactly.
+	// 4) Save, change everything, load: time, clock rate and pause state, selection, view and log come back exactly. The
+	//    clock runs at another rate before the load, so that "paused as saved" and "rate as saved" show the load set them;
+	//    no frame passes before the load, so the time stays exact.
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
 	{
 		const FScenarioContext C = FScenarioContext::Get();
+		C.Clock->ApplyControl(TEXT("ScenarioRate"), [](FRueSimulationClock& Clock) { return Clock.SetRate(-600.0); }); // still paused
 		State->SavedTimeS = C.Time();
+		State->SavedRate = C.Clock->GetClock().GetRate();
 		State->SavedDistanceM = C.Pawn->GetOrbitDistanceM();
 		State->SavedDiscoveries = C.Exploration->GetLog().Discoveries.Num();
 		Test->TestTrue(TEXT("save written"), C.Controller->SaveToSlot(ScenarioSlot) && FPaths::FileExists(Rue::Save::SlotPath(ScenarioSlot)));
 
-		C.Clock->ApplyControl(TEXT("ScenarioStep"), [](FRueSimulationClock& Clock) { return Clock.Step(10.0 * 86400.0); });
+		C.Clock->ApplyControl(TEXT("ScenarioStep"), [](FRueSimulationClock& Clock) { Clock.Resume(); Clock.SetRate(3600.0); return Clock.Step(10.0 * 86400.0); });
 		C.Controller->SelectObject(ScenarioId(TEXT("venus")));
 		C.Pawn->SnapToFocus(ScenarioId(TEXT("venus")), 3.0e7, 1.0, 0.1);
 		C.Controller->RemoveBookmark(State->BookmarkIndex);
-		Test->TestTrue(TEXT("state changed before loading"), C.Time() != State->SavedTimeS && C.Exploration->GetLog().Bookmarks.IsEmpty());
+		Test->TestTrue(TEXT("state changed before loading (time, bookmarks, clock running at another rate)"), C.Time() != State->SavedTimeS
+			&& C.Exploration->GetLog().Bookmarks.IsEmpty() && !C.Clock->GetClock().IsPaused() && C.Clock->GetClock().GetRate() != State->SavedRate);
 
 		Test->TestTrue(TEXT("load succeeded"), C.Controller->LoadFromSlot(ScenarioSlot));
 		Test->TestTrue(TEXT("load: simulation time exact"), C.Time() == State->SavedTimeS);
 		Test->TestTrue(TEXT("load: clock paused as saved"), C.Clock->GetClock().IsPaused());
+		Test->TestTrue(Rue::Tests::ValueMessage(TEXT("load: clock rate as saved (s/s)"), C.Clock->GetClock().GetRate(), State->SavedRate),
+			C.Clock->GetClock().GetRate() == State->SavedRate);
 		Test->TestEqual(TEXT("load: selection"), C.Controller->GetSelectedId().ToString(), FString(TEXT("mars")));
 		Test->TestEqual(TEXT("load: camera focus"), C.Pawn->GetFocusId().ToString(), FString(TEXT("mars")));
 		Test->TestTrue(TEXT("load: camera distance"), C.Pawn->GetOrbitDistanceM() == State->SavedDistanceM);
 		Test->TestEqual(TEXT("load: bookmarks"), C.Exploration->GetLog().Bookmarks.Num(), 1);
 		Test->TestEqual(TEXT("load: discoveries"), C.Exploration->GetLog().Discoveries.Num(), State->SavedDiscoveries);
+
+		// The other way round: saved while time runs, loaded while paused, the clock runs again. Then paused again for
+		// the exact comparisons of the next steps (still no frame in between: the time is unchanged).
+		C.Clock->ApplyControl(TEXT("ScenarioRun"), [](FRueSimulationClock& Clock) { Clock.Resume(); return ERueClockResult::Ok; });
+		Test->TestTrue(TEXT("save written while time runs"), C.Controller->SaveToSlot(RunningSlot));
+		C.Clock->ApplyControl(TEXT("ScenarioPause"), [](FRueSimulationClock& Clock) { Clock.Pause(); return ERueClockResult::Ok; });
+		Test->TestTrue(TEXT("running save loaded"), C.Controller->LoadFromSlot(RunningSlot));
+		Test->TestFalse(TEXT("load: clock running as saved"), C.Clock->GetClock().IsPaused());
+		C.Clock->ApplyControl(TEXT("ScenarioPause"), [](FRueSimulationClock& Clock) { Clock.Pause(); return ERueClockResult::Ok; });
+		Test->TestTrue(TEXT("time unchanged by the running save's round trip"), C.Time() == State->SavedTimeS);
 		return true;
 	}));
 
@@ -315,10 +405,11 @@ bool FRueExplorationScenarioTest::RunTest(const FString& Parameters)
 			C.Controller->SelectObject(ScenarioId(TEXT("earth")));
 			C.Clock->ApplyControl(TEXT("ScenarioRestore"), [](FRueSimulationClock& Clock) { Clock.Resume(); return Clock.SetRate(1.0); });
 		}
-		for (const TCHAR* Slot : { ScenarioSlot, ShipSlot, CorruptSlot })
+		for (const TCHAR* Slot : { ScenarioSlot, RunningSlot, ShipSlot, CorruptSlot })
 		{
 			DeleteSlot(Slot);
 		}
+		Rue::Tests::EndRuntimeScenario(TEXT("exploration"));
 		return true;
 	}));
 	return true;

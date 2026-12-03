@@ -15,6 +15,7 @@
 #include "Exploration/RuePlayerController.h"
 #include "Procedural/RueGalaxyModel.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 #include "UI/RueInspectorModel.h"
 
 namespace
@@ -125,6 +126,10 @@ bool FRuePopulationScenarioTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("population"))))
+	{
+		return false;
+	}
 	FAutomationTestBase* Test = this;
 	const TSharedRef<FPopulationState> State = MakeShared<FPopulationState>();
 
@@ -179,6 +184,7 @@ bool FRuePopulationScenarioTest::RunTest(const FString& Parameters)
 		}
 		Test->TestTrue(TEXT("back to Sol"), C.Controller->ReturnToSol());
 		C.Controller->ClearSelection();
+		Rue::Tests::EndRuntimeScenario(TEXT("population"));
 		return true;
 	}));
 	return true;

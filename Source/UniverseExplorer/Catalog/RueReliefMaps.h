@@ -73,7 +73,9 @@ namespace Rue::Relief
 
 	/**
 	 * Elevation (m above the datum) at a body-fixed direction (right-handed, +X at longitude 0, +Z north),
-	 * bilinear between grid cell centres, wrapping in longitude and clamped at the poles. 0 without a grid.
+	 * bilinear between grid cell centres and wrapping in longitude. Beyond the centres of the first and last rows
+	 * (the last half cell before a pole) it blends linearly to that row's mean, so each pole has a single height.
+	 * 0 without a grid.
 	 */
 	UNIVERSEEXPLORER_API double SampleHeightM(const FRueReliefMap& Map, const FVector3d& BodyFixedDirection);
 

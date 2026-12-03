@@ -1,4 +1,7 @@
 """
+Superseded by make_space_station_v002.py (M14, ADR-033), which writes the same SM_Space_Station_LOD0
+outputs: this M8 blockout is kept for the record only, and running it replaces the production station.
+
 A04 orbital station (design board "3D assets: space station"; ASSET_BACKLOG.md): original design, a
 fictional object. Not modelled on any real station.
 

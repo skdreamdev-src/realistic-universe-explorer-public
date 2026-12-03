@@ -19,7 +19,7 @@ namespace Rue::Procedural
 {
 	inline constexpr const TCHAR* GeneratorName = TEXT("rue.starsystem");
 	/** Bump on any change that alters output for an existing seed (the golden fixture test enforces this). */
-	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.1.0"); // 1.1.0 (M11): systems around red giants and white dwarfs; main-sequence systems unchanged apart from this string
+	inline constexpr const TCHAR* GeneratorVersion = TEXT("1.2.0"); // 1.1.0 (M11): systems around red giants and white dwarfs (main-sequence systems unchanged apart from this string); 1.2.0: moons spin at the propagated mean motion (planet's GM only), so they stay synchronous
 
 	/** Evolutionary stage of a generated star (M11). */
 	enum class ERueStellarStage : uint8
@@ -102,6 +102,12 @@ namespace Rue::Procedural
 	UNIVERSEEXPLORER_API bool TryParseDatasetId(const FRueObjectId& DatasetId, FString& OutProfileKey, uint64& OutSeed);
 	/** "PS-<seed in hex>", e.g. "PS-2A". */
 	UNIVERSEEXPLORER_API FString SystemName(uint64 Seed);
+	/**
+	 * Seed text as a user types it (rue.System.Generate): ASCII decimal digits, or "0x" / "0X" followed by ASCII hex
+	 * digits, for a value in [0, 2^64 - 1]. False (OutSeed unchanged) for anything else, including values that do not
+	 * fit in 64 bits: they are rejected, never saturated.
+	 */
+	UNIVERSEEXPLORER_API bool TryParseSeed(const FString& Text, uint64& OutSeed);
 
 	/** Zero-age main-sequence relations used by the generator (solar units). */
 	UNIVERSEEXPLORER_API double MainSequenceLuminositySolar(double MassSolar);

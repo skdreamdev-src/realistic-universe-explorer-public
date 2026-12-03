@@ -33,6 +33,7 @@ void URueClockSubsystem::HandlePreActorTick(UWorld* TickedWorld, ELevelTick Tick
 		return;
 	}
 	HandleResult(TEXT("Tick"), Clock.Tick(static_cast<double>(DeltaSeconds)));
+	OnClockTicked.Broadcast();
 }
 
 ERueClockResult URueClockSubsystem::ApplyControl(const TCHAR* ControlName, TFunctionRef<ERueClockResult(FRueSimulationClock&)> Control)

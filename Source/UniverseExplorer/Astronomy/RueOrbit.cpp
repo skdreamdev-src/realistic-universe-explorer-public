@@ -12,6 +12,26 @@ namespace
 		return Angle - UE_DOUBLE_TWO_PI * FMath::RoundToDouble(Angle / UE_DOUBLE_TWO_PI);
 	}
 
+	/**
+	 * Elapsed time (s) for the secular a, e and i rates: ElapsedS held at the edges of the elements' stated validity
+	 * span, widened to contain the epoch so the elements at their own epoch stay exact. The rates are linear fits over
+	 * that span (JPL Table 1: 1800-2050); extrapolated far beyond it they leave the bound-ellipse range (Saturn's e < 0
+	 * from +10.6 kyr). Without a span the full elapsed time is used.
+	 */
+	double SecularElapsedS(const FRueOrbitalElements& Elements, double ElapsedS)
+	{
+		double Held = ElapsedS;
+		if (Elements.ValidFromSecondsSinceJ2000.IsSet())
+		{
+			Held = FMath::Max(Held, FMath::Min(0.0, *Elements.ValidFromSecondsSinceJ2000 - Elements.EpochSecondsSinceJ2000));
+		}
+		if (Elements.ValidToSecondsSinceJ2000.IsSet())
+		{
+			Held = FMath::Min(Held, FMath::Max(0.0, *Elements.ValidToSecondsSinceJ2000 - Elements.EpochSecondsSinceJ2000));
+		}
+		return Held;
+	}
+
 	/** Columns of the perifocal-to-reference rotation (P: towards periapsis, Q: 90 deg ahead in the orbit plane). */
 	void PerifocalBasis(double Inclination, double Node, double ArgPeriapsis, FVector3d& OutP, FVector3d& OutQ)
 	{
@@ -80,7 +100,8 @@ bool Rue::Orbit::ValidateElements(const FRueOrbitalElements& Elements, FString* 
 		Elements.EpochSecondsSinceJ2000, Elements.SemiMajorAxisM, Elements.Eccentricity, Elements.InclinationRad,
 		Elements.LongitudeOfAscendingNodeRad, Elements.ArgumentOfPeriapsisRad, Elements.MeanAnomalyAtEpochRad,
 		Elements.SemiMajorAxisRateMPerS, Elements.EccentricityRatePerS, Elements.InclinationRateRadPerS,
-		Elements.LongitudeOfAscendingNodeRateRadPerS, Elements.ArgumentOfPeriapsisRateRadPerS };
+		Elements.LongitudeOfAscendingNodeRateRadPerS, Elements.ArgumentOfPeriapsisRateRadPerS,
+		Elements.ValidFromSecondsSinceJ2000.Get(0.0), Elements.ValidToSecondsSinceJ2000.Get(0.0) };
 	for (const double Value : Values)
 	{
 		if (!FMath::IsFinite(Value))
@@ -126,9 +147,11 @@ bool Rue::Orbit::ElementsAt(const FRueOrbitalElements& Elements, double ParentGr
 		return false;
 	}
 	const double Dt = TimeSecondsSinceJ2000 - Elements.EpochSecondsSinceJ2000;
-	Out.SemiMajorAxisM = Elements.SemiMajorAxisM + Elements.SemiMajorAxisRateMPerS * Dt;
-	Out.Eccentricity = Elements.Eccentricity + Elements.EccentricityRatePerS * Dt;
-	Out.InclinationRad = Elements.InclinationRad + Elements.InclinationRateRadPerS * Dt;
+	// a, e and i stop changing outside the validity span (the inspector's validity notice reports it); the angles keep running.
+	const double SecularDt = SecularElapsedS(Elements, Dt);
+	Out.SemiMajorAxisM = Elements.SemiMajorAxisM + Elements.SemiMajorAxisRateMPerS * SecularDt;
+	Out.Eccentricity = Elements.Eccentricity + Elements.EccentricityRatePerS * SecularDt;
+	Out.InclinationRad = Elements.InclinationRad + Elements.InclinationRateRadPerS * SecularDt;
 	Out.LongitudeOfAscendingNodeRad = Elements.LongitudeOfAscendingNodeRad + Elements.LongitudeOfAscendingNodeRateRadPerS * Dt;
 	Out.ArgumentOfPeriapsisRad = Elements.ArgumentOfPeriapsisRad + Elements.ArgumentOfPeriapsisRateRadPerS * Dt;
 	// Reduce before adding to the (possibly huge) mean-motion term to keep precision.

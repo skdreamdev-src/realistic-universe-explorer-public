@@ -7,7 +7,8 @@
  * Saved exploration state (RUE-015) and the exploration log (bookmarks, discoveries).
  * Pure C++ data with a versioned, human-readable JSON form ("rue.exploration-state").
  * Reading is all-or-nothing: any invalid value fails the whole load and nothing is applied.
- * All vectors are ecliptic-J2000 domain axes in SI units (metres, radians, seconds).
+ * All vectors are ecliptic-J2000 domain axes in SI units (metres, radians, seconds), except the body-fixed ones: the ship's
+ * landed pose, and a free view marked "bodyFixed" (FRueSavedView::bBodyFixed).
  */
 enum class ERueSavedViewMode : uint8
 {
@@ -33,6 +34,12 @@ struct FRueSavedView
 	FVector3d OffsetFromAnchorM = FVector3d(1.0e7, 0.0, 0.0);
 	/** Unit viewing direction. */
 	FVector3d LookDirection = FVector3d(-1.0, 0.0, 0.0);
+	/**
+	 * Free mode only: OffsetFromAnchorM and LookDirection are in the anchor body's body-fixed axes, not ecliptic ones. A free
+	 * camera near a surface turns with the body (M15), so its view is stored this way and returns to the same place on the
+	 * ground at any later time. Written as "bodyFixed": true; absent in older files, which keep their ecliptic meaning.
+	 */
+	bool bBodyFixed = false;
 	double OrbitDistanceM = 1.0e7;
 	double OrbitAzimuthRad = 0.0;
 	double OrbitElevationRad = 0.0;
@@ -110,6 +117,13 @@ struct FRueExplorationState
 namespace Rue::Save
 {
 	inline constexpr const TCHAR* SchemaName = TEXT("rue.exploration-state");
+
+	/**
+	 * Largest view offset, orbit distance and landed-pose radius a saved view may hold (m): the camera's range (ARueExplorerPawn:
+	 * the orbit zoom reaches 1e24 m from its focus, free flight 1e24 m from the active system's origin) plus the distance of an
+	 * anchor within that range, with headroom. Doubles still resolve about 2e9 m there.
+	 */
+	inline constexpr double MaxViewDistanceM = 1.0e25;
 
 	/** Checks every value the reader would check (finite numbers, ranges, IDs, names, sizes). */
 	UNIVERSEEXPLORER_API bool Validate(const FRueExplorationState& State, TArray<FString>& OutErrors);

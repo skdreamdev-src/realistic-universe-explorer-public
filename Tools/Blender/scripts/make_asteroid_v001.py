@@ -1,4 +1,7 @@
 """
+Superseded by make_asteroid_v002.py (M14, ADR-033), which writes the same SM_Asteroid_A_LOD0/LOD1 outputs:
+this version is kept for the record only, and running it replaces the production asteroid.
+
 A04 asteroid (ASSET_BACKLOG.md): deterministic, seeded, non-uniform silhouette; LOD0 (icosphere
 subdivision 5, 5120 triangles) and LOD1 (subdivision 3, 320 triangles) share one displacement function so silhouettes match.
 Nominal radius 0.5 m (scaled at runtime). Pivot: volume centroid. Noise is implemented here (seeded

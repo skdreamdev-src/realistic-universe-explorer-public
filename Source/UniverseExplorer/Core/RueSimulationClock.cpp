@@ -4,6 +4,12 @@
 #include "Misc/DateTime.h"
 #include "Misc/Timespan.h"
 
+// AdvanceBy's TwoSum needs IEEE arithmetic: MSVC's /fp:fast (UBT's default for Game targets) folds its rounding-error
+// term to zero, so packaged builds would add time in a single double and stall at large elapsed times.
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_FP_FAST)
+#error "RueSimulationClock.cpp must not be compiled with /fp:fast: UniverseExplorer.Build.cs sets FPSemantics = FPSemanticsMode.Precise."
+#endif
+
 namespace
 {
 	// 1 s/s up to 100 Julian years/s.
@@ -213,7 +219,8 @@ ERueClockResult FRueSimulationClock::AdvanceBy(double SimSeconds)
 		}
 	}
 
-	// TwoSum (Knuth): Sum + Error == TimeHi + SimSeconds exactly. Requires /fp:precise (UBT default).
+	// TwoSum (Knuth): Sum + Error == TimeHi + SimSeconds exactly. Requires IEEE (/fp:precise) arithmetic: UBT gives
+	// Game targets /fp:fast by default, so UniverseExplorer.Build.cs sets FPSemantics = Precise (checked at the top of this file).
 	const double Sum = TimeHi + SimSeconds;
 	const double SumMinusHi = Sum - TimeHi;
 	const double RoundingError = (TimeHi - (Sum - SumMinusHi)) + (SimSeconds - SumMinusHi);

@@ -1,4 +1,7 @@
 """
+Superseded by make_spacecraft_explorer_v003.py (M14, ADR-033), which writes the same SM_Spacecraft_Explorer
+outputs: this blockout is kept for the record only, and running it replaces the production ship.
+
 A03 exploration vessel blockout (ASSET_BACKLOG.md): original design, no franchise resemblance.
 
 Layout along +X (forward): crew sphere at the nose, truss spine, twin propellant tanks, radiator

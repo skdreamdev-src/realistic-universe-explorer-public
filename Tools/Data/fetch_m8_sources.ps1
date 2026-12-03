@@ -19,7 +19,9 @@
 
 .NOTES
   Only public astronomy services are contacted; no credentials or personal data are sent. VizieR is
-  queried through the CfA mirror (the main CDS host did not answer). Re-running replaces the files.
+  queried through the CfA mirror (the main CDS host did not answer). Re-running replaces the files;
+  each download goes to Saved\RueDownloads\m8\<file>.part first (git-ignored) and must reach the
+  Content-Length the server announces, so a failed or cut-short one leaves the previous file in place.
 #>
 param(
     [string]$VizierHost = 'https://vizier.cfa.harvard.edu',
@@ -32,7 +34,9 @@ $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $out = Join-Path $root 'Data\Sources\m8'
-New-Item -ItemType Directory -Force $out | Out-Null
+# Partial downloads stay in the git-ignored Saved\, so one left by a killed run is never committed with the sources.
+$partDir = Join-Path $root 'Saved\RueDownloads\m8'
+New-Item -ItemType Directory -Force $out, $partDir | Out-Null
 
 $hipparcosUrl = "$VizierHost/viz-bin/asu-tsv?-source=I/239/hip_main&-out=HIP,RAICRS,DEICRS,Vmag,Plx,e_Plx,B-V,pmRA,pmDE&Vmag=%3C6.5&-out.max=unlimited"
 $sources = [ordered]@{}
@@ -71,7 +75,21 @@ foreach ($name in $sources.Keys) {
     $url = $sources[$name]
     $path = Join-Path $out $name
     Write-Host "GET $name"
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -TimeoutSec 300
+    # Downloaded to Saved\RueDownloads\m8\<file>.part and moved into place only when complete: an interrupted transfer
+    # never replaces the tracked file, whose SHA-256 the manifest still records (and leaves no .part behind). Windows
+    # PowerShell 5.1 reports success when a server closes the connection early, so the size is compared with the
+    # response's Content-Length (-PassThru returns the response; these files are small).
+    $part = Join-Path $partDir "$name.part"
+    try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $part -TimeoutSec 300 -PassThru
+        $announced = $response.Headers['Content-Length']
+        $received = (Get-Item -LiteralPath $part).Length
+        if ($announced -and $received -lt [long]$announced) { throw "Incomplete download of ${name}: $received of $announced bytes" }
+        Move-Item -LiteralPath $part -Destination $path -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+    }
     $item = Get-Item $path
     $manifest.files += [ordered]@{
         file = "Data/Sources/m8/$name"

@@ -18,6 +18,7 @@
 #include "Rendering/RueGalaxyView.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 #include "Framework/Application/SlateApplication.h"
 #include "UI/SRueMainOverlay.h"
 
@@ -156,11 +157,11 @@ bool FRuePolishScenarioTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	// Work on a scratch settings file, never the user's.
-	const FString TestFile = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("rue_user_settings_test.json"));
-	IFileManager::Get().Delete(*TestFile, false, true, true);
-	Settings->SetFilePathForTesting(TestFile);
-	Controller->ApplyUserSettings(true);
+	// Work on a scratch settings file with every value at its default (Saved/rue_user_settings_test.json), never the user's.
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("test"))))
+	{
+		return false;
+	}
 	FAutomationTestBase* Test = this;
 	const TSharedRef<FPolishState> State = MakeShared<FPolishState>();
 
@@ -236,6 +237,20 @@ bool FRuePolishScenarioTest::RunTest(const FString& Parameters)
 			Overlay->BeginKeyCapture(TEXT("Land"));
 			Overlay->HandleCapturedKey(EKeys::W);
 			Test->TestTrue(TEXT("a movement key is refused with a reason"), Overlay->GetCaptureStatus().StartsWith(TEXT("Not changed")) && Controller->IsKeyMapped(TEXT("Land"), EKeys::J));
+			// Audit F26: Deselect, whose default key is Escape, gets Escape back from the panel; a second click on an action's
+			// key button cancels its capture (SRueMainOverlay::ClickKeyButton is what the button does).
+			Overlay->ClickKeyButton(TEXT("Clear"));
+			Overlay->HandleCapturedKey(EKeys::X);
+			Test->TestTrue(TEXT("Deselect moved to X"), Controller->IsKeyMapped(TEXT("Clear"), EKeys::X) && !Controller->IsKeyMapped(TEXT("Clear"), EKeys::Escape));
+			Overlay->ClickKeyButton(TEXT("Clear"));
+			Overlay->HandleCapturedKey(EKeys::Escape);
+			Test->TestTrue(TEXT("Escape gives Deselect its default key back"), Overlay->GetCapturingAction().IsNone()
+				&& Overlay->GetCaptureStatus().StartsWith(TEXT("Deselect is now on")) && Controller->IsKeyMapped(TEXT("Clear"), EKeys::Escape)
+				&& !Controller->IsKeyMapped(TEXT("Clear"), EKeys::X) && !Settings->Get().KeyBindings.Contains(TEXT("Clear")));
+			Overlay->ClickKeyButton(TEXT("Land"));
+			Overlay->ClickKeyButton(TEXT("Land"));
+			Test->TestTrue(TEXT("a second click on the key button cancels"), Overlay->GetCapturingAction().IsNone()
+				&& Overlay->GetCaptureStatus().Equals(TEXT("Rebinding cancelled.")) && Controller->IsKeyMapped(TEXT("Land"), EKeys::J));
 		}
 		Test->TestTrue(TEXT("rebinding saved"), Settings->Get().KeyFor(TEXT("Pause")) == EKeys::P && Settings->Get().KeyFor(TEXT("GalaxyMap")) == EKeys::K);
 		FRueUserSettings Reset = Settings->Get();
@@ -260,14 +275,15 @@ bool FRuePolishScenarioTest::RunTest(const FString& Parameters)
 		const int32 LowStars = Galaxy ? Galaxy->GetStats().StarInstances : 0;
 		Test->AddInfo(FString::Printf(TEXT("Low quality: %d star sprites (High: %d)"), LowStars, State->HighStars));
 		Test->TestTrue(TEXT("Low draws far fewer star sprites"), LowStars > 8785 && LowStars < State->HighStars * 0.6);
-		// 4) A reload from the file gives the same settings (persistence); then restore the user's file.
+		// Audit F92: the real-sky layer is drawn whole at every quality, on its own count (not inferred from the total).
+		Test->TestEqual(TEXT("Low quality keeps the whole real-sky layer"), Galaxy ? Galaxy->GetStats().CatalogStarInstances : 0, 8785);
+		// 4) A reload from the file gives the same settings (persistence); then delete the scratch file (the user's file is
+		//    never re-read: the next scenario starts its own scratch file).
 		URueUserSettingsSubsystem* Settings = Controller->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>();
 		const FRueUserSettings Saved = Settings->Get();
 		Settings->SetFilePathForTesting(Settings->GetFilePath());
 		Test->TestTrue(TEXT("settings persist across a reload"), Settings->Get() == Saved);
-		IFileManager::Get().Delete(*Settings->GetFilePath(), false, true, true);
-		Settings->SetFilePathForTesting(FString());
-		Controller->ApplyUserSettings(true);
+		Rue::Tests::EndRuntimeScenario(TEXT("test"));
 		return true;
 	}));
 	return true;

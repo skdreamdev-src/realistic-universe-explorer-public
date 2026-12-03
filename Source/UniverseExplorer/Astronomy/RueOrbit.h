@@ -56,7 +56,12 @@ namespace Rue::Orbit
 	/** Explicit mean motion if present, else sqrt(GM / a^3) at epoch; 0 when neither is available. */
 	UNIVERSEEXPLORER_API double ResolveMeanMotionRadPerS(const FRueOrbitalElements& Elements, double ParentGravitationalParameterM3S2);
 
-	/** Elements at time T with the linear rates applied. Returns false if they no longer form a bound ellipse. */
+	/**
+	 * Elements at time T with the linear rates applied. The secular a, e and i rates are held at the edges of the stated
+	 * validity span (widened to contain the epoch), while the node, the argument of periapsis and the mean anomaly keep
+	 * their rates, so catalog orbits stay bound ellipses at any time; IsWithinValidity reports times outside the span.
+	 * Without a span the rates apply at any time. Returns false if the elements do not form a bound ellipse.
+	 */
 	UNIVERSEEXPLORER_API bool ElementsAt(const FRueOrbitalElements& Elements, double ParentGravitationalParameterM3S2,
 		double TimeSecondsSinceJ2000, FRueInstantElements& Out);
 

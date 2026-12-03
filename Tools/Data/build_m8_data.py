@@ -22,7 +22,9 @@ import sys
 from pathlib import Path
 
 GENERATOR = "Tools/Data/build_m8_data.py"
-VERSION = "1.2.0"  # 1.1.0: tabulated Moon ephemeris; 1.2.0: Hipparcos proper motions, SIMBAD J2000 and eclipse-ground test vectors (M10)
+# 1.1.0: tabulated Moon ephemeris; 1.2.0: Hipparcos proper motions, SIMBAD J2000 and eclipse-ground test vectors (M10);
+# 1.2.1: constellation tags also for the ten IAU abbreviations with an inner capital (CMa, UMa, ...)
+VERSION = "1.2.1"
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "Data" / "Sources" / "m8"
 PARSEC_M = 648000.0 / math.pi * 149597870700.0
@@ -31,6 +33,12 @@ MONTHS = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oc
 VIZIER_LICENSE = ("Hipparcos Catalogue (ESA 1997, ESA SP-1200), via VizieR (CDS, Strasbourg; Ochsenbein et al. 2000): free use "
                   "with acknowledgement.")
 NASA_TERMS = "NASA/GSFC eclipse predictions by Fred Espenak (US Government work); credit the source."
+# The 88 IAU constellation abbreviations as the IAU-CSN "Con" column spells them (IAU Style Manual, Wilkins 1989,
+# Table 11). Ten have an inner capital letter: CMa CMi CVn CrA CrB LMi PsA TrA UMa UMi.
+IAU_CONSTELLATIONS = frozenset((
+    "And Ant Aps Aqr Aql Ara Ari Aur Boo Cae Cam Cnc CVn CMa CMi Cap Car Cas Cen Cep Cet Cha Cir Col Com CrA CrB Crv Crt Cru "
+    "Cyg Del Dor Dra Equ Eri For Gem Gru Her Hor Hya Hyi Ind Lac Leo LMi Lep Lib Lup Lyn Lyr Men Mic Mon Mus Nor Oct Oph Ori "
+    "Pav Peg Per Phe Pic Psc PsA Pup Pyx Ret Sge Sgr Sco Scl Sct Ser Sex Tau Tel Tri TrA Tuc UMa UMi Vel Vir Vol Vul").split())
 
 
 def fail(message):
@@ -221,6 +229,12 @@ def parse_float(text):
     return float(text) if text else None
 
 
+def constellation_of(line):
+    """IAU abbreviation in the "Con" column of an IAU-CSN row, or "" when the row names none. The columns after the
+    designation are the IDs, the constellation and the component: the abbreviation is the token in the IAU set."""
+    return next((t for t in line[36:].split()[2:6] if t in IAU_CONSTELLATIONS), "")
+
+
 # Hipparcos epoch J1991.25 in seconds from J2000 (TT; Julian years of 365.25 d).
 HIPPARCOS_EPOCH_S = (1991.25 - 2000.0) * 365.25 * 86400.0
 MAS_PER_YEAR_TO_RAD_PER_S = math.radians(1.0 / 3.6e6) / (365.25 * 86400.0)
@@ -273,8 +287,9 @@ def build_stars(manifest, report):
         if hip not in stars:
             continue
         name = line[:18].strip()
-        tokens = line[36:].split()
-        constellation = next((t for t in tokens[2:6] if re.fullmatch(r"[A-Z][a-z]{2}", t)), "")
+        constellation = constellation_of(line)
+        if not constellation:
+            fail(f"iau_csn.txt: no IAU constellation abbreviation for {name} (HIP {hip})")
         named.append((name, hip, constellation))
     objects = []
     seen = set()
@@ -302,7 +317,7 @@ def build_stars(manifest, report):
             astrometry["distanceUncertaintyM"] = distance_pc * min(eplx / plx, 10.0) * PARSEC_M
         objects.append({
             "id": f"hip.{hip}", "name": name, "objectType": "star", "parentId": None, "classification": "observed",
-            "tags": ["star", "named-star", "hipparcos"] + ([constellation.lower()] if constellation else []),
+            "tags": ["star", "named-star", "hipparcos", constellation.lower()],
             "source": provenance(csn_entry, "IAU Catalog of Star Names (WGSN; compiled by E. Mamajek)", f"{name} = HIP {hip}",
                                  "IAU WGSN names (factual); credit the IAU WGSN.", "-", "-", "-", "Name only."),
             "astrometry": astrometry,

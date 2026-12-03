@@ -8,17 +8,20 @@
 
 #include "Core/RueClockSubsystem.h"
 #include "Core/RueUniverseSubsystem.h"
+#include "Core/RueUserSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Exploration/RueExplorerPawn.h"
 #include "Exploration/RuePlayerController.h"
+#include "Misc/FileHelper.h"
 #include "Rendering/RueGalaxyView.h"
 #include "Rendering/RueSystemView.h"
 #include "Simulation/RueEclipses.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 
 namespace
 {
@@ -79,11 +82,23 @@ namespace
 		FVector3d KeplerEarthM = FVector3d::ZeroVector;
 		FRueEclipse Solar;
 		FRueEclipse Lunar;
+		/** Clock time right after Go on the solar eclipse. */
+		double GoTimeS = 0.0;
 	};
 
+	/** Pauses the clock at a time (the steps compare states at exact times). */
 	void SetTime(const FAdvancedContext& C, double Seconds)
 	{
 		C.Clock->ApplyControl(TEXT("TestTime"), [Seconds](FRueSimulationClock& Clock) { Clock.Pause(); return Clock.SetSecondsSinceJ2000(Seconds); });
+	}
+
+	/**
+	 * Lets time run before Go: every step before an eclipse ends paused (SetTime), which would satisfy "Go pauses"
+	 * whatever Go did.
+	 */
+	void RunClock(const FAdvancedContext& C, double Rate)
+	{
+		C.Clock->ApplyControl(TEXT("TestRun"), [Rate](FRueSimulationClock& Clock) { Clock.Resume(); return Clock.SetRate(Rate); });
 	}
 }
 
@@ -94,6 +109,11 @@ bool FRueAdvancedScenarioTest::RunTest(const FString& Parameters)
 {
 	const FAdvancedContext Context = FAdvancedContext::Get();
 	if (!TestTrue(TEXT("game world, controller, views and subsystems"), Context.IsValid()))
+	{
+		return false;
+	}
+	// Scratch user settings (Kepler gravity by default; the gravity toggles below are saved there, not in the user's file).
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("advanced"))))
 	{
 		return false;
 	}
@@ -114,6 +134,15 @@ bool FRueAdvancedScenarioTest::RunTest(const FString& Parameters)
 		Test->TestEqual(TEXT("Kepler by default"), static_cast<int32>(C.Simulation->GetGravityMode()), static_cast<int32>(ERueGravityMode::Kepler));
 		C.Controller->ToggleGravityMode();
 		Test->TestEqual(TEXT("N-body selected"), static_cast<int32>(C.Simulation->GetGravityMode()), static_cast<int32>(ERueGravityMode::NBody));
+		// The gravity mode is a user setting: the toggle is saved, to the scenario's scratch file and never the user's.
+		const URueUserSettingsSubsystem* Settings = C.World->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>();
+		const FString ScratchPath = Rue::Tests::ScratchUserSettingsPath(TEXT("advanced"));
+		Test->TestEqual(TEXT("the gravity toggle is saved to the scenario's scratch settings file"), Settings ? Settings->GetFilePath() : FString(), ScratchPath);
+		FString ScratchText;
+		FRueUserSettings Saved;
+		TArray<FString> Warnings;
+		Test->TestTrue(TEXT("the scratch settings file holds N-body gravity"), FFileHelper::LoadFileToString(ScratchText, *ScratchPath)
+			&& FRueUserSettings::ParseJson(ScratchText, Saved, Warnings) && Saved.bNBodyGravity);
 		State->WaitedS = 0.0;
 		State->Frames = 0;
 		return true;
@@ -165,7 +194,8 @@ bool FRueAdvancedScenarioTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
-	// 2) Eclipses: the next solar eclipse after the scenario date; Go frames Earth from the Sun's side.
+	// 2) Eclipses: the next solar eclipse after the scenario date; Go, pressed while time runs, pauses it at the greatest
+	//    eclipse and frames Earth from the Sun's side.
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
 	{
 		const FAdvancedContext C = FAdvancedContext::Get();
@@ -180,16 +210,22 @@ bool FRueAdvancedScenarioTest::RunTest(const FString& Parameters)
 		State->Lunar = *Lunar;
 		Test->AddInfo(FString::Printf(TEXT("next: %s solar at %s, total lunar at %s"), LexToString(Solar->Type),
 			*FRueSimulationClock::FormatTdbCalendar(Solar->GreatestSecondsSinceJ2000), *FRueSimulationClock::FormatTdbCalendar(Lunar->GreatestSecondsSinceJ2000)));
+		RunClock(C, 3600.0);
+		Test->TestFalse(TEXT("time running at 3600x before Go"), C.Clock->GetClock().IsPaused());
 		C.Controller->GoToEclipse(*Solar);
-		Test->TestTrue(TEXT("clock at the greatest eclipse"), FMath::Abs(C.Clock->GetClock().GetSecondsSinceJ2000() - Solar->GreatestSecondsSinceJ2000) < 1.0e-3);
-		Test->TestTrue(TEXT("time paused"), C.Clock->GetClock().IsPaused());
+		State->GoTimeS = C.Clock->GetClock().GetSecondsSinceJ2000();
+		Test->TestTrue(TEXT("clock at the greatest eclipse"), FMath::Abs(State->GoTimeS - Solar->GreatestSecondsSinceJ2000) < 1.0e-3);
+		Test->TestTrue(TEXT("time paused by Go"), C.Clock->GetClock().IsPaused());
 		Test->TestEqual(TEXT("Earth selected"), C.Controller->GetSelectedId().ToString(), FString(TEXT("earth")));
+		// Go keeps the rate; the default comes back for the following steps and scenarios (the clock stays paused).
+		C.Clock->ApplyControl(TEXT("TestRate"), [](FRueSimulationClock& Clock) { return Clock.SetRate(1.0); });
 		return true;
 	}));
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
 	{
 		const FAdvancedContext C = FAdvancedContext::Get();
+		Test->TestTrue(TEXT("time held at the greatest eclipse over the frames since Go"), C.Clock->GetClock().GetSecondsSinceJ2000() == State->GoTimeS);
 		const FRueBodyPlacement* Earth = C.Placement(TEXT("earth"));
 		Test->TestTrue(TEXT("Earth drawn"), Earth && Earth->bMeshVisible);
 		Test->TestTrue(TEXT("the Moon's shadow is drawn on Earth"), Earth && Earth->ShadowOccluderId == Oid(TEXT("moon")));
@@ -199,11 +235,13 @@ bool FRueAdvancedScenarioTest::RunTest(const FString& Parameters)
 		const FVector3d ToSun = (-EarthState->PositionM).GetSafeNormal();
 		Test->TestTrue(TEXT("framed from the Sun's side"), FVector3d::DotProduct(ToCamera, ToSun) > 0.7);
 
+		RunClock(C, 1.0);
 		C.Controller->GoToEclipse(State->Lunar);
+		Test->TestTrue(TEXT("time paused by Go (lunar eclipse)"), C.Clock->GetClock().IsPaused());
 		Test->TestEqual(TEXT("Moon selected for the lunar eclipse"), C.Controller->GetSelectedId().ToString(), FString(TEXT("moon")));
 		return true;
 	}));
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, State]()
 	{
 		const FAdvancedContext C = FAdvancedContext::Get();
@@ -241,10 +279,14 @@ bool FRueAdvancedScenarioTest::RunTest(const FString& Parameters)
 		{
 			Test->AddInfo(FString::Printf(TEXT("station at %.0f m, angular radius %.3f deg"), Station->DistanceM, FMath::RadiansToDegrees(Station->AngularRadiusRad)));
 		}
-		// 4) The real night sky is one instanced layer of the galaxy view.
-		Test->TestTrue(TEXT("Hipparcos stars drawn"), C.GalaxyView->GetStats().StarInstances >= C.Universe->GetStarCatalog().GetStars().Num());
-		Test->TestEqual(TEXT("8785 catalogue stars"), C.Universe->GetStarCatalog().GetStars().Num(), 8785);
+		// 4) The real night sky is one instanced layer of the galaxy view, drawn with one sprite per catalogue star. (The
+		//    view's star-instance count also holds the procedural bands, about 99,000 here: it would pass without the layer;
+		//    F92: the layer's own count is 0 when it is missing, empty or hidden.)
+		const int32 CatalogStars = C.Universe->GetStarCatalog().GetStars().Num();
+		Test->TestEqual(TEXT("Hipparcos stars drawn: the real-sky layer shows one sprite per catalogue star"), C.GalaxyView->GetStats().CatalogStarInstances, CatalogStars);
+		Test->TestEqual(TEXT("8785 catalogue stars"), CatalogStars, 8785);
 		C.Controller->ReturnToSol();
+		Rue::Tests::EndRuntimeScenario(TEXT("advanced"));
 		return true;
 	}));
 	return true;

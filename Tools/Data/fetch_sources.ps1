@@ -7,11 +7,15 @@
 .NOTES
   Only public NASA/JPL/NAIF/NSSDC pages and the JPL Horizons API are contacted. No credentials
   or personal data are sent. Re-running replaces the files and the manifest (new retrieval date).
+  Each download goes to Saved\RueDownloads\sources\<file>.part first (git-ignored) and must reach the
+  Content-Length the server announces, so a failed or cut-short one leaves the previous file in place.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $out = Join-Path $root 'Data\Sources'
 New-Item -ItemType Directory -Force $out, (Join-Path $out 'horizons') | Out-Null
+$partDir = Join-Path $root 'Saved\RueDownloads\sources'
+New-Item -ItemType Directory -Force $partDir | Out-Null
 
 $sources = [ordered]@{
     'jpl_ssd_approx_pos.html'   = 'https://ssd.jpl.nasa.gov/planets/approx_pos.html'
@@ -50,7 +54,20 @@ foreach ($name in $sources.Keys) {
     $url = $sources[$name]
     $path = Join-Path $out $name
     Write-Host "GET $name"
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -TimeoutSec 120
+    # Moved into place only when complete (audit F125): an interrupted transfer never replaces the tracked file, and
+    # Windows PowerShell 5.1 reports success when a server closes the connection early, so the size is compared with
+    # the response's Content-Length (-PassThru returns the response; these files are small).
+    $part = Join-Path $partDir (($name -replace '[\\/]', '_') + '.part')
+    try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $part -TimeoutSec 120 -PassThru
+        $announced = $response.Headers['Content-Length']
+        $received = (Get-Item -LiteralPath $part).Length
+        if ($announced -and $received -lt [long]$announced) { throw "Incomplete download of ${name}: $received of $announced bytes" }
+        Move-Item -LiteralPath $part -Destination $path -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+    }
     $item = Get-Item $path
     $manifest.files += [ordered]@{
         file = "Data/Sources/$($name -replace '\\','/')"

@@ -4,7 +4,7 @@
   "description": "ICRS positions at epoch J2000.0 of six bright high-proper-motion stars from SIMBAD (basic.ra/dec). The Hipparcos J1991.25 positions propagated 8.75 years must land on them; the unpropagated positions are 9 to 61 arcsec away.",
   "generator": {
     "script": "Tools/Data/build_m8_data.py",
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "source": {
     "sourceName": "SIMBAD astronomical database (CDS, Strasbourg; Wenger et al. 2000)",

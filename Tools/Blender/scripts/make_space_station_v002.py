@@ -195,7 +195,8 @@ def main():
     pbr.unwrap(visual, margin=0.0015)
     paths = rue.output_paths(args.project_root, asset)
     texture_dir = os.path.join(args.project_root, "Art", "Textures", asset)
-    textures, stats = pbr.bake_textures(visual, TEXTURE_SIZE, texture_dir, "T_Space_Station", ao_distance=2.5)
+    # Baked into the staging folder; the maps reach texture_dir only once validation has passed (fail fast).
+    staged, stats = pbr.bake_textures(visual, TEXTURE_SIZE, pbr.staging_dir(args.project_root, asset), "T_Space_Station", ao_distance=2.5)
     pbr.plain_material(visual, "M_Space_Station")
     results = {asset: rue.validate(visual, closed=True, expected_material_slots=1)}
     span = results[asset]["dimensionsM"][1]
@@ -203,6 +204,7 @@ def main():
     results[asset]["passed"] = all(results[asset]["checks"].values())
     rue.log(f"station span {span:.3f} m (catalog meanRadiusM = half of {SPAN_Y} m)")
     rue.finish(results)
+    textures = pbr.commit_textures(staged, texture_dir)
     rue.export_glb([visual], paths["glb"])
     pbr.apply_baked_material(visual, "M_Space_Station_Baked", textures, emissive_strength=8.0)
     rue.save_blend(paths["blend"])

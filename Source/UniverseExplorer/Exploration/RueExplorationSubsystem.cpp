@@ -22,6 +22,43 @@ namespace
 	{
 		return Record.MeanRadiusM.Get(Record.Radii.IsSet() ? Record.Radii->EquatorialAM : 1.0e6);
 	}
+
+	/** The active star system, captured before a load or bookmark jump that may switch systems for its checks. */
+	struct FRueActiveSystemSnapshot
+	{
+		TOptional<FRueObjectId> GalaxyStarId;
+		TOptional<uint64> Seed;
+		uint32 CatalogRevision = 0;
+	};
+
+	FRueActiveSystemSnapshot CaptureActiveSystem(const URueUniverseSubsystem& Universe)
+	{
+		FRueActiveSystemSnapshot Snapshot;
+		if (Universe.GetActiveGalaxyStar().IsSet())
+		{
+			Snapshot.GalaxyStarId = Universe.GetActiveGalaxyStar()->Id;
+		}
+		Snapshot.Seed = Universe.GetActiveProceduralSeed();
+		Snapshot.CatalogRevision = Universe.GetCatalog().GetRevision();
+		return Snapshot;
+	}
+
+	/**
+	 * Undoes a star-system switch made since the snapshot (the catalog changed), so a failed load or jump changes nothing
+	 * (ADR-021). Generation is deterministic and the system returns to the same galactic origin, so the camera's
+	 * coordinates, its focus and the selection are valid again without a frame shift.
+	 */
+	void RestoreActiveSystem(URueUniverseSubsystem& Universe, const FRueActiveSystemSnapshot& Snapshot)
+	{
+		if (Universe.GetCatalog().GetRevision() == Snapshot.CatalogRevision)
+		{
+			return;
+		}
+		FString Error;
+		const bool bRestored = Snapshot.GalaxyStarId.IsSet() ? Universe.ActivateGalaxyStarSystem(*Snapshot.GalaxyStarId, &Error)
+			: (Snapshot.Seed.IsSet() ? Universe.ActivateProceduralSystem(*Snapshot.Seed, &Error) : Universe.ActivateStartupSystem());
+		UE_CLOG(!bRestored, LogRue, Warning, TEXT("The star system from before the failed load could not be restored: %s"), *Error);
+	}
 }
 
 bool URueExplorationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -97,14 +134,19 @@ void URueExplorationSubsystem::PostMessage(const FString& Text, bool bWarning)
 int32 URueExplorationSubsystem::AddBookmark(const FString& Name)
 {
 	const ARueExplorerPawn* Pawn = GetExplorerPawn();
+	return Pawn ? AddBookmarkView(Name, Pawn->CaptureView()) : INDEX_NONE;
+}
+
+int32 URueExplorationSubsystem::AddBookmarkView(const FString& Name, const FRueSavedView& View)
+{
 	const URueClockSubsystem* Clock = GetWorld()->GetSubsystem<URueClockSubsystem>();
-	if (!Pawn || !Clock)
+	if (!Clock)
 	{
 		return INDEX_NONE;
 	}
 	FRueBookmark Bookmark;
 	Bookmark.Name = Name;
-	Bookmark.View = Pawn->CaptureView();
+	Bookmark.View = View;
 	Bookmark.CreatedAtSecondsSinceJ2000 = Clock->GetClock().GetSecondsSinceJ2000();
 	TArray<FString> Errors;
 	FRueExplorationState Probe;
@@ -135,15 +177,24 @@ bool URueExplorationSubsystem::GoToBookmark(int32 Index)
 	}
 	FString Error;
 	URueUniverseSubsystem* Universe = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	// EnsureObjectLoaded may switch star systems for the anchor: a failed jump switches back, so it changes nothing.
+	const FRueActiveSystemSnapshot SystemBefore = Universe ? CaptureActiveSystem(*Universe) : FRueActiveSystemSnapshot();
+	auto Fail = [this, Universe, &SystemBefore, Index](const FString& Text)
+	{
+		if (Universe)
+		{
+			RestoreActiveSystem(*Universe, SystemBefore);
+		}
+		PostMessage(FString::Printf(TEXT("Bookmark \"%s\": %s"), *Log.Bookmarks[Index].Name, *Text), true);
+		return false;
+	};
 	if (Universe && !Universe->EnsureObjectLoaded(Log.Bookmarks[Index].View.AnchorId, &Error))
 	{
-		PostMessage(FString::Printf(TEXT("Bookmark \"%s\": %s"), *Log.Bookmarks[Index].Name, *Error), true);
-		return false;
+		return Fail(Error);
 	}
 	if (!Pawn->ApplyView(Log.Bookmarks[Index].View, &Error))
 	{
-		PostMessage(FString::Printf(TEXT("Bookmark \"%s\": %s"), *Log.Bookmarks[Index].Name, *Error), true);
-		return false;
+		return Fail(Error);
 	}
 	PostMessage(FString::Printf(TEXT("Bookmark \"%s\"."), *Log.Bookmarks[Index].Name));
 	return true;
@@ -228,11 +279,18 @@ bool URueExplorationSubsystem::ApplyState(const FRueExplorationState& State, TAr
 	}
 	// The save may belong to another star system: procedural systems are regenerated from the seed in their IDs (M6),
 	// galaxy-star systems from their star ID (M7). The saved system comes first, so a view anchored to a deep-sky
-	// object or a galaxy star is restored in the right system.
+	// object or a galaxy star is restored in the right system. The anchor can only be checked in that system: when a
+	// check fails after a switch, the previous system is restored, so a rejected load still changes nothing.
+	const FRueActiveSystemSnapshot SystemBefore = CaptureActiveSystem(*Universe);
+	auto FailAndRestore = [&Fail, Universe, &SystemBefore](const FString& Text)
+	{
+		RestoreActiveSystem(*Universe, SystemBefore);
+		return Fail(Text);
+	};
 	FString SystemError;
 	if (!State.DatasetIds.IsEmpty() && !Universe->GetCatalog().FindDataset(State.DatasetIds[0]) && !Universe->EnsureDatasetLoaded(State.DatasetIds[0], &SystemError))
 	{
-		return Fail(SystemError);
+		return FailAndRestore(SystemError);
 	}
 	auto AnchorAvailable = [&]()
 	{
@@ -240,11 +298,11 @@ bool URueExplorationSubsystem::ApplyState(const FRueExplorationState& State, TAr
 	};
 	if (!AnchorAvailable() && !Universe->EnsureObjectLoaded(State.View.AnchorId, &SystemError))
 	{
-		return Fail(SystemError);
+		return FailAndRestore(SystemError);
 	}
 	if (!AnchorAvailable())
 	{
-		return Fail(FString::Printf(TEXT("The saved view is anchored to '%s', which is not in the loaded catalog."), *State.View.AnchorId.ToString()));
+		return FailAndRestore(FString::Printf(TEXT("The saved view is anchored to '%s', which is not in the loaded catalog."), *State.View.AnchorId.ToString()));
 	}
 	for (const FRueObjectId& Dataset : State.DatasetIds)
 	{
@@ -258,7 +316,7 @@ bool URueExplorationSubsystem::ApplyState(const FRueExplorationState& State, TAr
 	const double Time = State.SimulationSecondsSinceJ2000;
 	if (Clock->ApplyControl(TEXT("LoadTime"), [Time](FRueSimulationClock& C) { return C.SetSecondsSinceJ2000(Time); }) != ERueClockResult::Ok)
 	{
-		return Fail(TEXT("The clock rejected the saved time."));
+		return FailAndRestore(TEXT("The clock rejected the saved time."));
 	}
 	const double Rate = State.ClockRate;
 	if (Clock->ApplyControl(TEXT("LoadRate"), [Rate](FRueSimulationClock& C) { return C.SetRate(Rate); }) != ERueClockResult::Ok)

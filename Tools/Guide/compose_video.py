@@ -50,11 +50,12 @@ CHAPTERS = {
 
 REFERENCE = [
     ("Look and move", [("Left click", "select"), ("Double click or F", "fly to it"), ("Right mouse + drag", "look around"),
-                        ("Mouse wheel", "zoom"), ("M", "system map"), ("N", "galaxy map"), ("Home", "back to the Solar System"),
-                        ("Tab", "orbit or free camera"), ("H", "hide the interface")]),
+                        ("Mouse wheel", "zoom"), ("Esc", "deselect"), ("M", "system map"), ("N", "galaxy map"),
+                        ("Home", "back to the Solar System"), ("Tab", "orbit or free camera"), ("H", "hide the interface")]),
     ("Time and spaceship", [("Space", "pause / play"), (",  and  .", "slower / faster"), ("R", "reverse time"),
                              ("V", "take the ship / step out"), ("W A S D", "fly or move"), ("Q / E", "down / up"),
-                             ("Left Shift", "faster"), ("J", "land / lift off"), ("B,  F5,  F9,  F10", "bookmark, save, load, settings")]),
+                             ("Left Shift", "faster"), ("J", "land / lift off"), ("G", "visit a nearby star"),
+                             ("B,  F5,  F9,  F10", "bookmark, save, load, settings")]),
 ]
 
 
@@ -210,8 +211,8 @@ def reference_card(background):
             rounded(draw, (x, y, x + width, y + 32), 7, fill=(20, 28, 50), outline=AMBER, width=2)
             draw.text((x + 10, y + 4), key, font=F_REF_KEY, fill=AMBER)
             draw.text((x + width + 14, y + 4), action, font=F_REF_TEXT, fill=(235, 238, 245))
-            y += 50
-    foot = "All shortcuts are also listed at the bottom of the screen.  Have fun exploring!"
+            y += 46  # ten rows end above the footer
+    foot = "More shortcuts are listed at the bottom of the screen.  Have fun exploring!"
     draw.text(((W - draw.textlength(foot, font=F_REF_TEXT)) / 2, 640), foot, font=F_REF_TEXT, fill=(190, 198, 215))
     return image
 
@@ -275,6 +276,27 @@ def main():
         plan.append((segment, files, t, duration, lead, narration))
         t += duration
     total = t
+
+    # Audit F124: never encode a guide from an incomplete capture (the encoder would hold the last frame or draw an
+    # empty one). Every filmed segment needs 00000.png .. N-1 without gaps; a motion segment films its narration
+    # plus 10 frames (RUE.Runtime.VideoTour). Time-lapses end at the touchdown, so only their gaps are checked.
+    problems = []
+    for segment, files, _, _, _, narration in plan:
+        capture = segment["capture"]
+        if capture == "none":
+            continue
+        source = capture.split(":", 1)[1] if capture.startswith("reuse:") else segment["id"]
+        names = [f.name for f in files]
+        if not names:
+            problems.append(f"{segment['id']}: no frames in frames/{source}/")
+            continue
+        if names != [f"{k:05d}.png" for k in range(len(names))]:
+            problems.append(f"{segment['id']}: frames/{source}/ is not 00000.png to {len(names) - 1:05d}.png without gaps")
+        wanted = math.ceil(narration * fps) + 10
+        if capture == "motion" and len(names) < wanted:
+            problems.append(f"{segment['id']}: {len(names)} frames, the narration needs {wanted}")
+    if problems:
+        raise SystemExit("Incomplete capture; film the tour again (Tools/Guide/README.md step 3):\n  " + "\n  ".join(problems))
     if preview_only:
         if not OUT_VIDEO.is_file():
             raise SystemExit(f"{OUT_VIDEO.relative_to(ROOT)} not found: run without --preview-only first")

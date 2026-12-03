@@ -247,6 +247,48 @@ FString Rue::Procedural::SystemName(uint64 Seed)
 	return FString::Printf(TEXT("PS-%llX"), Seed);
 }
 
+bool Rue::Procedural::TryParseSeed(const FString& Text, uint64& OutSeed)
+{
+	const bool bHex = Text.StartsWith(TEXT("0x"), ESearchCase::IgnoreCase);
+	const int32 First = bHex ? 2 : 0;
+	const uint64 Base = bHex ? 16 : 10;
+	if (Text.Len() <= First)
+	{
+		return false;
+	}
+	// Accumulated by hand: the CRT's strtoui64 saturates out-of-range input to 2^64 - 1, and FChar::IsDigit also
+	// accepts non-ASCII digits that it then stops at.
+	uint64 Value = 0;
+	for (int32 Index = First; Index < Text.Len(); ++Index)
+	{
+		const TCHAR Character = Text[Index];
+		uint64 Digit = 0;
+		if (Character >= TEXT('0') && Character <= TEXT('9'))
+		{
+			Digit = static_cast<uint64>(Character - TEXT('0'));
+		}
+		else if (bHex && Character >= TEXT('a') && Character <= TEXT('f'))
+		{
+			Digit = static_cast<uint64>(Character - TEXT('a')) + 10;
+		}
+		else if (bHex && Character >= TEXT('A') && Character <= TEXT('F'))
+		{
+			Digit = static_cast<uint64>(Character - TEXT('A')) + 10;
+		}
+		else
+		{
+			return false;
+		}
+		if (Value > (MAX_uint64 - Digit) / Base)
+		{
+			return false; // above 2^64 - 1
+		}
+		Value = Value * Base + Digit;
+	}
+	OutSeed = Value;
+	return true;
+}
+
 FRueObjectId Rue::Procedural::MakeDatasetId(const FRueGenerationProfile& Profile, uint64 Seed)
 {
 	FRueObjectId Id;
@@ -345,7 +387,7 @@ namespace
 {
 	/**
 	 * Shared body of GenerateSystem and GenerateSystemAroundStar. Placement is empty for a standalone
-	 * system (byte-identical to generator 1.0.0 output) or names where the system sits (M7).
+	 * system (no placement text in the output) or names where the system sits (M7).
 	 */
 	Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProfile& Profile, uint64 Seed, const Rue::Procedural::FRueGeneratedStar& InStar,
 		const FRueObjectId& DatasetId, const FString& Name, const FString& Placement);
@@ -416,7 +458,7 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 	FRueRandom Layout(FRueRandom::DeriveSeed(Seed, PurposeLayout));
 	const int32 Count = Layout.PoissonTruncated(Profile.PlanetCountMean, FMath::Min(Profile.PlanetCountMax, static_cast<int32>(UE_ARRAY_COUNT(PlanetLetters))));
 	// Evolved stars (M11): the planets formed around the main-sequence progenitor. For a main-sequence star
-	// Formation is the star itself and every expression below evaluates exactly as in generator 1.0.0.
+	// Formation is the star itself, so the layout below is the same as before M11 (generator 1.0.0).
 	const FRueGeneratedStar Formation = Star.IsEvolved() ? MakeStar(Profile, INDEX_NONE, Star.InitialMassSolar) : Star;
 	const double FormationMassKg = Formation.MassSolar * SolarMassKg;
 	const double SqrtL = std::sqrt(Formation.LuminositySolar);
@@ -583,7 +625,10 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 				: Tilted(OrbitNormal, MoonRandom.Rayleigh(FMath::DegreesToRadians(5.0)), MoonRandom);
 			double MoonI = 0.0, MoonNode = 0.0;
 			ElementsFromNormal(MoonNormal, MoonI, MoonNode);
-			const double MeanMotion = std::sqrt(Rue::Units::GravitationalConstant * (MassKg + MoonMassKg) / (MoonA * MoonA * MoonA));
+			// Synchronous spin at exactly the mean motion the propagator uses: the moon's orbit block has no meanMotionRadPerS,
+			// so FRueEphemeris derives n from the planet's GM alone (gravitationalParameterM3S2 = MassKg * G, as MakeBody writes it).
+			const double PlanetGravitationalParameterM3S2 = MassKg * Rue::Units::GravitationalConstant;
+			const double MeanMotion = std::sqrt(PlanetGravitationalParameterM3S2 / (MoonA * MoonA * MoonA));
 
 			const FString MoonId = PlanetId + FString::Printf(TEXT(".m%d"), Moon + 1);
 			const FString MoonName = PlanetName + TEXT(" ") + MoonNumerals[Moon];
@@ -592,7 +637,7 @@ Rue::Procedural::FRueGeneratedSystem GenerateSystemImpl(const FRueGenerationProf
 				FString::Printf(TEXT("Mass ratio to the planet %.3g (log-uniform), orbit between 3 planet radii and 0.4 Hill radii."), MassRatio));
 			MoonObject->SetObjectField(Key(TEXT("orbit")), MakeOrbit(Context, TEXT("moon ") + MoonId, MoonA, MoonE, MoonI, MoonNode, Angle(MoonRandom), Angle(MoonRandom)));
 			MoonObject->SetObjectField(Key(TEXT("rotation")), MakeRotation(Context, TEXT("moon ") + MoonId, MoonNormal, Angle(MoonRandom), MeanMotion,
-				TEXT("Synchronous rotation: rate equals the two-body mean motion; pole along the orbit normal.")));
+				TEXT("Synchronous rotation: rate equals the orbit's mean motion (from the planet's GM, as propagated); pole along the orbit normal.")));
 			MoonObject->SetObjectField(Key(TEXT("presentation")), MakePresentation(TEXT("rocky"), Jitter(FColor(150, 146, 140), MoonRandom), Jitter(FColor(96, 92, 88), MoonRandom), {}, 0.0));
 			Objects.Add(MakeShared<FJsonValueObject>(MoonObject));
 			++System.NumMoons;

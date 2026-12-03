@@ -18,15 +18,34 @@ namespace
 	{
 		PurposeCell = 101,
 		PurposeStar = 102,
-		PurposeLight = 103
+		PurposeLight = 103,
+		PurposePick = 104
 	};
 
 	/** Mean of ((1 + cos x) / 2)^4 over a period: the arm shape is divided by it so the modulation averages 1. */
 	constexpr double ArmShapeMean = 35.0 / 128.0;
+	/** Beyond the bar's end the bulge density also falls as exp(-(d / this)^2), d the distance past the end along the bar (pc). */
+	constexpr double BarEndFalloffPc = 500.0;
 	/** Cells are integrated and bounded on a sub-grid with about this spacing (pc). */
 	constexpr double DensitySampleSpacingPc = 50.0;
 	constexpr int32 MaxDensitySamplesPerAxis = 6;
 	constexpr int32 MaxRejectionAttempts = 48;
+	/** StarsNear keeps a cell whose nearest point is within the radius plus this (pc), so rounding never drops a star. */
+	constexpr double CellCullSlackPc = 1.0e-6;
+	/**
+	 * RandomStarNear: the stars wanted in one probe sphere, the bounds of its radius (pc) and the probes before giving up.
+	 * Probes are used only when one holds at least PickProbeMinStars at the centre's density and its radius is at most
+	 * PickProbeMaxRadiusFraction of the search radius: a probe's pick then lies in the search sphere about half the time
+	 * or more, and all 24 probes miss with a chance of about 5e-8 at worst (where the density is even). Otherwise the
+	 * whole sphere is listed, unless its cells could hold fewer than PickEmptySpaceStars stars in all.
+	 */
+	constexpr double PickProbeStars = 12.0;
+	constexpr double PickProbeMinRadiusPc = 0.5;
+	constexpr double PickProbeMaxRadiusPc = 8.0;
+	constexpr double PickProbeMinStars = 4.0;
+	constexpr double PickProbeMaxRadiusFraction = 0.25;
+	constexpr int32 PickMaxProbes = 24;
+	constexpr double PickEmptySpaceStars = 1.0e-6;
 
 	// Illustrative particle colours (linear RGB): young thin disc in the arms, older thin disc, thick disc, bulge.
 	const FLinearColor ArmColor(0.62f, 0.72f, 1.0f);
@@ -153,6 +172,19 @@ namespace
 		const double U2 = Random.Uniform();
 		return std::sqrt(-2.0 * std::log(U1)) * std::cos(UE_DOUBLE_TWO_PI * U2);
 	}
+
+	/** Distance (pc) along one axis from CoordinatePc to the slab of cell Index, [Index, Index + 1) * EdgePc; 0 inside it. */
+	double AxisGapPc(int32 Index, double EdgePc, double CoordinatePc)
+	{
+		const double Lo = Index * EdgePc, Hi = (Index + 1) * EdgePc;
+		return CoordinatePc < Lo ? Lo - CoordinatePc : (CoordinatePc > Hi ? CoordinatePc - Hi : 0.0);
+	}
+
+	/** Display name of a galaxy star, from its system seed. */
+	FString StarName(uint64 SystemSeed)
+	{
+		return FString::Printf(TEXT("PS-%07llX"), SystemSeed >> 36);
+	}
 }
 
 FString FRueGalaxyProfile::Key() const
@@ -200,6 +232,17 @@ TCHAR Rue::Galaxy::PopulationIdLetter(ERueGalaxyPopulation Population)
 	default:
 		return TEXT('b');
 	}
+}
+
+bool Rue::Galaxy::ApplyRealSkyAvailability(FRueGalaxyProfile& Profile, bool bRealCatalogLoaded)
+{
+	if (bRealCatalogLoaded || !(Profile.RealSkyLimitingMagnitude > 0.0))
+	{
+		return false;
+	}
+	// Filtering never changes cell indices, so the stars kept this way have the IDs they have with the real sky.
+	Profile.RealSkyLimitingMagnitude = 0.0;
+	return true;
 }
 
 namespace
@@ -717,7 +760,7 @@ double FRueGalaxyModel::BulgeDensity(const FVector3d& P) const
 	const double Beyond = std::abs(Along) - Galaxy.BarHalfLengthPc;
 	if (Beyond > 0.0)
 	{
-		Density *= std::exp(-FMath::Square(Beyond / 500.0));
+		Density *= std::exp(-FMath::Square(Beyond / BarEndFalloffPc));
 	}
 	return Density;
 }
@@ -725,6 +768,27 @@ double FRueGalaxyModel::BulgeDensity(const FVector3d& P) const
 double FRueGalaxyModel::DensityPerPc3(const FVector3d& P) const
 {
 	return ThinDiskDensity(P) + ThickDiskDensity(P) + BulgeDensity(P);
+}
+
+double FRueGalaxyModel::DensityBoundPerPc3(const FVector3d& P, double RadiusPc) const
+{
+	// Within the sphere the cylindrical radius, the height and the distance along the bar are at least the centre's less
+	// the radius, and the bar's ellipsoidal radius (a norm) at least the centre's less the radius over the bar's shortest
+	// scale. Every component falls with them, and the spiral modulation is at most its crest.
+	const double ReachPc = FMath::Max(RadiusPc, 0.0);
+	const double CylindricalPc = FMath::Max(0.0, FVector2d(P.X, P.Y).Size() - ReachPc);
+	const double HeightPc = FMath::Max(0.0, std::abs(P.Z) - ReachPc);
+	double Bound = 0.0;
+	if (CylindricalPc <= Galaxy.DiskOuterRadiusPc)
+	{
+		const double ArmCrest = FMath::Max(1.0, (1.0 - Galaxy.ArmAmplitude) + Galaxy.ArmAmplitude / ArmShapeMean);
+		Bound += ThinNorm * std::exp(-CylindricalPc / Galaxy.ThinDiskScaleLengthPc) * std::exp(-HeightPc / Galaxy.ThinDiskScaleHeightPc) * ArmCrest;
+		Bound += ThickNorm * std::exp(-CylindricalPc / Galaxy.ThickDiskScaleLengthPc) * std::exp(-HeightPc / Galaxy.ThickDiskScaleHeightPc);
+	}
+	const double Along = P.Dot(BarAxis);
+	const double BarRadius = std::sqrt(FMath::Square(Along / BarA) + FMath::Square(P.Dot(BarSide) / BarB) + FMath::Square(P.Z / BarC));
+	const double BeyondBarEndPc = FMath::Max(0.0, std::abs(Along) - ReachPc - Galaxy.BarHalfLengthPc);
+	return Bound + BulgeNorm * std::exp(-FMath::Max(0.0, BarRadius - ReachPc / FMath::Min3(BarA, BarB, BarC))) * std::exp(-FMath::Square(BeyondBarEndPc / BarEndFalloffPc));
 }
 
 void FRueGalaxyModel::CellsAround(int32 BandIndex, const FVector3d& CameraPc, TArray<FIntVector>& OutCells) const
@@ -739,20 +803,15 @@ void FRueGalaxyModel::CellsAround(int32 BandIndex, const FVector3d& CameraPc, TA
 	const double Radius = Band.GenerationRadiusPc;
 	const FIntVector Lo(FMath::FloorToInt((CameraPc.X - Radius) / Edge), FMath::FloorToInt((CameraPc.Y - Radius) / Edge), FMath::FloorToInt((CameraPc.Z - Radius) / Edge));
 	const FIntVector Hi(FMath::FloorToInt((CameraPc.X + Radius) / Edge), FMath::FloorToInt((CameraPc.Y + Radius) / Edge), FMath::FloorToInt((CameraPc.Z + Radius) / Edge));
-	auto AxisGap = [Edge](int32 Index, double Coordinate)
-	{
-		const double Min = Index * Edge, Max = (Index + 1) * Edge;
-		return Coordinate < Min ? Min - Coordinate : (Coordinate > Max ? Coordinate - Max : 0.0);
-	};
 	for (int32 X = Lo.X; X <= Hi.X; ++X)
 	{
-		const double GapX = AxisGap(X, CameraPc.X);
+		const double GapX = AxisGapPc(X, Edge, CameraPc.X);
 		for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y)
 		{
-			const double GapY = AxisGap(Y, CameraPc.Y);
+			const double GapY = AxisGapPc(Y, Edge, CameraPc.Y);
 			for (int32 Z = Lo.Z; Z <= Hi.Z; ++Z)
 			{
-				const double GapZ = AxisGap(Z, CameraPc.Z);
+				const double GapZ = AxisGapPc(Z, Edge, CameraPc.Z);
 				if (GapX * GapX + GapY * GapY + GapZ * GapZ <= Radius * Radius)
 				{
 					OutCells.Emplace(X, Y, Z);
@@ -922,7 +981,7 @@ void FRueGalaxyModel::GenerateCell(const FRueGalaxyCellKey& Key, TArray<FRueGala
 		if (bWithIdentity)
 		{
 			Star.Id = MakeStarId(Key, Index);
-			Star.Name = FString::Printf(TEXT("PS-%07llX"), SystemSeed >> 36);
+			Star.Name = StarName(SystemSeed);
 		}
 		Star.PositionPc = Position;
 		Star.SystemSeed = SystemSeed;
@@ -939,6 +998,8 @@ void FRueGalaxyModel::StarsNear(const FVector3d& CenterPc, double RadiusPc, TArr
 	{
 		return;
 	}
+	const double RadiusSq = RadiusPc * RadiusPc;
+	const double CullSq = FMath::Square(RadiusPc + CellCullSlackPc);
 	TArray<FRueGalaxyStar> CellStars;
 	for (int32 BandIndex = 0; BandIndex < Bands.Num(); ++BandIndex)
 	{
@@ -947,15 +1008,27 @@ void FRueGalaxyModel::StarsNear(const FVector3d& CenterPc, double RadiusPc, TArr
 		const FIntVector Hi(FMath::FloorToInt((CenterPc.X + RadiusPc) / Edge), FMath::FloorToInt((CenterPc.Y + RadiusPc) / Edge), FMath::FloorToInt((CenterPc.Z + RadiusPc) / Edge));
 		for (int32 X = Lo.X; X <= Hi.X; ++X)
 		{
+			const double GapX = AxisGapPc(X, Edge, CenterPc.X);
 			for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y)
 			{
+				const double GapY = AxisGapPc(Y, Edge, CenterPc.Y);
 				for (int32 Z = Lo.Z; Z <= Hi.Z; ++Z)
 				{
-					GenerateCell(FRueGalaxyCellKey{ BandIndex, FIntVector(X, Y, Z) }, CellStars);
+					// Cells in the corners of the bounding cube lie wholly outside the sphere and hold none of its stars.
+					const double GapZ = AxisGapPc(Z, Edge, CenterPc.Z);
+					if (GapX * GapX + GapY * GapY + GapZ * GapZ > CullSq)
+					{
+						continue;
+					}
+					// The ID and name strings are made only for the stars kept (most stars of a large cell lie outside).
+					const FRueGalaxyCellKey Key{ BandIndex, FIntVector(X, Y, Z) };
+					GenerateCell(Key, CellStars, false);
 					for (FRueGalaxyStar& Star : CellStars)
 					{
-						if ((Star.PositionPc - CenterPc).SizeSquared() <= RadiusPc * RadiusPc && !IsReplacedByRealSky(Star))
+						if ((Star.PositionPc - CenterPc).SizeSquared() <= RadiusSq && !IsReplacedByRealSky(Star))
 						{
+							Star.Id = MakeStarId(Key, Star.Index);
+							Star.Name = StarName(Star.SystemSeed);
 							OutStars.Add(MoveTemp(Star));
 						}
 					}
@@ -967,6 +1040,77 @@ void FRueGalaxyModel::StarsNear(const FVector3d& CenterPc, double RadiusPc, TArr
 	{
 		return (A.PositionPc - CenterPc).SizeSquared() < (B.PositionPc - CenterPc).SizeSquared();
 	});
+}
+
+bool FRueGalaxyModel::RandomStarNear(const FVector3d& CenterPc, double RadiusPc, uint64 Seed, FRueGalaxyStar& OutStar, const FRueObjectId& ExcludeId) const
+{
+	if (!bValid || !(RadiusPc > 0.0) || !Rue::Coordinates::IsFinite(CenterPc))
+	{
+		return false;
+	}
+	// Empty space (far above the disc, beyond its edge): when the cells StarsNear would generate could hold fewer than
+	// PickEmptySpaceStars stars in all, listing them would find none (but for that chance). A band's cells there lie
+	// within the sphere grown by the cull slack and a cell diagonal, fill at most a cube of 2 (RadiusPc + edge) a side,
+	// and expect the band's fraction of the density integrated over them.
+	double StarsPerSystem = 0.0;
+	double CellStarsBound = 0.0;
+	for (const FRueGalaxyBand& Band : Bands)
+	{
+		StarsPerSystem += Band.Fraction;
+		const double CellReachPc = RadiusPc + CellCullSlackPc + UE_DOUBLE_SQRT_3 * Band.CellEdgePc;
+		CellStarsBound += Band.Fraction * FMath::Cube(2.0 * (RadiusPc + Band.CellEdgePc)) * DensityBoundPerPc3(CenterPc, CellReachPc);
+	}
+	if (CellStarsBound < PickEmptySpaceStars)
+	{
+		return false;
+	}
+	FRueRandom Random(FRueRandom::DeriveSeed(Seed, PurposePick));
+	// Probe spheres hold about PickProbeStars stars at the density of the centre (systems times stars per system).
+	const double StarsPerPc3 = DensityPerPc3(CenterPc) * StarsPerSystem;
+	const double WantedRadiusPc = StarsPerPc3 > 0.0 ? std::cbrt(3.0 * PickProbeStars / (4.0 * UE_DOUBLE_PI * StarsPerPc3)) : PickProbeMaxRadiusPc;
+	const double ProbeRadiusPc = FMath::Clamp(WantedRadiusPc, PickProbeMinRadiusPc, PickProbeMaxRadiusPc);
+	const double StarsPerProbe = StarsPerPc3 * (4.0 / 3.0) * UE_DOUBLE_PI * FMath::Cube(ProbeRadiusPc);
+	if (StarsPerProbe >= PickProbeMinStars && ProbeRadiusPc <= PickProbeMaxRadiusFraction * RadiusPc)
+	{
+		// Probe centres are uniform in the sphere grown by the probe radius, so every star within RadiusPc is probed equally
+		// often. The pick is among all the probe's stars, and one outside RadiusPc (or excluded) means another probe: dropping
+		// those first would favour the stars near the surface, whose probes reach past it and hold fewer candidates.
+		const double ReachPc = RadiusPc + ProbeRadiusPc;
+		const double RadiusSq = RadiusPc * RadiusPc;
+		TArray<FRueGalaxyStar> InProbe;
+		for (int32 Attempt = 0; Attempt < PickMaxProbes; ++Attempt)
+		{
+			const double CosTheta = Random.Range(-1.0, 1.0);
+			const double SinTheta = std::sqrt(FMath::Max(0.0, 1.0 - CosTheta * CosTheta));
+			const double Phi = Random.Range(-UE_DOUBLE_PI, UE_DOUBLE_PI);
+			const double ProbeDistancePc = ReachPc * std::cbrt(Random.Uniform());
+			const FVector3d ProbeCenterPc = CenterPc + FVector3d(SinTheta * std::cos(Phi), SinTheta * std::sin(Phi), CosTheta) * ProbeDistancePc;
+			StarsNear(ProbeCenterPc, ProbeRadiusPc, InProbe);
+			if (InProbe.IsEmpty())
+			{
+				continue;
+			}
+			FRueGalaxyStar& Pick = InProbe[FMath::Min(static_cast<int32>(Random.Uniform() * InProbe.Num()), InProbe.Num() - 1)];
+			if ((Pick.PositionPc - CenterPc).SizeSquared() <= RadiusSq && Pick.Id != ExcludeId)
+			{
+				OutStar = MoveTemp(Pick);
+				return true;
+			}
+		}
+		return false; // every probe missed (see PickProbeMinStars: about 5e-8 at worst)
+	}
+	// Sparse stars (a few kiloparsecs above the disc, near its edge), or a search sphere hardly larger than a probe: small
+	// probes could all miss the few stars there, so list the sphere and pick one uniformly. Its cells set the cost (about
+	// 410,000 at 50 pc), not its stars.
+	TArray<FRueGalaxyStar> InSphere;
+	StarsNear(CenterPc, RadiusPc, InSphere);
+	InSphere.RemoveAll([&ExcludeId](const FRueGalaxyStar& Star) { return Star.Id == ExcludeId; });
+	if (InSphere.IsEmpty())
+	{
+		return false;
+	}
+	OutStar = MoveTemp(InSphere[FMath::Min(static_cast<int32>(Random.Uniform() * InSphere.Num()), InSphere.Num() - 1)]);
+	return true;
 }
 
 FString FRueGalaxyModel::GetIdPrefix() const

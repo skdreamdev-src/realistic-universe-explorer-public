@@ -12,8 +12,10 @@
 
 namespace
 {
-	/** Larger than any distance the camera allows (1e21 m), small enough to keep doubles meaningful. */
-	constexpr double MaxOffsetM = 1.0e22;
+	/** Beyond any distance the camera reaches (Rue::Save::MaxViewDistanceM), small enough to keep doubles meaningful. */
+	constexpr double MaxOffsetM = Rue::Save::MaxViewDistanceM;
+	/** Saved orbit azimuths are wrapped to [-pi, pi]; a larger bound leaves room for rounding and older writers. */
+	constexpr double MaxAzimuthRad = UE_DOUBLE_TWO_PI;
 	/** Ship velocities are bounded by the speed of light (assisted flight caps at 0.5 c). */
 	constexpr double MaxShipSpeedMPerS = 299792458.0;
 
@@ -68,6 +70,10 @@ namespace
 		Object->SetField(Key(TEXT("anchorId")), IdValue(View.AnchorId));
 		Object->SetField(Key(TEXT("offsetFromAnchorM")), VectorValue(View.OffsetFromAnchorM));
 		Object->SetField(Key(TEXT("lookDirection")), VectorValue(View.LookDirection));
+		if (View.bBodyFixed)
+		{
+			Object->SetBoolField(Key(TEXT("bodyFixed")), true); // only when set: other views are written exactly as before
+		}
 		TSharedRef<FJsonObject> Orbit = MakeShared<FJsonObject>();
 		Orbit->SetNumberField(Key(TEXT("distanceM")), View.OrbitDistanceM);
 		Orbit->SetNumberField(Key(TEXT("azimuthRad")), View.OrbitAzimuthRad);
@@ -95,19 +101,23 @@ namespace
 		}
 		if (!IsFinite(View.OffsetFromAnchorM) || View.OffsetFromAnchorM.Size() > MaxOffsetM)
 		{
-			Errors.Add(Path + TEXT(".offsetFromAnchorM: must be finite and within 1e22 m"));
+			Errors.Add(FString::Printf(TEXT("%s.offsetFromAnchorM: must be finite and within %g m"), *Path, MaxOffsetM));
 		}
 		if (!IsFinite(View.LookDirection) || View.LookDirection.Size() < 1.0e-6)
 		{
 			Errors.Add(Path + TEXT(".lookDirection: must be a finite, non-zero direction"));
 		}
+		if (View.bBodyFixed && View.Mode != ERueSavedViewMode::Free)
+		{
+			Errors.Add(Path + TEXT(".bodyFixed: only free views are stored in body-fixed axes"));
+		}
 		if (!FMath::IsFinite(View.OrbitDistanceM) || View.OrbitDistanceM <= 0.0 || View.OrbitDistanceM > MaxOffsetM)
 		{
-			Errors.Add(Path + TEXT(".orbit.distanceM: must be finite, > 0 and within 1e22 m"));
+			Errors.Add(FString::Printf(TEXT("%s.orbit.distanceM: must be finite, > 0 and within %g m"), *Path, MaxOffsetM));
 		}
-		if (!FMath::IsFinite(View.OrbitAzimuthRad))
+		if (!FMath::IsFinite(View.OrbitAzimuthRad) || FMath::Abs(View.OrbitAzimuthRad) > MaxAzimuthRad)
 		{
-			Errors.Add(Path + TEXT(".orbit.azimuthRad: must be finite"));
+			Errors.Add(Path + TEXT(".orbit.azimuthRad: must be finite and within [-2 pi, 2 pi]"));
 		}
 		if (!FMath::IsFinite(View.OrbitElevationRad) || FMath::Abs(View.OrbitElevationRad) > UE_DOUBLE_HALF_PI)
 		{
@@ -207,9 +217,9 @@ namespace
 			return true;
 		}
 
-		bool Bool(const FJsonObject& Object, const TCHAR* Name, const FString& Path, bool& Out)
+		bool Bool(const FJsonObject& Object, const TCHAR* Name, const FString& Path, bool& Out, bool bRequired = true)
 		{
-			const TSharedPtr<FJsonValue> Value = Get(Object, Name, Path, EJson::Boolean, true);
+			const TSharedPtr<FJsonValue> Value = Get(Object, Name, Path, EJson::Boolean, bRequired);
 			if (!Value.IsValid())
 			{
 				return false;
@@ -322,7 +332,8 @@ namespace
 
 		void ReadView(const FJsonObject& Object, const FString& Path, FRueSavedView& View)
 		{
-			CheckKeys(Object, Path, { TEXT("mode"), TEXT("anchorId"), TEXT("offsetFromAnchorM"), TEXT("lookDirection"), TEXT("orbit"), TEXT("speedMultiplier"), TEXT("ship") });
+			CheckKeys(Object, Path, { TEXT("mode"), TEXT("anchorId"), TEXT("offsetFromAnchorM"), TEXT("lookDirection"), TEXT("bodyFixed"), TEXT("orbit"),
+				TEXT("speedMultiplier"), TEXT("ship") });
 			Enum(Object, TEXT("mode"), Path, ModeNames, View.Mode);
 			Id(Object, TEXT("anchorId"), Path, View.AnchorId, false);
 			Vector(Object, TEXT("offsetFromAnchorM"), Path, View.OffsetFromAnchorM);
@@ -330,6 +341,7 @@ namespace
 			{
 				View.LookDirection = View.LookDirection.GetSafeNormal();
 			}
+			Bool(Object, TEXT("bodyFixed"), Path, View.bBodyFixed, false); // optional: absent in files written before it existed
 			if (const FJsonObject* Orbit = this->Object(Object, TEXT("orbit"), Path))
 			{
 				const FString OrbitPath = Path + TEXT(".orbit");

@@ -70,7 +70,8 @@ namespace Rue::Eclipses
 	/**
 	 * All eclipses with a greatest instant in [From, To], in time order. New and full moons are
 	 * bracketed on a 1-day grid, then the greatest instant is refined to ~1 s by golden-section search.
-	 * Times where Positions fails are skipped.
+	 * The grid is the whole days from J2000.0 TDB whatever From is, so every search that covers an
+	 * eclipse finds the same greatest instant. Times where Positions fails are skipped.
 	 */
 	UNIVERSEEXPLORER_API TArray<FRueEclipse> Find(double FromSecondsSinceJ2000, double ToSecondsSinceJ2000, FPositions Positions,
 		const FRueEclipseBodies& Bodies = FRueEclipseBodies());
@@ -86,7 +87,7 @@ namespace Rue::Eclipses
 class UNIVERSEEXPLORER_API FRueEclipseSource
 {
 public:
-	/** Binds the table's body (the Moon), its centre (Earth) and the root star; radii from the catalog. */
+	/** Binds the table's body (the Moon), its centre (Earth, which needs a catalog orbit) and the root star; radii from the catalog. */
 	bool Initialize(const FRueEphemeris& Ephemeris, const FRueEphemerisTable& MoonTable, FString* OutError = nullptr);
 	bool IsValid() const { return Ephemeris != nullptr; }
 
@@ -97,7 +98,12 @@ public:
 	FRueObjectId GetPlanetId() const;
 	FRueObjectId GetMoonId() const;
 
-	/** Apparent geocentric Sun and Moon (ecliptic J2000, m); false outside the table. */
+	/**
+	 * Apparent geocentric Sun and Moon (ecliptic J2000, m); false outside the table, or when Earth's orbit cannot be
+	 * evaluated. Only Earth's catalog orbit is propagated (F103): the root star sits at the origin and no overrides
+	 * apply, so the Sun vector is exactly the one a whole-catalog FRueEphemeris::Evaluate gives, at a small fraction of
+	 * its cost (it evaluated every orbit and rotation of the catalog, twice per call).
+	 */
 	bool GetApparentPositions(double TimeSecondsSinceJ2000, FVector3d& OutSunM, FVector3d& OutMoonM) const;
 
 	/** Eclipses in [From, To] clipped to the valid span. */
@@ -109,5 +115,4 @@ private:
 	int32 EarthIndex = INDEX_NONE;
 	int32 MoonIndex = INDEX_NONE;
 	FRueEclipseBodies Bodies;
-	mutable TArray<FRueBodyState> Scratch;
 };

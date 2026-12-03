@@ -1,6 +1,7 @@
 // Runtime scenario test: runs only in a game session (ClientContext), e.g.
 //   UnrealEditor-Cmd.exe UniverseExplorer.uproject -game -nullrhi -ExecCmds="Automation RunTests StartsWith:RUE.Runtime"
-// See Tools/test.ps1 -Runtime (headless) and -Runtime -Rendered (screenshot).
+// See Tools/test.ps1 -Runtime (headless) and -Runtime -Rendered (screenshot). The unit test at the end checks the
+// runtime scenarios' scratch user settings (Tests/RueAuditScenarioHelpers.h) without a game session.
 
 #include "Tests/RueTestHelpers.h"
 
@@ -10,20 +11,26 @@
 #include "Core/RueGameMode.h"
 #include "Core/RueSelectionSubsystem.h"
 #include "Core/RueUniverseSubsystem.h"
+#include "Core/RueUserSettings.h"
 #include "Developer/RueDebugOverlay.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Exploration/RueExplorerPawn.h"
 #include "Exploration/RuePlayerController.h"
+#include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Rendering/RueSystemView.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 #include "UI/RueHUD.h"
+#include "UObject/Package.h"
 #include "UnrealClient.h"
 
 namespace
@@ -162,6 +169,10 @@ bool FRueRuntimeScenarioTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(TEXT("solarsystem"))))
+	{
+		return false;
+	}
 
 	// Catalog and representation.
 	const URueUniverseSubsystem* Universe = World->GetGameInstance()->GetSubsystem<URueUniverseSubsystem>();
@@ -211,6 +222,90 @@ bool FRueRuntimeScenarioTest::RunTest(const FString& Parameters)
 	}
 	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
 	ADD_LATENT_AUTOMATION_COMMAND(FRueVerifyPausedAndRestore(this, State));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { Rue::Tests::EndRuntimeScenario(TEXT("solarsystem")); return true; }));
+	return true;
+}
+
+// Audit F20/F47: a runtime scenario's settings go to a fresh scratch file; the user's file is neither changed nor used.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRueAuditScratchUserSettingsTest, "RUE.Audit.Settings.ScratchUserSettings", RUE_UNIT_TEST_FLAGS)
+
+bool FRueAuditScratchUserSettingsTest::RunTest(const FString& Parameters)
+{
+	// Stand-ins for the user's file (values a user may well choose) and for a scratch file left by an interrupted run.
+	const FString Folder = FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("RueAuditSettings"));
+	const FString UserFile = FPaths::Combine(Folder, TEXT("rue_user_settings.json"));
+	const FString ScratchFile = FPaths::Combine(Folder, TEXT("rue_user_settings_scenario.json"));
+	IFileManager::Get().DeleteDirectory(*Folder, false, true);
+	FRueUserSettings User;
+	User.Quality = ERueQualityLevel::Low;
+	User.bNBodyGravity = true;
+	User.UiScale = 1.5f;
+	User.bHighContrast = true;
+	User.MovementSpeed = 0.25f;
+	User.DisplayMode = ERueDisplayMode::Borderless;
+	User.KeyBindings.Add(TEXT("Pause"), EKeys::P);
+	FRueUserSettings Stale;
+	Stale.Quality = ERueQualityLevel::Medium;
+	Stale.UiScale = 2.0f;
+	const bool bWritten = FFileHelper::SaveStringToFile(User.ToJson(), *UserFile, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
+		&& FFileHelper::SaveStringToFile(Stale.ToJson(), *ScratchFile, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	FString UserTextBefore;
+	if (!TestTrue(TEXT("fixture files written"), bWritten && FFileHelper::LoadFileToString(UserTextBefore, *UserFile)))
+	{
+		IFileManager::Get().DeleteDirectory(*Folder, false, true);
+		return false;
+	}
+
+	// The game's settings subsystem on the user's file, as when the game starts (its class lives within a game instance).
+	URueUserSettingsSubsystem* Settings = NewObject<URueUserSettingsSubsystem>(NewObject<UGameInstance>(GetTransientPackage()));
+	Settings->SetFilePathForTesting(UserFile);
+	TestTrue(TEXT("the session starts with the user's values"), Settings->Get() == User);
+
+	// What a runtime scenario does first: every default, in the scratch file, except the session's display mode.
+	TestTrue(TEXT("the switch reports the scratch file and its defaults in use"), Rue::Tests::SwitchToScratchUserSettings(*Settings, ScratchFile));
+	FRueUserSettings Expected;
+	Expected.DisplayMode = ERueDisplayMode::Borderless;
+	TestEqual(TEXT("the scenario works on the scratch file"), Settings->GetFilePath(), ScratchFile);
+	TestTrue(TEXT("every value at its default (the stale scratch file is discarded), the display mode kept"), Settings->Get() == Expected);
+
+	// Changes the scenario makes (the gravity toggle, the gallery's quality presets) are saved to the scratch file only.
+	FRueUserSettings Changed = Settings->Get();
+	Changed.bNBodyGravity = true;
+	Changed.Quality = ERueQualityLevel::Medium;
+	Settings->Set(Changed);
+	FString ScratchText;
+	FRueUserSettings Saved;
+	TArray<FString> Warnings;
+	TestTrue(TEXT("the change is saved to the scratch file"), FFileHelper::LoadFileToString(ScratchText, *ScratchFile)
+		&& FRueUserSettings::ParseJson(ScratchText, Saved, Warnings) && Saved == Changed);
+	FString UserTextAfter;
+	TestTrue(TEXT("the user's file is unchanged"), FFileHelper::LoadFileToString(UserTextAfter, *UserFile) && UserTextAfter == UserTextBefore);
+
+	// A stale scratch file that could not be deleted (held open elsewhere) is read by the switch: the defaults replace its
+	// values all the same, in the game and in the file.
+	Settings->SetFilePathForTesting(ScratchFile);
+	TestTrue(TEXT("fixture: the stale scratch file's values are loaded"), Settings->Get() == Changed);
+	TestTrue(TEXT("the defaults replace a stale scratch file's values, the display mode kept"),
+		Rue::Tests::ResetToScratchDefaults(*Settings, ERueDisplayMode::Borderless) && Settings->Get() == Expected);
+	FString ResetText;
+	FRueUserSettings ResetSaved;
+	TestTrue(TEXT("the stale scratch file now holds the defaults"), FFileHelper::LoadFileToString(ResetText, *ScratchFile)
+		&& FRueUserSettings::ParseJson(ResetText, ResetSaved, Warnings) && ResetSaved == Expected);
+
+	// A session on the default window mode starts its scratch file without writing anything.
+	Settings->SetFilePathForTesting(UserFile);
+	FRueUserSettings Windowed = User;
+	Windowed.DisplayMode = ERueDisplayMode::Windowed;
+	Settings->Set(Windowed);
+	FString WindowedUserText;
+	FFileHelper::LoadFileToString(WindowedUserText, *UserFile);
+	TestTrue(TEXT("the windowed session's switch reports the scratch file and its defaults in use"), Rue::Tests::SwitchToScratchUserSettings(*Settings, ScratchFile));
+	TestTrue(TEXT("defaults everywhere for a windowed session"), Settings->Get() == FRueUserSettings());
+	TestFalse(TEXT("no scratch file until the scenario changes a setting"), FPaths::FileExists(ScratchFile));
+	FString UserTextLast;
+	TestTrue(TEXT("the user's file is still as the session left it"), FFileHelper::LoadFileToString(UserTextLast, *UserFile) && UserTextLast == WindowedUserText);
+
+	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	return true;
 }
 

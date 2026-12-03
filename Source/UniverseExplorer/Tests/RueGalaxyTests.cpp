@@ -206,8 +206,9 @@ void FRueGalaxySpec::Define()
 			{
 				const FVector3d Point = FVector3d(0.6, -0.48, 0.64) * Meters;
 				const FVector3d Back = F.Frame.GalactocentricPcToSystemM(Origin, F.Frame.SystemToGalactocentricPc(Origin, Point));
-				// Double rounding of an 8 kpc offset: ~2e-12 pc absolute, plus relative rounding of the point.
-				const double Tolerance = 2.0e-12 * Rue::Units::MetersPerParsec * 8200.0 + 1.0e-14 * Meters;
+				// The point is added to the Sun's galactocentric position (X ~ -8178 pc), whose rounding step is 9.1e-13 pc:
+				// up to half of it (~14 km) per component. 2e-12 pc (~62 km) covers that, plus relative rounding of the point.
+				const double Tolerance = 2.0e-12 * Rue::Units::MetersPerParsec + 1.0e-14 * Meters;
 				TestTrue(ValueMessage(*FString::Printf(TEXT("round trip at %g m"), Meters), Back, Point), Rue::Tests::VectorNearlyEqual(Back, Point, Tolerance));
 			}
 			// Ecliptic north is tilted ~60 deg from the Galactic pole (the ecliptic pole lies at b = +29.8 deg).

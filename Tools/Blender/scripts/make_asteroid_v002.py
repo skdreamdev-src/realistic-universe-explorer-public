@@ -114,10 +114,13 @@ def main():
         pbr.unwrap(obj, margin=0.004)
         paths = rue.output_paths(args.project_root, asset)
         texture_dir = os.path.join(args.project_root, "Art", "Textures", asset)
-        textures, stats = pbr.bake_textures(obj, size, texture_dir, "T_" + asset.replace("SM_", ""), ao_distance=0.12, ao_strength=0.7)
+        # Baked into the staging folder; the maps reach texture_dir only once validation has passed (fail fast).
+        staged, stats = pbr.bake_textures(obj, size, pbr.staging_dir(args.project_root, asset), "T_" + asset.replace("SM_", ""), ao_distance=0.12,
+                                          ao_strength=0.7)
         pbr.plain_material(obj, "M_Asteroid_Rock")
         results = {asset: rue.validate(obj, closed=True, expected_material_slots=1)}
         rue.finish(results)
+        textures = pbr.commit_textures(staged, texture_dir)
         rue.export_glb([obj], paths["glb"])
         pbr.apply_baked_material(obj, "M_Asteroid_Rock_Baked", textures, emissive_strength=0.0)
         rue.save_blend(paths["blend"])

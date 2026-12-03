@@ -282,9 +282,10 @@ double Rue::Relief::SampleHeightM(const FRueReliefMap& Map, const FVector3d& Bod
 	const double Lon = std::atan2(B.Y, B.X);
 	const double Lat = std::asin(FMath::Clamp(B.Z, -1.0, 1.0));
 	const double U = Wrap01((Lon - FMath::DegreesToRadians(Map.LongitudeAtLeftEdgeDeg)) * (Map.bEastToRight ? 1.0 : -1.0) / UE_DOUBLE_TWO_PI);
-	// Cell centres sit at (i + 0.5) / W and (j + 0.5) / H.
+	// Cell centres sit at (i + 0.5) / W and (j + 0.5) / H; the row coordinate runs from -0.5 at the north pole to H - 0.5 at the south pole.
 	const double X = U * Map.GridWidth - 0.5;
-	const double Y = FMath::Clamp((0.5 - Lat / UE_DOUBLE_PI) * Map.GridHeight - 0.5, 0.0, static_cast<double>(Map.GridHeight - 1));
+	const double Row = (0.5 - Lat / UE_DOUBLE_PI) * Map.GridHeight - 0.5;
+	const double Y = FMath::Clamp(Row, 0.0, static_cast<double>(Map.GridHeight - 1));
 	const double X0 = FMath::FloorToDouble(X);
 	const double Y0 = FMath::FloorToDouble(Y);
 	const double Fx = X - X0;
@@ -296,7 +297,24 @@ double Rue::Relief::SampleHeightM(const FRueReliefMap& Map, const FVector3d& Bod
 	auto At = [&Map](int32 Ix, int32 Iy) { return static_cast<double>(Map.HeightsM[Iy * Map.GridWidth + Ix]); };
 	const double Top = At(Ix0, Iy0) * (1.0 - Fx) + At(Ix1, Iy0) * Fx;
 	const double Bottom = At(Ix0, Iy1) * (1.0 - Fx) + At(Ix1, Iy1) * Fx;
-	return Top * (1.0 - Fy) + Bottom * Fy;
+	const double Height = Top * (1.0 - Fy) + Bottom * Fy;
+	// Past the centres of a polar row (its last half cell, 3.8 km on the Moon) every meridian would keep its own
+	// height up to the pole: blend linearly to the row's mean there, so the pole has one height and the slopes stay
+	// those of the row's cells. The mean is computed here, as only samples this close to a pole need it.
+	const double PastPolarRow = Row < 0.0 ? -Row : Row - (Map.GridHeight - 1);
+	if (!(PastPolarRow > 0.0))
+	{
+		return Height;
+	}
+	const int32 PolarRow = Row < 0.0 ? 0 : Map.GridHeight - 1;
+	int64 RowSum = 0;
+	for (int32 Ix = 0; Ix < Map.GridWidth; ++Ix)
+	{
+		RowSum += Map.HeightsM[PolarRow * Map.GridWidth + Ix];
+	}
+	const double PoleHeight = static_cast<double>(RowSum) / Map.GridWidth;
+	const double Blend = FMath::Min(2.0 * PastPolarRow, 1.0);
+	return Height * (1.0 - Blend) + PoleHeight * Blend;
 }
 
 FVector3d Rue::Relief::DirectionFromLatLon(double LatitudeDeg, double EastLongitudeDeg)

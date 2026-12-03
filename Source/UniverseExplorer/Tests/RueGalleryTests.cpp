@@ -32,10 +32,16 @@
 #include "Engine/GameInstance.h"
 #include "Simulation/RueSimulationSubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RueAuditScenarioHelpers.h"
 #include "UnrealClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "UI/SRueMainOverlay.h"
 
 namespace
 {
+	/** The gallery's scratch settings file (Saved/rue_user_settings_gallery.json). */
+	const TCHAR* GallerySettingsName = TEXT("gallery");
+
 	UWorld* GalleryWorld()
 	{
 		for (const FWorldContext& Context : GEngine->GetWorldContexts())
@@ -71,7 +77,8 @@ namespace
 		/** SettingsPanel = a Sun-relative shot with the settings panel open, high contrast and 125% text (M9 accessibility evidence). */
 		/** VisitRedGiant (M11) = the nearest red giant the procedural galaxy draws becomes the active system. */
 		/** LandedCrew (M14) = a landed ship stop, then a free camera at eye height near the astronaut and the rover. */
-		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent, SettingsPanel, VisitRedGiant, LandedCrew };
+		/** SelectNearestStar (audit F106) = the FromSun framing of BodyId, then the main-sequence galaxy star nearest the Sun is selected but not visited (its inspector offers Visit system). */
+		enum class EView : uint8 { SunRelative, GalacticPole, GalacticPlane, ObjectDisc, FromSun, VisitNearestStar, Eclipse, OverParent, SettingsPanel, VisitRedGiant, LandedCrew, SelectNearestStar };
 		EView View = EView::SunRelative;
 		/** Benchmark (M7): the same framing with the galaxy layers hidden, to measure their frame cost. */
 		bool bGalaxyOff = false;
@@ -79,6 +86,10 @@ namespace
 		int8 Quality = -1;
 		/** M9: the shot in realistic brightness (no display gains for galaxy light and nebulae). */
 		bool bRealisticBrightness = false;
+		/** Audit (F68, F106-F113): text size of the shot; 0 = the rule above (1.0, or 1.25 for SettingsPanel). */
+		float UiScale = 0.0f;
+		/** Audit: overlay panels shown, bits: 1 the EVENTS tab, 2 the search "S" typed, 4 the developer overlay (F3), 8 the settings panel scrolled to its end. */
+		uint8 OverlayPanels = 0;
 	};
 
 	/** Camera direction (unit, the active system's ecliptic axes) from the target towards the camera for M7 shots. */
@@ -141,20 +152,42 @@ bool FRueGallerySnap::Update()
 	{
 		GalaxyEnable->Set(Stop.bGalaxyOff ? 0 : 1, ECVF_SetByCode);
 	}
-	// M9: quality preset through the user settings (the gallery uses a scratch settings file).
+	// M9: quality preset through the user settings (RunTest switched them to the gallery's scratch file before any stop,
+	// on every path, -RueProfileGpu included).
 	if (URueUserSettingsSubsystem* UserSettings = World->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>())
 	{
 		FRueUserSettings Settings = UserSettings->Get();
 		Settings.Quality = Stop.Quality >= 0 ? static_cast<ERueQualityLevel>(Stop.Quality) : ERueQualityLevel::High;
 		Settings.bEnhancedVisibility = !Stop.bRealisticBrightness;
 		const bool bPanel = Stop.View == FGalleryStop::EView::SettingsPanel;
-		Settings.UiScale = bPanel ? 1.25f : 1.0f;
+		Settings.UiScale = Stop.UiScale > 0.0f ? Stop.UiScale : (bPanel ? 1.25f : 1.0f);
 		Settings.bHighContrast = bPanel;
 		UserSettings->Set(Settings);
 		Controller->ApplyUserSettings();
 		if (Controller->IsSettingsPanelVisible() != bPanel)
 		{
 			Controller->ToggleSettingsPanel();
+		}
+		// Every stop starts from a clean overlay (OBJECTS, no search, every list at its top); audit stops open what they show.
+		if (const TSharedPtr<SRueMainOverlay> Overlay = Controller->GetOverlayWidget())
+		{
+			FRueOverlayUiState Ui;
+			Ui.TextScale = Overlay->GetUiState().TextScale;
+			Ui.LeftTab = (Stop.OverlayPanels & 1) != 0 ? 3 : 0;
+			Ui.SettingsScrollOffset = (Stop.OverlayPanels & 8) != 0 ? 1.0e5f : 0.0f;
+			Overlay->RestoreUiState(Ui);
+			if ((Stop.OverlayPanels & 2) != 0)
+			{
+				Overlay->SearchFor(TEXT("S"));
+			}
+			else if (FSlateApplication::IsInitialized())
+			{
+				FSlateApplication::Get().SetAllUserFocusToGameViewport();
+			}
+		}
+		if (Controller->IsDeveloperOverlayVisible() != ((Stop.OverlayPanels & 4) != 0))
+		{
+			Controller->ToggleDeveloperOverlay();
 		}
 	}
 	const double ShotTimeS = FMath::IsNaN(Stop.AtSecondsSinceJ2000) ? ScenarioStartS : Stop.AtSecondsSinceJ2000;
@@ -246,7 +279,19 @@ bool FRueGallerySnap::Update()
 		FRueObjectId::TryParse(Stop.BodyId, Target);
 		const FVector3d Direction = GalleryDirection(Stop, Universe, Target);
 		Pawn->SnapToFocus(Target, Stop.DistanceM, FMath::Atan2(Direction.Y, Direction.X), FMath::Asin(FMath::Clamp(Direction.Z, -1.0, 1.0)));
-		Controller->SelectObject(Target);
+		FRueObjectId Selected = Target;
+		if (Stop.View == FGalleryStop::EView::SelectNearestStar)
+		{
+			// The main-sequence galaxy star nearest the Sun (the one VisitNearestStar visits), selected but not visited.
+			TArray<FRueGalaxyStar> Near;
+			Universe->GetGalaxyModel()->StarsNear(Universe->GetGalacticFrame().GetSunPositionPc(), 8.0, Near);
+			Near.RemoveAll([](const FRueGalaxyStar& Candidate) { return Candidate.Star.IsEvolved(); });
+			if (!Near.IsEmpty())
+			{
+				Selected = Near[0].Id;
+			}
+		}
+		Controller->SelectObject(Selected);
 		return true;
 	}
 	FRueObjectId Id;
@@ -412,6 +457,12 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	// Every stop sets the quality, brightness, text size and contrast through the user settings: they go to a scratch
+	// file, never the user's, on every path below (the -RueProfileGpu benchmark too). The last command deletes it.
+	if (!TestTrue(TEXT("scratch user settings (defaults), not the user's file"), Rue::Tests::BeginRuntimeScenario(GallerySettingsName)))
+	{
+		return false;
+	}
 	// Freeze time so every shot is reproducible at the scenario date.
 	URueClockSubsystem* Clock = World->GetSubsystem<URueClockSubsystem>();
 	Clock->ApplyControl(TEXT("GalleryPause"), [](FRueSimulationClock& C) { C.Pause(); return ERueClockResult::Ok; });
@@ -509,6 +560,12 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("moon"), 0.0, 1.25, 0.15, TEXT("66_landed_crew_moon.png"), std::numeric_limits<double>::quiet_NaN(), 0.0, true, 0.0 },
 		{ TEXT("mars"), 0.0, 0.9, 0.3, TEXT("67_landed_crew_mars.png"), std::numeric_limits<double>::quiet_NaN(), 0.0, true, 0.0, -1, FGalleryStop::EView::LandedCrew },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("68_back_to_sol.png") },
+		// Audit (F68, F106-F113): the overlay at 75 % and 200 % text; each stop sets its own text size and overlay panels.
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("69_layout_200_settings_end.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SettingsPanel, false, -1, false, 2.0f, 8 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("70_layout_200_events_search_f3.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, -1, false, 2.0f, 1 | 2 | 4 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("71_layout_075_events.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, -1, false, 0.75f, 1 },
+		{ TEXT("sol"), 30.0 * 3.0857e16, 0.0, 0.0, TEXT("72_layout_200_galaxy_star.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SelectNearestStar, false, -1, false, 2.0f },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("73_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))
@@ -519,14 +576,8 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.0f));
 		ADD_LATENT_AUTOMATION_COMMAND(FExecStringLatentCommand(TEXT("ProfileGPU")));
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.0f));
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { Rue::Tests::EndRuntimeScenario(GallerySettingsName); return true; }));
 		return true;
-	}
-	// Quality changes go to a scratch settings file, never the user's.
-	const FString ScratchSettings = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("rue_user_settings_gallery.json"));
-	if (URueUserSettingsSubsystem* UserSettings = World->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>())
-	{
-		IFileManager::Get().Delete(*ScratchSettings, false, true, true);
-		UserSettings->SetFilePathForTesting(ScratchSettings);
 	}
 	const FString CsvPath = FPaths::Combine(Folder, TEXT("gallery_fps.csv"));
 	FFileHelper::SaveStringToFile(TEXT("shot,avg_fps,worst_frame_ms,frames,galaxy_instances_drawn\n"), *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
@@ -544,7 +595,8 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 			continue;
 		}
 		ADD_LATENT_AUTOMATION_COMMAND(FRueGallerySnap(Stop, ScenarioStartS));
-		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(Stop.Quality >= 0 ? 4.0f : 1.0f)); // quality shots: let the star bands rebuild
+		// Quality shots: let the star bands rebuild. EVENTS shots: the eclipse search runs about 3 ms per frame (audit F103).
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(Stop.Quality >= 0 ? 4.0f : ((Stop.OverlayPanels & 1) != 0 ? 6.0f : 1.0f)));
 		// Freshly generated materials compile on first use; never capture placeholder shading.
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForShadersToFinishCompilingInGame());
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
@@ -552,18 +604,7 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.5f));
 		ADD_LATENT_AUTOMATION_COMMAND(FRueGalleryFpsSample(CsvPath, FPaths::GetBaseFilename(Stop.FileName), 2.0));
 	}
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([ScratchSettings]()
-	{
-		if (UWorld* GalleryWorldNow = GalleryWorld())
-		{
-			if (URueUserSettingsSubsystem* UserSettings = GalleryWorldNow->GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>())
-			{
-				UserSettings->SetFilePathForTesting(FString());
-			}
-		}
-		IFileManager::Get().Delete(*ScratchSettings, false, true, true);
-		return true;
-	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { Rue::Tests::EndRuntimeScenario(GallerySettingsName); return true; }));
 	return true;
 }
 

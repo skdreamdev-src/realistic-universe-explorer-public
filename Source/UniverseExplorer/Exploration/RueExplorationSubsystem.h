@@ -25,7 +25,12 @@ public:
 
 	/** Bookmarks the current view. An empty name gets "Bookmark N". Returns the index or INDEX_NONE. */
 	int32 AddBookmark(const FString& Name);
-	/** Jumps to a bookmarked view (simulation time is unchanged). */
+	/** Bookmarks a given view (F120: a view of an object, see ARueExplorerPawn::MakeOrbitViewOf), checked as a save would be. */
+	int32 AddBookmarkView(const FString& Name, const FRueSavedView& View);
+	/**
+	 * Jumps to a bookmarked view (simulation time is unchanged). A failed jump changes nothing: a star-system switch made
+	 * for its anchor is undone. The caller keeps the selection valid when the jump switched systems.
+	 */
 	bool GoToBookmark(int32 Index);
 	bool RemoveBookmark(int32 Index);
 
@@ -35,7 +40,10 @@ public:
 
 	/** Captures the current state (time, view, selection, log). */
 	FRueExplorationState CaptureState() const;
-	/** Restores a state all-or-nothing: checks time range and view anchor before changing anything. */
+	/**
+	 * Restores a state all-or-nothing: checks time range and view anchor before changing anything else. The anchor is
+	 * checked in the saved star system; when a check fails after that switch, the previous system is restored.
+	 */
 	bool ApplyState(const FRueExplorationState& State, TArray<FString>& OutWarnings, FString* OutError = nullptr);
 
 	bool SaveToSlot(const FString& Slot);

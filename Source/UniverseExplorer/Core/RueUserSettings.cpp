@@ -2,8 +2,12 @@
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Engine/GameInstance.h"
+#include "GameFramework/InputSettings.h"
 #include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -107,6 +111,28 @@ FKey FRueUserSettings::KeyFor(FName Action) const
 	return Bound ? *Bound : DefaultKey(Action);
 }
 
+FString FRueUserSettings::KeyName(FName Action) const
+{
+	return KeyFor(Action).GetDisplayName().ToString();
+}
+
+FString FRueUserSettings::EngineKeyUse(const FKey& Key)
+{
+	// UGameViewportClient::InputKey handles both before the player controller (UE 5.8 GameViewportClient.cpp).
+	const UInputSettings* Input = GetDefault<UInputSettings>();
+	if (Key == EKeys::F11 && Input->bF11TogglesFullscreen)
+	{
+		return TEXT("F11 toggles fullscreen");
+	}
+#if ALLOW_CONSOLE
+	if (Input->ConsoleKeys.Contains(Key))
+	{
+		return FString::Printf(TEXT("%s opens the developer console"), *Key.GetDisplayName().ToString());
+	}
+#endif
+	return FString();
+}
+
 FName FRueUserSettings::ActionForKey(const FKey& Key) const
 {
 	for (const FName& Action : RemappableActions())
@@ -132,6 +158,11 @@ FString FRueUserSettings::ValidateBinding(FName Action, const FKey& Key) const
 	if (ReservedKeys().Contains(Key))
 	{
 		return FString::Printf(TEXT("%s is reserved for movement (WASD/QE) and roll (Z/C)"), *Key.GetDisplayName().ToString());
+	}
+	const FString EngineUse = EngineKeyUse(Key);
+	if (!EngineUse.IsEmpty())
+	{
+		return FString::Printf(TEXT("%s, so the game never receives it"), *EngineUse);
 	}
 	const FName Owner = ActionForKey(Key);
 	if (Owner != NAME_None && Owner != Action)
@@ -297,6 +328,10 @@ bool FRueUserSettings::ParseJson(const FString& Text, FRueUserSettings& Out, TAr
 			{
 				OutWarnings.Add(FString::Printf(TEXT("keyBindings: %s is reserved for movement and roll; '%s' keeps its default"), *Pair.Value->AsString(), *Pair.Key));
 			}
+			else if (!EngineKeyUse(Key).IsEmpty())
+			{
+				OutWarnings.Add(FString::Printf(TEXT("keyBindings: %s never reaches the game (%s); '%s' keeps its default"), *Pair.Value->AsString(), *EngineKeyUse(Key), *Pair.Key));
+			}
 			else if (Key != DefaultKey(Action))
 			{
 				Settings.KeyBindings.Add(Action, Key);
@@ -330,12 +365,32 @@ bool FRueUserSettings::ParseJson(const FString& Text, FRueUserSettings& Out, TAr
 void URueUserSettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	// F20: an automated session names its own file before the first load, so not even the startup reads the user's.
+	if (FParse::Value(FCommandLine::Get(), SessionFileSwitch, SessionFilePath) && !SessionFilePath.IsEmpty())
+	{
+		if (FPaths::IsRelative(SessionFilePath))
+		{
+			SessionFilePath = FPaths::Combine(FPaths::ProjectSavedDir(), SessionFilePath);
+		}
+		UE_LOG(LogRue, Log, TEXT("User settings: this session uses %s (-%s)"), *SessionFilePath, SessionFileSwitch);
+	}
 	Load();
+}
+
+const FRueUserSettings& URueUserSettingsSubsystem::GetOrDefault(const UGameInstance* GameInstance)
+{
+	static const FRueUserSettings Defaults{};
+	const URueUserSettingsSubsystem* Subsystem = GameInstance ? GameInstance->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
+	return Subsystem ? Subsystem->Get() : Defaults;
 }
 
 FString URueUserSettingsSubsystem::GetFilePath() const
 {
-	return FilePathOverride.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("rue_user_settings.json")) : FilePathOverride;
+	if (!FilePathOverride.IsEmpty())
+	{
+		return FilePathOverride;
+	}
+	return !SessionFilePath.IsEmpty() ? SessionFilePath : FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("rue_user_settings.json"));
 }
 
 void URueUserSettingsSubsystem::SetFilePathForTesting(const FString& Path)

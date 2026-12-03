@@ -134,6 +134,7 @@ void FRueOrbitSpec::Define()
 			TestTrue(TEXT("e >= 1"), Rue::Orbit::Propagate(MakeElements(1.0e11, 1.0), SunGM, 0.0, State) == ERueOrbitStatus::InvalidElements);
 			TestTrue(TEXT("a <= 0"), Rue::Orbit::Propagate(MakeElements(-1.0, 0.1), SunGM, 0.0, State) == ERueOrbitStatus::InvalidElements);
 			TestTrue(TEXT("NaN"), Rue::Orbit::Propagate(MakeElements(1.0e11, Rue::Tests::NaN()), SunGM, 0.0, State) == ERueOrbitStatus::InvalidElements);
+			// No validity span, so the e rate is not held anywhere (with a span it stops at the span's edges; RUE.Audit.OrbitValidity).
 			FRueOrbitalElements Drifting = MakeElements(1.0e11, 0.5);
 			Drifting.EccentricityRatePerS = 1.0e-8;
 			TestTrue(TEXT("valid at epoch"), Rue::Orbit::Propagate(Drifting, SunGM, 0.0, State) == ERueOrbitStatus::Ok);

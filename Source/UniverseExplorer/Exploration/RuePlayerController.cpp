@@ -12,6 +12,7 @@
 #include "Procedural/RueStarSystemGenerator.h"
 #include "EngineUtils.h"
 #include "Engine/Engine.h"
+#include "Engine/GameEngine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
@@ -26,14 +27,16 @@
 #include "Rendering/RueGalaxyView.h"
 #include "Rendering/RueSystemView.h"
 #include "Simulation/RueSimulationSubsystem.h"
+#include "Slate/SceneViewport.h"
 #include "UI/SRueMainOverlay.h"
 #include "UniverseExplorer.h"
 
 namespace
 {
-	constexpr double DoubleClickSeconds = 0.35;
+	/** Clicks in the view and on the object list's rows share one double-click window (F71). */
+	constexpr double DoubleClickSeconds = FRueListClickTracker::DoubleClickSeconds;
 	const FName LookName(TEXT("Look")), LookPadName(TEXT("LookGamepad")), ZoomName(TEXT("Zoom")), MoveName(TEXT("Move")),
-		BoostName(TEXT("Boost")), SelectName(TEXT("Select")), FocusName(TEXT("Focus")), ClearName(TEXT("Clear")),
+		BoostName(TEXT("Boost")), SelectName(TEXT("Select")), SelectCentreName(TEXT("SelectCentre")), FocusName(TEXT("Focus")), ClearName(TEXT("Clear")),
 		PauseName(TEXT("Pause")), FasterName(TEXT("Faster")), SlowerName(TEXT("Slower")), ReverseName(TEXT("Reverse")),
 		ToggleUiName(TEXT("ToggleUi")), ToggleOrbitsName(TEXT("ToggleOrbits")), ToggleLabelsName(TEXT("ToggleLabels")),
 		ToggleModeName(TEXT("ToggleMode")), ToggleDebugName(TEXT("ToggleDebug")), RollName(TEXT("Roll")), ToggleShipName(TEXT("ToggleShip")),
@@ -44,6 +47,21 @@ namespace
 	constexpr double GalaxyMapDistancePc = 45000.0;
 	/** "New system" picks a random galaxy star within this distance of the camera (pc). */
 	constexpr double NewSystemSearchRadiusPc = 50.0;
+	/** Client size of the window when the display mode goes from a full-screen mode to windowed (px; fitted to the work area). */
+	constexpr int32 WindowedSizeX = 1280;
+	constexpr int32 WindowedSizeY = 720;
+
+	EWindowMode::Type ToWindowMode(ERueDisplayMode Mode)
+	{
+		return Mode == ERueDisplayMode::Fullscreen ? EWindowMode::Fullscreen
+			: (Mode == ERueDisplayMode::Borderless ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+	}
+
+	/** The game window's viewport; null without a game window (-nullrhi). */
+	FSceneViewport* GameWindowViewport()
+	{
+		return FApp::CanEverRender() && GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+	}
 }
 
 ARuePlayerController::ARuePlayerController()
@@ -126,6 +144,9 @@ void ARuePlayerController::CreateInputActions()
 	Map(Boost, EKeys::LeftShift);
 	Map(Boost, EKeys::Gamepad_LeftShoulder);
 	Map(MakeAction(TEXT("Select"), Bool), EKeys::LeftMouseButton);
+	// The gamepad has no cursor: RB selects what is nearest the centre of the view, so A (focus) and B (deselect) act on a
+	// selection the gamepad can make (UX_SPECIFICATION.md "gamepad-ready"). Fixed, like the other gamepad buttons.
+	Map(MakeAction(TEXT("SelectCentre"), Bool), EKeys::Gamepad_RightShoulder);
 	UInputAction* Focus = MakeAction(TEXT("Focus"), Bool);
 	Map(Focus, EKeys::F);
 	Map(Focus, EKeys::Gamepad_FaceButton_Bottom);
@@ -191,6 +212,7 @@ void ARuePlayerController::SetupInputComponent()
 	Input->BindAction(Actions[BoostName], ETriggerEvent::Started, this, &ARuePlayerController::OnBoostStarted);
 	Input->BindAction(Actions[BoostName], ETriggerEvent::Completed, this, &ARuePlayerController::OnBoostCompleted);
 	Input->BindAction(Actions[SelectName], ETriggerEvent::Started, this, &ARuePlayerController::OnSelect);
+	Input->BindAction(Actions[SelectCentreName], ETriggerEvent::Started, this, &ARuePlayerController::OnSelectCentre);
 	Input->BindAction(Actions[FocusName], ETriggerEvent::Started, this, &ARuePlayerController::OnFocus);
 	Input->BindAction(Actions[ClearName], ETriggerEvent::Started, this, &ARuePlayerController::OnClear);
 	Input->BindAction(Actions[PauseName], ETriggerEvent::Started, this, &ARuePlayerController::OnPause);
@@ -235,15 +257,20 @@ void ARuePlayerController::BeginPlay()
 	ApplyUserSettings(true); // builds the overlay with the user's text scale and contrast
 }
 
-void ARuePlayerController::RebuildOverlay()
+void ARuePlayerController::RebuildOverlay(bool bKeepUiState)
 {
 	if (!GEngine || !GEngine->GameViewport)
 	{
 		return;
 	}
-	if (Overlay.IsValid())
+	// F112: the overlay being replaced (a text size or contrast change) hands over what only it keeps: the open tab, the
+	// search, a key capture in progress, the settings panel's status line ("All settings restored ...") and the scroll
+	// positions. It is kept alive until the new overlay, in the viewport, has taken them over. A forced apply of the
+	// settings (bKeepUiState false: startup, the start of each runtime scenario) builds a fresh overlay instead.
+	const TSharedPtr<SRueMainOverlay> Previous = Overlay;
+	if (Previous.IsValid())
 	{
-		GEngine->GameViewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+		GEngine->GameViewport->RemoveViewportWidgetContent(Previous.ToSharedRef());
 	}
 	const URueUserSettingsSubsystem* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>() : nullptr;
 	Overlay = SNew(SRueMainOverlay).Controller(this)
@@ -251,6 +278,10 @@ void ARuePlayerController::RebuildOverlay()
 		.HighContrast(Settings && Settings->Get().bHighContrast);
 	GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
 	Overlay->SetVisibility(bUiVisible ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
+	if (Previous.IsValid() && bKeepUiState)
+	{
+		Overlay->CarryOverUiState(*Previous);
+	}
 }
 
 void ARuePlayerController::RebuildKeyMappings()
@@ -325,7 +356,7 @@ void ARuePlayerController::ApplyUserSettings(bool bForce)
 	{
 		AppliedUiScale = S.UiScale;
 		bAppliedHighContrast = S.bHighContrast;
-		RebuildOverlay();
+		RebuildOverlay(!bForce); // a change keeps the overlay's UI state (F112); a forced apply starts from none
 	}
 	if (URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>())
 	{
@@ -347,30 +378,79 @@ void ARuePlayerController::ApplyUserSettings(bool bForce)
 	}
 	if (AppliedDisplayMode != static_cast<int32>(S.DisplayMode))
 	{
-		// The first apply only records the mode: the window the game was launched with (command line,
-		// or the engine's saved GameUserSettings) is kept. Applying it at startup used to switch the
-		// window to the stored 1920x1080 and override -ResX/-ResY.
+		// The first apply only records the stored choice: the window the game was launched with (command line,
+		// or the engine's saved GameUserSettings) is kept, and the settings panel shows the mode in effect
+		// (GetWindowDisplayMode). Applying it at startup used to switch the window to the stored 1920x1080 and
+		// override -ResX/-ResY. Later the window follows a changed stored choice.
 		const bool bFirstApply = AppliedDisplayMode == -1;
 		AppliedDisplayMode = static_cast<int32>(S.DisplayMode);
-		UGameUserSettings* GameSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
-		const EWindowMode::Type Mode = S.DisplayMode == ERueDisplayMode::Fullscreen ? EWindowMode::Fullscreen
-			: (S.DisplayMode == ERueDisplayMode::Borderless ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
-		if (!bFirstApply && GameSettings && FApp::CanEverRender() && GEngine->GameViewport)
+		if (!bFirstApply)
 		{
-			FVector2D ViewportSize;
-			GEngine->GameViewport->GetViewportSize(ViewportSize);
-			const FIntPoint Resolution = Mode == EWindowMode::Windowed ? FIntPoint(FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y))
-				: GameSettings->GetDesktopResolution();
-			GameSettings->SetScreenResolution(Resolution);
-			GameSettings->SetFullscreenMode(Mode);
-			GameSettings->ApplySettings(false); // also saves GameUserSettings.ini, so the next start uses this window
+			ApplyWindowMode(S.DisplayMode);
 		}
 	}
+}
+
+ERueDisplayMode ARuePlayerController::GetWindowDisplayMode() const
+{
+	if (const FSceneViewport* WindowViewport = GameWindowViewport())
+	{
+		switch (WindowViewport->GetWindowMode())
+		{
+		case EWindowMode::Fullscreen: return ERueDisplayMode::Fullscreen;
+		case EWindowMode::WindowedFullscreen: return ERueDisplayMode::Borderless;
+		default: return ERueDisplayMode::Windowed;
+		}
+	}
+	return URueUserSettingsSubsystem::GetOrDefault(GetGameInstance()).DisplayMode;
+}
+
+void ARuePlayerController::SetDisplayMode(ERueDisplayMode Mode)
+{
+	if (URueUserSettingsSubsystem* Subsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUserSettingsSubsystem>() : nullptr)
+	{
+		FRueUserSettings Changed = Subsystem->Get();
+		Changed.DisplayMode = Mode;
+		Subsystem->Set(Changed); // saved; unchanged (no new revision) when Mode already was the stored choice
+	}
+	AppliedDisplayMode = static_cast<int32>(Mode); // ApplyUserSettings must not apply it a second time
+	ApplyWindowMode(Mode); // also when the stored choice did not change: a fresh install, Alt+Enter or F11 set another mode
+}
+
+void ARuePlayerController::ApplyWindowMode(ERueDisplayMode Mode)
+{
+	UGameUserSettings* GameSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+	FSceneViewport* WindowViewport = GameWindowViewport();
+	if (!GameSettings || !WindowViewport || GetWindowDisplayMode() == Mode)
+	{
+		return;
+	}
+	const EWindowMode::Type WindowMode = ToWindowMode(Mode);
+	FIntPoint Resolution = GameSettings->GetDesktopResolution();
+	if (WindowMode == EWindowMode::Windowed)
+	{
+		// From a full-screen mode: a 1280 x 720 window, smaller when the monitor's work area is (the engine centres it).
+		// The full-screen viewport's own size made a desktop-sized window whose frame ran past the work area. The engine
+		// helper also rewrites the mode it is given (-Res=<w>x<h>f on the command line): it gets a copy, so the pick stands.
+		int32 SizeX = WindowedSizeX;
+		int32 SizeY = WindowedSizeY;
+		EWindowMode::Type FittedMode = WindowMode;
+		UGameEngine::DetermineGameWindowResolution(SizeX, SizeY, FittedMode, true, WindowViewport->GetCurrentMonitorIndex());
+		Resolution = FIntPoint(SizeX, SizeY);
+	}
+	GameSettings->SetScreenResolution(Resolution);
+	GameSettings->SetFullscreenMode(WindowMode);
+	GameSettings->ApplySettings(false); // also saves GameUserSettings.ini, so the next start uses this window
 }
 
 void ARuePlayerController::OnSettings(const FInputActionValue&)
 {
 	ToggleSettingsPanel();
+}
+
+FString ARuePlayerController::KeyName(FName Action) const
+{
+	return URueUserSettingsSubsystem::GetOrDefault(GetGameInstance()).KeyName(Action);
 }
 
 void ARuePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -483,10 +563,30 @@ FRueObjectId ARuePlayerController::GetSelectedId() const
 	return Selection ? Selection->GetSelected() : FRueObjectId();
 }
 
+void ARuePlayerController::RevalidateSelection()
+{
+	const URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	const FRueObjectId Selected = GetSelectedId();
+	if (!Universe || !Selected.IsValid() || Universe->IsKnownObject(Selected))
+	{
+		return;
+	}
+	// The star body of a galaxy-star system ("<star id>.star", see VisitGalaxyStar) stays selected as that galaxy star,
+	// which every system can show. A stale ID would read "No selection" in the inspector, leave F without a target and
+	// make a save that warns when it is loaded.
+	FString StarText = Selected.ToString();
+	FRueObjectId Star;
+	if (StarText.RemoveFromEnd(TEXT(".star"), ESearchCase::CaseSensitive) && FRueObjectId::TryParse(StarText, Star) && Universe->IsKnownObject(Star)
+		&& SelectObject(Star))
+	{
+		return;
+	}
+	ClearSelection();
+}
+
 void ARuePlayerController::FocusOn(const FRueObjectId& Id)
 {
-	bMapView = false; // flying to a body leaves the map without restoring the old view
-	bGalaxyMap = false;
+	LeaveMapViews(); // flying to a body leaves the maps without restoring the old view
 	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
 	{
 		Explorer->FocusOn(Id);
@@ -527,6 +627,7 @@ void ARuePlayerController::ToggleOrbits()
 	if (ARueSystemView* View = GetSystemView())
 	{
 		View->SetOrbitsVisible(!View->AreOrbitsVisible());
+		OrbitLineChoices.Reset(); // every line follows the global toggle again
 	}
 }
 
@@ -534,6 +635,28 @@ bool ARuePlayerController::AreOrbitsVisible() const
 {
 	const ARueSystemView* View = GetSystemView();
 	return View && View->AreOrbitsVisible();
+}
+
+void ARuePlayerController::ToggleOrbitOf(const FRueObjectId& Id)
+{
+	if (Id.IsValid())
+	{
+		OrbitLineChoices.Toggle(Id, AreOrbitsVisible(), GetActiveCatalogRevision());
+	}
+}
+
+bool ARuePlayerController::IsOrbitShown(const FRueObjectId& Id) const
+{
+	// Choices made in another star system no longer apply (FRueOrbitLineChoices): IDs of a system left and come back to
+	// are the same, its lines follow the global toggle again.
+	return OrbitLineChoices.IsShown(Id, AreOrbitsVisible(), GetActiveCatalogRevision());
+}
+
+uint32 ARuePlayerController::GetActiveCatalogRevision() const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	const URueUniverseSubsystem* Universe = GameInstance ? GameInstance->GetSubsystem<URueUniverseSubsystem>() : nullptr;
+	return Universe ? Universe->GetCatalog().GetRevision() : 0;
 }
 
 void ARuePlayerController::ToggleUi()
@@ -547,7 +670,7 @@ void ARuePlayerController::ToggleUi()
 
 void ARuePlayerController::ToggleCameraMode()
 {
-	bMapView = false;
+	LeaveMapViews();
 	if (ARueExplorerPawn* Explorer = GetExplorerPawn())
 	{
 		// Orbit <-> free; from the ship, orbit its reference body.
@@ -556,7 +679,7 @@ void ARuePlayerController::ToggleCameraMode()
 	}
 }
 
-FRueObjectId ARuePlayerController::PickAt(const FVector2D& ScreenPosition) const
+FRueObjectId ARuePlayerController::PickAt(const FVector2D& ScreenPosition, double MinRadiusPixels) const
 {
 	const ARueSystemView* View = GetSystemView();
 	if (!View)
@@ -581,7 +704,7 @@ FRueObjectId ARuePlayerController::PickAt(const FVector2D& ScreenPosition) const
 			RadiusPixels = FMath::Min((EdgeScreen - Screen).Size(), MaxRadiusPixels);
 		}
 		const double Distance = (Screen - ScreenPosition).Size();
-		if (Distance <= FMath::Max(14.0, RadiusPixels) && Distance < BestDistance)
+		if (Distance <= FMath::Max(MinRadiusPixels, RadiusPixels) && Distance < BestDistance)
 		{
 			BestDistance = Distance;
 			Best = Id;
@@ -691,8 +814,33 @@ void ARuePlayerController::OnSelect(const FInputActionValue&)
 	LastClickTimeS = Now;
 }
 
+FRueObjectId ARuePlayerController::SelectAtViewCentre()
+{
+	int32 SizeX = 0, SizeY = 0;
+	GetViewportSize(SizeX, SizeY);
+	if (SizeX <= 0 || SizeY <= 0)
+	{
+		return FRueObjectId(); // no game window (-nullrhi)
+	}
+	const FRueObjectId Picked = PickAt(FVector2D(SizeX * 0.5, SizeY * 0.5), GamepadPickRadiusPixels);
+	return Picked.IsValid() && SelectObject(Picked) ? Picked : FRueObjectId();
+}
+
+void ARuePlayerController::DismissOrDeselect()
+{
+	// UX_SPECIFICATION.md: "Escape: close modal / clear context according to input priority". With the UI hidden (H)
+	// the panel is not drawn, so the selection is cleared.
+	if (bSettingsPanelVisible && bUiVisible)
+	{
+		ToggleSettingsPanel();
+		return;
+	}
+	ClearSelection();
+}
+
+void ARuePlayerController::OnSelectCentre(const FInputActionValue&) { SelectAtViewCentre(); }
 void ARuePlayerController::OnFocus(const FInputActionValue&) { FocusSelected(); }
-void ARuePlayerController::OnClear(const FInputActionValue&) { ClearSelection(); }
+void ARuePlayerController::OnClear(const FInputActionValue&) { DismissOrDeselect(); }
 void ARuePlayerController::OnPause(const FInputActionValue&) { ApplyTimeControl(ERueTimeControl::TogglePause); }
 void ARuePlayerController::OnFaster(const FInputActionValue&) { ApplyTimeControl(ERueTimeControl::Faster); }
 void ARuePlayerController::OnSlower(const FInputActionValue&) { ApplyTimeControl(ERueTimeControl::Slower); }
@@ -734,13 +882,13 @@ void ARuePlayerController::ToggleShip()
 	{
 		return;
 	}
-	bMapView = false;
+	LeaveMapViews();
 	if (Explorer->IsShipActive())
 	{
 		Explorer->ExitShip();
 		Exploration->PostMessage(Explorer->GetShipState().Phase == ERueShipPhase::Landed
-			? TEXT("Left the ship: free camera (W A S D to move). Near the ship, press V to get back in.")
-			: TEXT("Left the ship: free camera (Tab: orbit camera)."));
+			? FString::Printf(TEXT("Left the ship: free camera (W A S D to move). Near the ship, press %s to get back in."), *KeyName(ToggleShipName))
+			: FString::Printf(TEXT("Left the ship: free camera (%s: orbit camera)."), *KeyName(ToggleModeName)));
 		return;
 	}
 	FString Message;
@@ -783,7 +931,8 @@ void ARuePlayerController::ToggleMapView()
 		}
 		return;
 	}
-	PreMapView = Explorer->CaptureView();
+	// From the galaxy map the system map replaces it: a second M returns to the view from before both maps.
+	PreMapView = bGalaxyMap ? PreGalaxyMapView : Explorer->CaptureView();
 	const FRueEphemeris& Ephemeris = Simulation->GetEphemeris();
 	const TArray<FRueBodyState>& States = Simulation->GetStates();
 	const int32 Star = FMath::Max(0, Ephemeris.GetPrimaryStarIndex());
@@ -795,7 +944,9 @@ void ARuePlayerController::ToggleMapView()
 	// Look straight down on the ecliptic from 2.2 x the outermost body's distance.
 	Explorer->SnapToFocus(Ephemeris.GetRecord(Star).Id, FMath::Max(ExtentM * 2.2, 1.0e9), Explorer->GetOrbitAzimuthRad(), 1.5);
 	bMapView = true;
-	Exploration->PostMessage(TEXT("System map (selection kept). M returns to the 3D view; F or double-click flies to a body."));
+	bGalaxyMap = false;
+	Exploration->PostMessage(FString::Printf(TEXT("System map (selection kept). %s returns to the 3D view; %s or double-click flies to a body."),
+		*KeyName(MapName), *KeyName(FocusName)));
 }
 
 int32 ARuePlayerController::AddBookmark(const FString& Name)
@@ -808,12 +959,13 @@ int32 ARuePlayerController::AddBookmark(const FString& Name)
 	FString Label = Name;
 	if (Label.IsEmpty())
 	{
-		// Default: named after what is in view (focus or ship reference body).
+		// Default: named after the body the stored view is anchored to (F120): the orbit camera's focus, the ship's reference
+		// body, or in free flight and during a fly-to the nearest body (ARueExplorerPawn::CaptureView), not the focus left behind.
 		const ARueExplorerPawn* Explorer = GetExplorerPawn();
 		URueSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<URueSimulationSubsystem>();
 		if (Explorer && Simulation)
 		{
-			const FRueObjectId Anchor = Explorer->IsShipActive() ? Explorer->GetShipReferenceId() : Explorer->GetFocusId();
+			const FRueObjectId Anchor = Explorer->CaptureView().AnchorId;
 			const int32 Index = Simulation->GetEphemeris().FindIndex(Anchor);
 			const URueUniverseSubsystem* Universe = GetGameInstance() ? GetGameInstance()->GetSubsystem<URueUniverseSubsystem>() : nullptr;
 			FRueGalaxyStar Star;
@@ -835,12 +987,31 @@ int32 ARuePlayerController::AddBookmark(const FString& Name)
 	return Exploration->AddBookmark(Label);
 }
 
+int32 ARuePlayerController::BookmarkObject(const FRueObjectId& Id, const FString& Name)
+{
+	URueExplorationSubsystem* Exploration = GetExploration();
+	const ARueExplorerPawn* Explorer = GetExplorerPawn();
+	if (!Exploration || !Explorer)
+	{
+		return INDEX_NONE;
+	}
+	FRueSavedView View;
+	if (!Explorer->MakeOrbitViewOf(Id, View))
+	{
+		Exploration->PostMessage(FString::Printf(TEXT("Cannot bookmark '%s': it cannot be placed from here."), *Id.ToString()), true);
+		return INDEX_NONE;
+	}
+	return Exploration->AddBookmarkView(Name, View);
+}
+
 void ARuePlayerController::GoToBookmark(int32 Index)
 {
-	if (URueExplorationSubsystem* Exploration = GetExploration())
+	// A failed jump changes nothing (the exploration subsystem undoes a system switch), so the maps stay too.
+	URueExplorationSubsystem* Exploration = GetExploration();
+	if (Exploration && Exploration->GoToBookmark(Index))
 	{
-		bMapView = false;
-		Exploration->GoToBookmark(Index);
+		LeaveMapViews();
+		RevalidateSelection(); // the bookmark may lie in another star system
 	}
 }
 
@@ -865,7 +1036,7 @@ bool ARuePlayerController::LoadFromSlot(const FString& Slot)
 	{
 		return false;
 	}
-	bMapView = false;
+	LeaveMapViews();
 	return true;
 }
 
@@ -884,16 +1055,13 @@ bool ARuePlayerController::GenerateSystem(TOptional<uint64> Seed)
 	const FRueGalaxyModel* Model = Universe->GetGalaxyModel();
 	if (!Seed.IsSet() && Model)
 	{
-		TArray<FRueGalaxyStar> Candidates;
-		Model->StarsNear(Universe->SystemToGalactocentricPc(Explorer->GetCameraPositionM()), NewSystemSearchRadiusPc, Candidates);
-		Candidates.RemoveAll([Universe](const FRueGalaxyStar& Star)
+		// A random galaxy star within 50 pc (RandomStarNear: small probe spheres where stars are dense, the whole sphere
+		// where they are sparse). Listing every star of the sphere here took seconds, and millions of stars in the bulge (F8).
+		const uint64 PickSeed = FRueRandom::Mix(FPlatformTime::Cycles64() ^ static_cast<uint64>(FDateTime::UtcNow().GetTicks()));
+		const FRueObjectId ActiveStarId = Universe->GetActiveGalaxyStar().IsSet() ? Universe->GetActiveGalaxyStar()->Id : FRueObjectId();
+		FRueGalaxyStar Chosen;
+		if (Model->RandomStarNear(Universe->SystemToGalactocentricPc(Explorer->GetCameraPositionM()), NewSystemSearchRadiusPc, PickSeed, Chosen, ActiveStarId))
 		{
-			return Universe->GetActiveGalaxyStar().IsSet() && Universe->GetActiveGalaxyStar()->Id == Star.Id;
-		});
-		if (!Candidates.IsEmpty())
-		{
-			FRueRandom Random(FRueRandom::Mix(FPlatformTime::Cycles64() ^ static_cast<uint64>(FDateTime::UtcNow().GetTicks())));
-			const FRueGalaxyStar& Chosen = Candidates[FMath::Min(static_cast<int32>(Random.Uniform() * Candidates.Num()), Candidates.Num() - 1)];
 			if (!VisitGalaxyStar(Chosen.Id, false))
 			{
 				return false;
@@ -915,7 +1083,7 @@ bool ARuePlayerController::GenerateSystem(TOptional<uint64> Seed)
 		Exploration->PostMessage(Error, true);
 		return false;
 	}
-	bMapView = false;
+	LeaveMapViews();
 	ClearSelection();
 	SetOpeningView();
 	const FRueObjectId Selected = GetSelectedId();
@@ -943,8 +1111,7 @@ bool ARuePlayerController::ReturnToSol()
 		Exploration->PostMessage(TEXT("The solar-system catalog could not be loaded (see the log)."), true);
 		return false;
 	}
-	bMapView = false;
-	bGalaxyMap = false;
+	LeaveMapViews();
 	ClearSelection();
 	SetOpeningView();
 	Exploration->PostMessage(TEXT("Back in the solar system."));
@@ -998,12 +1165,12 @@ bool ARuePlayerController::VisitGalaxyStar(const FRueObjectId& StarId, bool bFly
 	{
 		Explorer->SetCameraMode(ERueCameraMode::Free); // the old focus belonged to the previous system
 	}
-	bMapView = false;
-	bGalaxyMap = false;
+	LeaveMapViews();
 	if (bWasSelected || bFlyTo)
 	{
 		SelectObject(StarBody);
 	}
+	RevalidateSelection(); // a body of the system just left is no longer selectable
 	if (bFlyTo)
 	{
 		FocusOn(StarBody);
@@ -1055,6 +1222,8 @@ void ARuePlayerController::UpdateSystemEntry()
 					{
 						Explorer->SetCameraMode(ERueCameraMode::Free);
 					}
+					LeaveMapViews();
+					RevalidateSelection(); // a body of the system just left is no longer selectable
 					if (URueExplorationSubsystem* Exploration = GetExploration())
 					{
 						Exploration->PostMessage(TEXT("Entered the solar system."));
@@ -1121,8 +1290,7 @@ void ARuePlayerController::GoToEclipse(const FRueEclipse& Eclipse)
 	{
 		return;
 	}
-	bMapView = false;
-	bGalaxyMap = false;
+	LeaveMapViews();
 	// Frame from the Sun's side of Earth (solar: the shadow near the disc centre) or Earth's side of the Moon (lunar), a little off the axis.
 	const bool bSolar = Eclipse.Kind == ERueEclipseKind::Solar;
 	const FRueObjectId Anchor = bSolar ? Source.GetPlanetId() : Source.GetMoonId();
@@ -1133,6 +1301,9 @@ void ARuePlayerController::GoToEclipse(const FRueEclipse& Eclipse)
 	View.OrbitDistanceM = bSolar ? 4.0 * Source.GetBodies().EarthEquatorialRadiusM : 6.0 * Source.GetBodies().MoonRadiusM;
 	View.OrbitAzimuthRad = FMath::Atan2(Toward.Y, Toward.X) + FMath::DegreesToRadians(bSolar ? 12.0 : 25.0);
 	View.OrbitElevationRad = FMath::Asin(FMath::Clamp(Toward.Z, -1.0, 1.0)) + FMath::DegreesToRadians(bSolar ? 6.0 : 10.0);
+	// "Go" changes time and framing only: ApplyView sets the movement speed from the view, so it carries the current one
+	// (the user's setting or the mouse wheel), not the struct's default of 1.
+	View.SpeedMultiplier = Explorer->MoveSpeedMultiplier;
 	SelectObject(Anchor);
 	Explorer->ApplyView(View);
 	if (URueExplorationSubsystem* Exploration = GetExploration())
@@ -1155,7 +1326,9 @@ void ARuePlayerController::ToggleGalaxyMap()
 	{
 		bGalaxyMap = false;
 		FString Error;
-		if (Universe->EnsureObjectLoaded(PreGalaxyMapView.AnchorId, &Error) && Explorer->ApplyView(PreGalaxyMapView, &Error))
+		const bool bRestored = Universe->EnsureObjectLoaded(PreGalaxyMapView.AnchorId, &Error) && Explorer->ApplyView(PreGalaxyMapView, &Error);
+		RevalidateSelection(); // EnsureObjectLoaded can change the star system
+		if (bRestored)
 		{
 			Exploration->PostMessage(TEXT("Back to the previous view."));
 		}
@@ -1169,7 +1342,8 @@ void ARuePlayerController::ToggleGalaxyMap()
 	{
 		Explorer->ExitShip();
 	}
-	PreGalaxyMapView = Explorer->CaptureView();
+	// From the system map the galaxy map replaces it: the second N returns to the view from before both maps.
+	PreGalaxyMapView = bMapView ? PreMapView : Explorer->CaptureView();
 	FRueObjectId Home;
 	FRueObjectId::TryParse(Rue::Galaxy::HomeGalaxyId, Home);
 	// Look down on the disc from the Galactic north pole (its direction in the system's ecliptic axes).
@@ -1177,7 +1351,8 @@ void ARuePlayerController::ToggleGalaxyMap()
 	Explorer->SnapToFocus(Home, GalaxyMapDistancePc * Rue::Units::MetersPerParsec, FMath::Atan2(Pole.Y, Pole.X), FMath::Asin(FMath::Clamp(Pole.Z, -1.0, 1.0)));
 	bGalaxyMap = true;
 	bMapView = false;
-	Exploration->PostMessage(TEXT("Galaxy map: the Milky Way face-on from 45 kpc above its north pole. Its stars are a procedural model, not a catalog; N returns."));
+	Exploration->PostMessage(FString::Printf(TEXT("Galaxy map: the Milky Way face-on from 45 kpc above its north pole. Its stars are a procedural model, not a catalog; %s returns."),
+		*KeyName(GalaxyMapName)));
 }
 
 FString ARuePlayerController::GetScaleBandName() const

@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-SCRIPT_VERSION = "1.1.0"  # 1.1.0 (M8): NSSDC mean temperatures, Horizons J2000 state vectors (N-body initial conditions; planets and the Moon)
+SCRIPT_VERSION = "1.2.0"  # 1.1.0 (M8): NSSDC mean temperatures, Horizons J2000 state vectors (N-body initial conditions; planets and the Moon); 1.2.0: rotation validity span on poles with linear terms; reference propagate() holds a/e/i outside the orbit span
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "Data" / "Sources"
 # IAU 2015 Resolution B3: nominal solar effective temperature.
@@ -36,6 +36,13 @@ OBLIQUITY_J2000_RAD = 84381.448 / 3600.0 * DEG  # IAU 1976; matches JPL "Eclipti
 # so validation accepts up to 5x nominal. Implementation fidelity is checked separately (C++ vs this model).
 ACCURACY_FACTOR = 5.0
 MOON_TOLERANCE_M = 2.5e7
+# Validity span written on every rotation block whose pole has linear (precession) terms: J2000 +/- 20 Julian centuries
+# (years 0-4000). The IAU WGCCRE quotes 0.1 deg accuracy for its models but no time span; over this span Earth's linear
+# pole terms stay within EARTH_POLE_TOLERANCE_DEG of the IAU 1976 precessing mean pole (checked in build()). Outside it
+# the simulation holds the linear pole terms at the span's edges and flags the time (Rue::Rotation). A block with a
+# constant pole (Sun, Venus, Uranus, Neptune) gets no span: there is nothing to hold, so it is never flagged.
+ROTATION_VALIDITY_CENTURIES = 20.0
+EARTH_POLE_TOLERANCE_DEG = 0.15
 
 
 # ----------------------------------------------------------------------------- source manifest
@@ -175,9 +182,15 @@ def solve_kepler(mean_anomaly, e):
 
 def propagate(orbit, t_s):
     dt = t_s - orbit["epochSecondsSinceJ2000"]
-    a = orbit["semiMajorAxisM"] + orbit.get("semiMajorAxisRateMPerS", 0.0) * dt
-    e = orbit["eccentricity"] + orbit.get("eccentricityRatePerS", 0.0) * dt
-    inc = orbit["inclinationRad"] + orbit.get("inclinationRateRadPerS", 0.0) * dt
+    # As Rue::Orbit::ElementsAt: the a, e and i rates are held at the validity span's edges (widened to contain the epoch).
+    secular_dt = dt
+    if "validFromSecondsSinceJ2000" in orbit:
+        secular_dt = max(secular_dt, min(0.0, orbit["validFromSecondsSinceJ2000"] - orbit["epochSecondsSinceJ2000"]))
+    if "validToSecondsSinceJ2000" in orbit:
+        secular_dt = min(secular_dt, max(0.0, orbit["validToSecondsSinceJ2000"] - orbit["epochSecondsSinceJ2000"]))
+    a = orbit["semiMajorAxisM"] + orbit.get("semiMajorAxisRateMPerS", 0.0) * secular_dt
+    e = orbit["eccentricity"] + orbit.get("eccentricityRatePerS", 0.0) * secular_dt
+    inc = orbit["inclinationRad"] + orbit.get("inclinationRateRadPerS", 0.0) * secular_dt
     node = orbit["longitudeOfAscendingNodeRad"] + orbit.get("longitudeOfAscendingNodeRateRadPerS", 0.0) * dt
     argp = orbit["argumentOfPeriapsisRad"] + orbit.get("argumentOfPeriapsisRateRadPerS", 0.0) * dt
     n = orbit["meanMotionRadPerS"]
@@ -216,6 +229,22 @@ def angle_diff(a, b):
     return abs(math.remainder(a - b, 2.0 * math.pi))
 
 
+def earth_pole_deviation_deg(pck, t_cy):
+    """Angle between Earth's linear IAU pole and the mean pole of date from the IAU 1976 precession (Lieske et al. 1977,
+    as in Source/UniverseExplorer/Simulation/RueEclipseGround.cpp) at t_cy Julian centuries from J2000."""
+    ra, dec = pck["BODY399_POLE_RA"], pck["BODY399_POLE_DEC"]
+    alpha = (ra[0] + ra[1] * t_cy) * DEG
+    delta = (dec[0] + dec[1] * t_cy) * DEG
+    linear = (math.cos(delta) * math.cos(alpha), math.cos(delta) * math.sin(alpha), math.sin(delta))
+    arcsec = DEG / 3600.0
+    zeta = (2306.2181 * t_cy + 0.30188 * t_cy ** 2 + 0.017998 * t_cy ** 3) * arcsec
+    theta = (2004.3109 * t_cy - 0.42665 * t_cy ** 2 - 0.041833 * t_cy ** 3) * arcsec
+    # Third row of P = R3(-z) R2(theta) R3(-zeta): the pole of date in J2000 equatorial axes (z drops out).
+    mean = (math.sin(theta) * math.cos(zeta), -math.sin(theta) * math.sin(zeta), math.cos(theta))
+    cos_angle = sum(a * b for a, b in zip(linear, mean))
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos_angle))))
+
+
 # ----------------------------------------------------------------------------- build
 def build():
     approx_html = (SOURCES / "jpl_ssd_approx_pos.html").read_text(encoding="utf-8")
@@ -227,6 +256,8 @@ def build():
 
     valid_from = seconds_since_j2000(jd_from_calendar(1800, 1, 1))
     valid_to = seconds_since_j2000(jd_from_calendar(2051, 1, 1))
+    # The rotation validity span must keep Earth's linear pole close to the precessing mean pole (worst at the edges).
+    pole_deviation_deg = max(earth_pole_deviation_deg(pck, t) for t in (-ROTATION_VALIDITY_CENTURIES, ROTATION_VALIDITY_CENTURIES))
 
     standish_prov = lambda name: provenance(
         "jpl_ssd_approx_pos.html", "JPL Solar System Dynamics: Approximate Positions of the Planets (E.M. Standish), Table 1",
@@ -308,6 +339,15 @@ def build():
         dec = pck[f"BODY{naif_id}_POLE_DEC"]
         pm = pck[f"BODY{naif_id}_PM"]
         terms = periodic_terms(naif_id)
+        source = pck_prov(naif_id)
+        span = {}
+        if ra[1] != 0.0 or dec[1] != 0.0:
+            span = {"validFromSecondsSinceJ2000": -ROTATION_VALIDITY_CENTURIES * JULIAN_CENTURY_S,
+                    "validToSecondsSinceJ2000": ROTATION_VALIDITY_CENTURIES * JULIAN_CENTURY_S}
+            source["transformationNotes"] += (
+                f" Validity span J2000 +/- {ROTATION_VALIDITY_CENTURIES:g} Julian centuries (project choice: the IAU quotes 0.1 deg accuracy "
+                f"without a span; over it Earth's linear pole stays within {EARTH_POLE_TOLERANCE_DEG:g} deg of the IAU 1976 precession). "
+                "Outside it the linear pole terms are held at the span's edges; W and the periodic terms keep running.")
         return {
             "model": "iau-linear",
             "referenceFrame": "icrf",
@@ -319,8 +359,9 @@ def build():
             "primeMeridianRad": pm[0] * DEG,
             "rotationRateRadPerS": pm[1] * DEG / DAY_S,
             **({"periodicTerms": terms} if terms else {}),
+            **span,
             "classification": "approximate",
-            "source": pck_prov(naif_id),
+            "source": source,
         }
 
     # M8: mean temperatures (NSSDC fact sheet; 1-bar level for the giants) and the Sun's nominal Teff.
@@ -592,8 +633,12 @@ def build():
     print(f"vectors: {out_vectors.relative_to(ROOT)} ({len(vectors)} vectors)")
     print(f"report : {out_report.relative_to(ROOT)}; worst planet error/nominal = {worst_ratio:.2f}; "
           f"moon max error = {max(e for _, e in moon_errors) / 1e3:.0f} km")
+    spanned = [obj["id"] for obj in objects if "validFromSecondsSinceJ2000" in obj.get("rotation", {})]
+    print(f"rotation: {', '.join(spanned)} (linear pole terms) valid J2000 +/- {ROTATION_VALIDITY_CENTURIES:g} Julian centuries; "
+          f"Earth's linear pole within {pole_deviation_deg:.3f} deg of the IAU 1976 precession at the edges (limit {EARTH_POLE_TOLERANCE_DEG:g} deg)")
     moon_ok = max(e for _, e in moon_errors) <= MOON_TOLERANCE_M
-    return 0 if worst_ratio <= ACCURACY_FACTOR and moon_ok else 1
+    pole_ok = pole_deviation_deg <= EARTH_POLE_TOLERANCE_DEG
+    return 0 if worst_ratio <= ACCURACY_FACTOR and moon_ok and pole_ok else 1
 
 
 if __name__ == "__main__":
