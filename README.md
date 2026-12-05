@@ -6,7 +6,7 @@ Explore the Solar System, fly a spaceship, land on the Moon and travel across th
 - **Real eclipses:** predicted and checked against NASA's catalogue.
 - **The wider galaxy:** a Milky Way of visitable star systems built around real catalogues of stars, galaxies and nebulae.
 
-Version **1.3.1**: milestones M0–M15 complete ([status](Docs/Spec/12_ROADMAP/STATUS.md)).
+Version **1.3.2**: milestones M0–M16 complete ([status](Docs/Spec/12_ROADMAP/STATUS.md)). M16 was a deep audit: 83 confirmed problems found, 82 fixed and 1 partly fixed ([the list](Docs/AUDIT_M16.md)).
 
 ## Video guide
 
@@ -125,7 +125,7 @@ The program needs Windows 64-bit and Unreal Engine 5.8 (launcher build).
 | Build | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\build.ps1` |
 | Unit tests | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\test.ps1` |
 | Game-session tests | add `-Runtime` to the test command |
-| Windows package | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version <x.y.z>` (see [the 1.3.1 release audit](Docs/RELEASE_AUDIT_1.3.1.md)) |
+| Windows package | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version <x.y.z>` (see [the 1.3.2 release audit](Docs/RELEASE_AUDIT_1.3.2.md)) |
 
 ## Documentation
 
@@ -133,6 +133,6 @@ The program needs Windows 64-bit and Unreal Engine 5.8 (launcher build).
 - [Design decisions (ADRs)](Docs/Spec/DECISIONS.md)
 - [Test plan](Docs/Spec/08_QUALITY/TEST_PLAN.md)
 - [Deep audit and fixes (M16): 83 findings and what was done](Docs/AUDIT_M16.md)
-- [Release audit 1.3.1](Docs/RELEASE_AUDIT_1.3.1.md)
+- [Release audit 1.3.2](Docs/RELEASE_AUDIT_1.3.2.md)
 - [How the video guide is made](Tools/Guide/README.md)
 - [Data sources and third-party notices](THIRD_PARTY_NOTICES.md)

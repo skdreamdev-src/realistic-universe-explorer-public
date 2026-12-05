@@ -1,8 +1,8 @@
 # Project Status
 
-Status: RELEASE 1.3.1 built and verified (M15 narrated video guide and first-use fixes; `Docs/RELEASE_AUDIT_1.3.1.md`); GitHub release uploads are pending the owner  
-Current milestone: M15 — Video guide and first-use fixes (post-release)  
-Last updated: 2026-12-01
+Status: RELEASE 1.3.2 built and verified (M16 deep audit, 83 confirmed findings; `Docs/RELEASE_AUDIT_1.3.2.md`); GitHub release uploads are pending the owner  
+Current milestone: M16 — Deep audit and fixes (post-release)  
+Last updated: 2026-12-04
 
 ## Milestone status
 
@@ -27,7 +27,7 @@ Last updated: 2026-12-01
   - planets fell into the Sun after 10,000 years;
   - the overlay broke at large text sizes;
   - the backup sync deleted the session snapshot, and the public mirror's gate could not read compressed Blender files.
-  Evidence: see "M16 evidence"; tag `m16`.
+  Evidence: see "M16 evidence"; tag `m16`. In the 1.3.2 zip, with the re-filmed video guide.
 - [x] M15 Video guide (after the release, ADR-034): a narrated, subtitled four-minute guide filmed from the real program (`Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4`). Making it found and fixed: the clock stepping between the camera and the views (a landed ship sat 1.5 km off the drawn terrain), head-on flights overshooting into the ground, the free camera left behind by the moving Moon or sinking below the ground, and V not re-entering a parked ship. Evidence: see "M15 evidence"; tag `m15`. In the 1.3.1 zip, which carries the guide beside the executable.
 - [x] M13 Terrain relief (after the release, ADR-032): LOLA, MOLA and MESSENGER elevation models shade the Moon, Mars and Mercury with their true slopes, and the ship lands on the terrain. Evidence: see "M13 evidence"; tag `m13`. Not in the 1.1.0 zip.
 - [x] M11 Stellar populations (after the release, ADR-030): red giants and white dwarfs in the procedural galaxy, and systems around them laid out from their progenitors. Evidence: see "M11 evidence"; tag `m11`. Not in the 1.0.0 zip.
@@ -61,6 +61,7 @@ Scope: ADR-035; `Docs/AUDIT_M16.md` lists the findings. The owner asked to "chec
 | Filming | `Tools\test.ps1 -Gallery -Filter RUE.Runtime.VideoTour -ExtraArgs "-RueVideoTour -UseFixedTimeStep -FPS=20 -RenderOffScreen" -TimeoutSeconds 3600` | Passed: 2,663 frames requested by 17 filmed segments, **0 missing on disk**. The landing touched down after 40.1 s of game time at 1.50 m/s. Contact sheets were reviewed: real typing in the search box, and the rate climbing from 10 s/s to 1 h/s |
 | Video | `python -I Tools\Guide\compose_video.py` | 266.8 s, 5,335 frames, 1280 × 820 H.264 at 20 fps with AAC (22,050 Hz), 13.8 MB; 59 subtitle cues; preview GIF 26.5 s (6.3 MB). Frames taken from the MP4 were reviewed: every highlight sits on its control after the layout change, and the card lists Esc and G. `Docs/Evidence/M16/video_*.png` |
 | Packaged Development | `Tools\package.ps1`, then `Tools\package.ps1 -SkipPackage -Smoke` | BUILD SUCCESSFUL (1,066 MB). **38 / 38 passed inside the packaged game**: the 17 runtime scenarios and 21 numeric unit specs, including the clock's large-time precision on game-target code. The package's own settings file was unchanged |
+| Packaged Shipping 1.3.2 | `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version 1.3.2`, built from a neutral drive letter | BUILD SUCCESSFUL. Launch check passed: "closed cleanly, no crash report", now also watching `%LOCALAPPDATA%\UniverseExplorer\Saved\Crashes` (F53). The first launch's window was found minimised, so its screenshot was 160 × 28. A second launch of the same binary rendered at 1280 × 720 (`Docs/Evidence/M16/shipping_launch_1.3.2.png`), and the check now restores a minimised window before the screenshot. Zip 373 MB, 74 entries, with the new video guide (identical to `Docs/Guide`); SHA-256 `f5c4690e…4d037bfee9a`. Every file was scanned: **no local paths**. `Docs/RELEASE_AUDIT_1.3.2.md` |
 
 ## M15 evidence (2026-12-01)
 

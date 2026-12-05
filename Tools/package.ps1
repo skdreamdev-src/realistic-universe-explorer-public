@@ -125,10 +125,19 @@ public static class RueWindow {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int command);
 }
 '@
         $handle = $process.MainWindowHandle
         if ($handle -eq [IntPtr]::Zero) { throw 'no main window handle' }
+        # A window minimised by the session (focus moved away, a locked or minimised remote desktop) reports the
+        # 160x28 minimised frame: restore it first, or the screenshot shows only a title bar (seen once, 1.3.2).
+        if ([RueWindow]::IsIconic($handle)) {
+            [void][RueWindow]::ShowWindow($handle, 9) # SW_RESTORE
+            Start-Sleep -Seconds 3
+            Write-Host "The game window was minimised; restored it for the screenshot (minimised now: $([RueWindow]::IsIconic($handle)))"
+        }
         $rect = New-Object RueWindow+RECT
         [void][RueWindow]::GetWindowRect($handle, [ref]$rect)
         $width = $rect.Right - $rect.Left; $height = $rect.Bottom - $rect.Top
