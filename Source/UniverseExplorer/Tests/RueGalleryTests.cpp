@@ -565,7 +565,10 @@ bool FRueGalleryTest::RunTest(const FString& Parameters)
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("70_layout_200_events_search_f3.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, -1, false, 2.0f, 1 | 2 | 4 },
 		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("71_layout_075_events.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, -1, false, 0.75f, 1 },
 		{ TEXT("sol"), 30.0 * 3.0857e16, 0.0, 0.0, TEXT("72_layout_200_galaxy_star.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SelectNearestStar, false, -1, false, 2.0f },
-		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("73_back_to_sol.png") },
+		// F107 at the sizes where the detail line used to run into Go (125 % and up): EVENTS alone.
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("73_layout_150_events.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, -1, false, 1.5f, 1 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("74_layout_200_events.png"), NaN, -1.0, false, 0.0, -1, FGalleryStop::EView::SunRelative, false, -1, false, 2.0f, 1 },
+		{ TEXT("earth"), 2.2e7, 0.6, 0.25, TEXT("75_back_to_sol.png") },
 	};
 	// -RueProfileGpu: frame Earth with the galaxy layers on, then log one ProfileGPU breakdown (M7 benchmark).
 	if (FParse::Param(FCommandLine::Get(), TEXT("RueProfileGpu")))
