@@ -40,6 +40,28 @@ The owner's three concept boards are traced in `Docs/Spec/05_VISUAL_DESIGN/DESIG
 - galaxies and nebulae (M7);
 - simulation settings: gravity mode (M8, done), display mode and quality level (M9, done).
 
+## M16 evidence (2026-12-02 to 2026-12-04)
+
+Scope: ADR-035; `Docs/AUDIT_M16.md` lists the findings. The owner asked to "check deeply and deeply to find any bugs and complete all end to end".
+
+| Check | Command | Observed result |
+|---|---|---|
+| Audit | Multi-agent workflow: 17 finders, a completeness critic with 5 gap finders, merging, 3 skeptics per finding | 125 raw findings, 83 after merging. All 83 confirmed by at least 2 of 3 skeptics (code path, reachability, documented intent): 2 high, 29 medium, 52 low |
+| Fixes | Workflow of 33 agents: 9 groups owning disjoint files (no builds), each reviewed by an independent agent and refined, then integration and layout. F51 and F52 were fixed first by hand, because the sync runs after every turn | 82 fixed, 1 partly fixed (F116: alias lists need the owner's decision). 102 files changed before integration |
+| Sync gate (F51) | Gate functions tested on scratch files; `Tools\Sync\sync_to_github.ps1 -CheckPublicOnly` | **16 / 16 tests passed**:<br>• all 16 `.blend` files refused as unscannable;<br>• the spec package zip opened and clean;<br>• a leak found inside a deflated zip entry;<br>• gzip refused;<br>• a UTF-16 user path found.<br>The real mirror passed (522 files). The daily syncs of 12-02 and 12-03 passed the stricter gate |
+| Session backup (F52) | Same tests; `Saved/Logs/RueSync.log` | The 172 MB session was stored as 6 gzip parts (largest 19.5 MB) and restored byte for byte. Finished parts stay unchanged after an append. The syncs at 05:52 and 21:00 on 12-02 and at 21:00 on 12-03 stored it |
+| Build | `Tools\build.ps1`; `Tools\build.ps1 -Target UniverseExplorer` | Succeeded with no warnings. In the Game target, `UniverseExplorer.Shared.rsp` holds `/fp:precise` and no `/fp:fast`, and UBT built the `FPPrecise` shared PCH (F3) |
+| Golden fixture (F9) | `$env:RUE_WRITE_FIXTURES='1'; Tools\test.ps1 -Filter "StartsWith:RUE.Procedural"`, then again without the variable | Exactly the predicted 18 lines changed: 16 version strings, the moon's rotation rate (2.5854811036761222e-05 to 2.5852489751930697e-05) and its note. Nothing else in the generated system changed |
+| Unit tests | `Tools\test.ps1` | **259 / 259 passed** (83 new `RUE.Audit.*`). Measured:<br>• 192 / 192 head-on approaches touch down gently, the fastest at 2.000 m/s;<br>• 23,040 Poisson draws identical to the full table;<br>• 24 "New system" picks in 0.48 s;<br>• the 4-year EVENTS search takes 3.3 ms in 92 steps (longest 0.05 ms);<br>• the Earth-only Sun takes 0.71 ms against 16.85 ms;<br>• 66 overlay layouts checked |
+| Runtime | `Tools\test.ps1 -Runtime` | **17 / 17 passed**: the 12 earlier scenarios, now including the gallery and the video tour, plus 5 new audit scenarios. `Saved/rue_user_settings.json` was byte-identical before and after (SHA-256, timestamp and size) |
+| Rendered runtime | `Tools\test.ps1 -Runtime -Rendered` | **17 / 17 passed**, including the paint-time checks:<br>• the inspector's header kept through four refreshes of its rows (F34);<br>• RB picks Earth at the view centre (F119) |
+| Gallery | `Tools\test.ps1 -Gallery`, then `-ExtraArgs "-RueGalleryOnly=73_layout+74_layout+75_back"` for the two added stops | Passed: 73 framings, then 3 more. Earth at High ran at 34.5-34.7 FPS (M9 benchmark: 32.4); `Docs/Evidence/M16/gallery_fps_m16.csv`. The layout shots at 75 %, 150 % and 200 % were reviewed: the settings panel above the bars and scrollable to its end, search results above the left panel, EVENTS rows wrapping with Go inside the panel, Visit system visible, the status line ending in "…", and no markers drawn on the ground in Tycho (F30). `Docs/Evidence/M16/` |
+| Tools | `python -I Tools\Data\tests\test_audit_tools.py` | **22 / 22 passed** |
+| Narration | `Tools\Guide\make_narration.ps1` | 23 segments, 242.0 s of speech (`Docs/Evidence/M16/narration_timing.json`). Corrected lines: the period key, the shortcut lines, the Galaxy button, the galaxy model, the rebindable keys, and star travel in "back home" |
+| Filming | `Tools\test.ps1 -Gallery -Filter RUE.Runtime.VideoTour -ExtraArgs "-RueVideoTour -UseFixedTimeStep -FPS=20 -RenderOffScreen" -TimeoutSeconds 3600` | Passed: 2,663 frames requested by 17 filmed segments, **0 missing on disk**. The landing touched down after 40.1 s of game time at 1.50 m/s. Contact sheets were reviewed: real typing in the search box, and the rate climbing from 10 s/s to 1 h/s |
+| Video | `python -I Tools\Guide\compose_video.py` | 266.8 s, 5,335 frames, 1280 × 820 H.264 at 20 fps with AAC (22,050 Hz), 13.8 MB; 59 subtitle cues; preview GIF 26.5 s (6.3 MB). Frames taken from the MP4 were reviewed: every highlight sits on its control after the layout change, and the card lists Esc and G. `Docs/Evidence/M16/video_*.png` |
+| Packaged Development | `Tools\package.ps1`, then `Tools\package.ps1 -SkipPackage -Smoke` | BUILD SUCCESSFUL (1,066 MB). **38 / 38 passed inside the packaged game**: the 17 runtime scenarios and 21 numeric unit specs, including the clock's large-time precision on game-target code. The package's own settings file was unchanged |
+
 ## M15 evidence (2026-12-01)
 
 Scope: ADR-034. The owner could not work out how to use the program and asked for a video guide, then said "go end to end". The guide is filmed from the real program by an automation test, narrated by the offline Windows voice and composed with ffmpeg (`Tools/Guide/README.md`). Making it showed what a first-time user would hit, and those problems were fixed in the program.

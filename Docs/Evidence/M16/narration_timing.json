@@ -1,0 +1,121 @@
+{
+    "fps":  20,
+    "voice":  "Microsoft Zira Desktop",
+    "segments":  [
+                     {
+                         "id":  "title",
+                         "capture":  "none",
+                         "seconds":  11.622
+                     },
+                     {
+                         "id":  "start",
+                         "capture":  "still",
+                         "seconds":  8.373
+                     },
+                     {
+                         "id":  "ui_top",
+                         "capture":  "reuse:start",
+                         "seconds":  9.383
+                     },
+                     {
+                         "id":  "ui_left",
+                         "capture":  "reuse:start",
+                         "seconds":  17.042
+                     },
+                     {
+                         "id":  "ui_right",
+                         "capture":  "reuse:start",
+                         "seconds":  11.892
+                     },
+                     {
+                         "id":  "ui_bottom",
+                         "capture":  "reuse:start",
+                         "seconds":  8.973
+                     },
+                     {
+                         "id":  "select_mars",
+                         "capture":  "still",
+                         "seconds":  7.423
+                     },
+                     {
+                         "id":  "fly_mars",
+                         "capture":  "motion",
+                         "seconds":  5.789
+                     },
+                     {
+                         "id":  "orbit_mars",
+                         "capture":  "motion",
+                         "seconds":  7.123
+                     },
+                     {
+                         "id":  "time_fast",
+                         "capture":  "motion",
+                         "seconds":  18.477
+                     },
+                     {
+                         "id":  "search_saturn",
+                         "capture":  "motion",
+                         "seconds":  7.103
+                     },
+                     {
+                         "id":  "fly_saturn",
+                         "capture":  "motion",
+                         "seconds":  3.194
+                     },
+                     {
+                         "id":  "system_map",
+                         "capture":  "motion",
+                         "seconds":  8.363
+                     },
+                     {
+                         "id":  "moon_go",
+                         "capture":  "motion",
+                         "seconds":  7.643
+                     },
+                     {
+                         "id":  "ship_enter",
+                         "capture":  "motion",
+                         "seconds":  17.556
+                     },
+                     {
+                         "id":  "landing",
+                         "capture":  "timelapse",
+                         "seconds":  10.823
+                     },
+                     {
+                         "id":  "landed_crew",
+                         "capture":  "still",
+                         "seconds":  12.247
+                     },
+                     {
+                         "id":  "free_walk",
+                         "capture":  "motion",
+                         "seconds":  17.037
+                     },
+                     {
+                         "id":  "save",
+                         "capture":  "still",
+                         "seconds":  10.693
+                     },
+                     {
+                         "id":  "galaxy_map",
+                         "capture":  "motion",
+                         "seconds":  11.633
+                     },
+                     {
+                         "id":  "back_home",
+                         "capture":  "motion",
+                         "seconds":  11.728
+                     },
+                     {
+                         "id":  "settings",
+                         "capture":  "still",
+                         "seconds":  13.108
+                     },
+                     {
+                         "id":  "end",
+                         "capture":  "none",
+                         "seconds":  4.764
+                     }
+                 ]
+}

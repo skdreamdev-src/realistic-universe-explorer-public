@@ -14,7 +14,7 @@ New to the program? The four-minute narrated guide shows everything step by step
 
 [![Video guide preview: the title, flying to Mars and Saturn, the system map, flying the ship, landing on the Moon, walking beside the astronaut and the rover, and the galaxy map](Docs/Guide/RealisticUniverseExplorer_VideoGuide_preview.gif)](Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4)
 
-- **Full video:** [RealisticUniverseExplorer_VideoGuide.mp4](Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4) (4 min 12 s, 1280 × 820, 12.9 MB; [direct download](Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4?raw=true))
+- **Full video:** [RealisticUniverseExplorer_VideoGuide.mp4](Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4) (4 min 27 s, 1280 × 820, 13.8 MB; [direct download](Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4?raw=true))
 - **Subtitles (English):** [RealisticUniverseExplorer_VideoGuide.srt](Docs/Guide/RealisticUniverseExplorer_VideoGuide.srt)
 - **Chapters:** starting the program, the screen, visiting a planet, looking around, controlling time, searching, the system map, flying the spaceship, landing, walking around, bookmarks and saving, the galaxy, settings, and a quick-reference card of the main keys.
 - **Filmed from the real program:** an automated tour plays the program and films every frame; only the highlights, key badges and captions are drawn on afterwards ([how it is made](Tools/Guide/README.md)). The release zip carries the video next to `UniverseExplorer.exe`.
@@ -56,7 +56,7 @@ All screenshots are taken from the running program.
 <td width="50%"><img src="Docs/Evidence/M14/63_tessera_station_close.png" alt="Tessera station"><br><sub>Tessera station (fictional)</sub></td>
 </tr>
 <tr>
-<td><img src="Docs/Evidence/M15/video_05_landed_crew.png" alt="Landed on the Moon"><br><sub>Landed on the Moon, with the astronaut and the rover beside the ship</sub></td>
+<td><img src="Docs/Evidence/M16/video_05_landed_crew.png" alt="Landed on the Moon"><br><sub>Landed on the Moon, with the astronaut and the rover beside the ship</sub></td>
 <td><img src="Docs/Evidence/M14/67_landed_crew_mars.png" alt="Eye level on Mars"><br><sub>At eye level on the Martian terrain</sub></td>
 </tr>
 </table>
@@ -80,9 +80,20 @@ All screenshots are taken from the running program.
 
 <table>
 <tr>
-<td width="33%"><img src="Docs/Evidence/M15/video_01_screen_tour.png" alt="The screen explained"><br><sub>The screen, explained one part at a time</sub></td>
-<td width="33%"><img src="Docs/Evidence/M15/video_06_walking_around.png" alt="Walking around"><br><sub>Walking around the parked ship</sub></td>
-<td width="33%"><img src="Docs/Evidence/M15/video_07_quick_reference.png" alt="Quick reference"><br><sub>The quick-reference card</sub></td>
+<td width="33%"><img src="Docs/Evidence/M16/video_01_screen_tour.png" alt="The screen explained"><br><sub>The screen, explained one part at a time</sub></td>
+<td width="33%"><img src="Docs/Evidence/M16/video_08_search_typing.png" alt="Searching"><br><sub>Searching by name</sub></td>
+<td width="33%"><img src="Docs/Evidence/M16/video_07_quick_reference.png" alt="Quick reference"><br><sub>The quick-reference card</sub></td>
+</tr>
+</table>
+
+### Any text size
+
+The interface works from 75 % to 200 % text (settings, F10).
+
+<table>
+<tr>
+<td width="50%"><img src="Docs/Evidence/M16/72_layout_200_galaxy_star.png" alt="200 % text"><br><sub>200 % text: a star of the galaxy, ready to visit</sub></td>
+<td width="50%"><img src="Docs/Evidence/M16/74_layout_200_events.png" alt="Eclipse list at 200 % text"><br><sub>200 % text: coming eclipses</sub></td>
 </tr>
 </table>
 
