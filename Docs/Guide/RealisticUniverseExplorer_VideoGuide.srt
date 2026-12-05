@@ -39,185 +39,197 @@ On the right, the information panel shows real data about the selected object, s
 The orange notes tell you where the data comes from.
 
 11
-00:01:04,112 --> 00:01:07,874
+00:01:04,112 --> 00:01:07,873
 At the bottom are the time controls and the main buttons.
 
 12
-00:01:07,874 --> 00:01:13,155
-The last lines list every keyboard shortcut, so you never have to remember them.
+00:01:07,873 --> 00:01:13,085
+The last lines list the keyboard shortcuts, so you never have to remember them.
 
 13
-00:01:14,155 --> 00:01:15,497
+00:01:14,085 --> 00:01:15,427
 Let's visit Mars.
 
 14
-00:01:15,497 --> 00:01:18,656
+00:01:15,427 --> 00:01:18,586
 Click its name in the list to select it.
 
 15
-00:01:18,656 --> 00:01:21,578
+00:01:18,586 --> 00:01:21,508
 Its information appears on the right.
 
 16
-00:01:22,578 --> 00:01:26,070
+00:01:22,508 --> 00:01:26,000
 Now press F, or double-click the name.
 
 17
-00:01:26,070 --> 00:01:28,367
+00:01:26,000 --> 00:01:28,297
 The camera flies to Mars.
 
 18
-00:01:29,367 --> 00:01:33,724
+00:01:29,297 --> 00:01:33,654
 To look around, hold the right mouse button and move the mouse.
 
 19
-00:01:33,724 --> 00:01:36,490
+00:01:33,654 --> 00:01:36,420
 Turn the mouse wheel to zoom in and out.
 
 20
-00:01:37,490 --> 00:01:39,118
+00:01:37,420 --> 00:01:39,034
 Time runs by itself.
 
 21
-00:01:39,118 --> 00:01:43,920
-Press the period key, or the Faster button, to speed it up.
+00:01:39,034 --> 00:01:44,762
+Press the period key, or the Faster button, a few times to speed it up.
 
 22
-00:01:43,920 --> 00:01:49,210
-Now every second shows a whole hour, and you can watch Mars turn.
+00:01:44,762 --> 00:01:47,022
+Each press is a bigger step.
 
 23
-00:01:49,210 --> 00:01:52,872
-Press comma to slow down, and space to pause.
+00:01:47,022 --> 00:01:52,266
+Now every second shows a whole hour, and you can watch Mars turn.
 
 24
-00:01:53,872 --> 00:01:56,858
-You can also find any object by name.
+00:01:52,266 --> 00:01:55,897
+Press comma to slow down, and space to pause.
 
 25
-00:01:56,858 --> 00:02:00,975
-Click the search box, type Saturn, and press Enter.
+00:01:56,897 --> 00:01:59,883
+You can also find any object by name.
 
 26
-00:02:01,975 --> 00:02:05,169
-The camera takes you to Saturn and its rings.
+00:01:59,883 --> 00:02:04,000
+Click the search box, type Saturn, and press Enter.
 
 27
-00:02:06,169 --> 00:02:08,299
-Press M for the system map.
+00:02:05,000 --> 00:02:08,194
+The camera takes you to Saturn and its rings.
 
 28
-00:02:08,299 --> 00:02:12,560
-It shows the orbits of all the planets around the Sun.
+00:02:09,194 --> 00:02:11,324
+Press M for the system map.
 
 29
-00:02:12,560 --> 00:02:14,532
-Press M again to go back.
+00:02:11,324 --> 00:02:15,585
+It shows the orbits of all the planets around the Sun.
 
 30
-00:02:15,532 --> 00:02:18,050
-Next, let's fly a spaceship.
+00:02:15,585 --> 00:02:17,557
+Press M again to go back.
 
 31
-00:02:18,050 --> 00:02:23,175
-First, go to the Moon: select it in the list and press F.
+00:02:18,557 --> 00:02:21,075
+Next, let's fly a spaceship.
 
 32
-00:02:24,175 --> 00:02:26,531
-Press V to take your spaceship.
+00:02:21,075 --> 00:02:26,200
+First, go to the Moon: select it in the list and press F.
 
 33
-00:02:26,531 --> 00:02:32,459
-W and S fly forward and back, A and D move sideways, Q and E move down and up.
+00:02:27,200 --> 00:02:29,556
+Press V to take your spaceship.
 
 34
-00:02:32,459 --> 00:02:37,855
-Hold the right mouse button to steer, and hold left shift to go faster.
+00:02:29,556 --> 00:02:35,484
+W and S fly forward and back, A and D move sideways, Q and E move down and up.
 
 35
-00:02:37,855 --> 00:02:41,731
-Your speed adapts to your distance from the ground.
+00:02:35,484 --> 00:02:40,880
+Hold the right mouse button to steer, and hold left shift to go faster.
 
 36
-00:02:42,731 --> 00:02:46,538
-When you are below two hundred kilometres, press J.
+00:02:40,880 --> 00:02:44,756
+Your speed adapts to your distance from the ground.
 
 37
-00:02:46,538 --> 00:02:50,344
-The autopilot lands the ship gently on the surface.
+00:02:45,756 --> 00:02:49,563
+When you are below two hundred kilometres, press J.
 
 38
-00:02:50,344 --> 00:02:53,554
-The landing is shown faster than real time.
+00:02:49,563 --> 00:02:53,369
+The autopilot lands the ship gently on the surface.
 
 39
-00:02:54,554 --> 00:02:55,613
-You have landed!
+00:02:53,369 --> 00:02:56,579
+The landing is shown faster than real time.
 
 40
-00:02:55,613 --> 00:03:03,690
-The top line shows your height above the ground and the height of the terrain itself, measured by a real lunar spacecraft.
+00:02:57,579 --> 00:02:58,638
+You have landed!
 
 41
-00:03:03,690 --> 00:03:06,801
-An astronaut and a rover wait beside your ship.
+00:02:58,638 --> 00:03:06,715
+The top line shows your height above the ground and the height of the terrain itself, measured by a real lunar spacecraft.
 
 42
-00:03:07,801 --> 00:03:13,253
-Press V again to step out with the free camera, and look around.
+00:03:06,715 --> 00:03:09,826
+An astronaut and a rover wait beside your ship.
 
 43
-00:03:13,253 --> 00:03:18,534
-Use W, A, S and D to move, and the right mouse button to look.
+00:03:10,826 --> 00:03:16,278
+Press V again to step out with the free camera, and look around.
 
 44
-00:03:18,534 --> 00:03:20,494
-Your ship stays parked.
+00:03:16,278 --> 00:03:21,559
+Use W, A, S and D to move, and the right mouse button to look.
 
 45
-00:03:20,494 --> 00:03:24,838
-Near it, press V to get back in, and J to lift off.
+00:03:21,559 --> 00:03:23,519
+Your ship stays parked.
 
 46
-00:03:25,838 --> 00:03:28,769
-Press B to bookmark a place you like.
+00:03:23,519 --> 00:03:27,863
+Near it, press V to get back in, and J to lift off.
 
 47
-00:03:28,769 --> 00:03:33,125
-F5 saves your whole exploration, and F9 loads it again.
+00:03:28,863 --> 00:03:31,794
+Press B to bookmark a place you like.
 
 48
-00:03:33,125 --> 00:03:36,531
-You can also use the buttons at the bottom.
+00:03:31,794 --> 00:03:36,150
+F5 saves your whole exploration, and F9 loads it again.
 
 49
-00:03:37,531 --> 00:03:39,567
-Press N for the galaxy map.
+00:03:36,150 --> 00:03:39,556
+You can also use the buttons at the bottom.
 
 50
-00:03:39,567 --> 00:03:43,716
-This is our Milky Way, built from real star catalogues.
+00:03:40,556 --> 00:03:42,426
+Press N for the galaxy map.
 
 51
-00:03:43,716 --> 00:03:47,864
-The Galaxy button on the left takes you to other stars.
+00:03:42,426 --> 00:03:48,034
+This is a model of our Milky Way, built from published measurements of its shape.
 
 52
-00:03:48,864 --> 00:03:53,243
-Wherever you are, press Home to come back to the Solar System.
+00:03:48,034 --> 00:03:52,189
+The Galaxy button on the left opens and closes this map too.
 
 53
-00:03:54,243 --> 00:03:56,546
-Press F10 to open the settings.
+00:03:53,189 --> 00:03:57,762
+Wherever you are, press Home to come back to the Solar System.
 
 54
-00:03:56,546 --> 00:04:04,196
-Here you can change the graphics quality, the brightness, the size of the text, and every keyboard key.
+00:03:57,762 --> 00:04:04,917
+From any star system, the New system button on the left, or G, takes you to a random star nearby.
 
 55
-00:04:05,196 --> 00:04:07,419
-That's all you need to know.
+00:04:05,917 --> 00:04:08,252
+Press F10 to open the settings.
 
 56
-00:04:07,419 --> 00:04:09,960
+00:04:08,252 --> 00:04:16,464
+Here you can change the graphics quality, the brightness, the size of the text, and the keys of most actions.
+
+57
+00:04:16,464 --> 00:04:19,025
+Only the movement keys stay fixed.
+
+58
+00:04:20,025 --> 00:04:22,248
+That's all you need to know.
+
+59
+00:04:22,248 --> 00:04:24,789
 Have fun exploring the universe!
