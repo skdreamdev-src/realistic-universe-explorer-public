@@ -222,6 +222,8 @@ bool FRueAuditControllerScenarioTest::RunTest(const FString& Parameters)
 	}
 	Rue::Tests::BeginRuntimeScenario(TEXT("auditcontroller")); // scratch user settings, never the user's
 	DeleteAuditSlots();
+	// F83 loads a save and jumps to a bookmark anchored to an unknown object on purpose; their rejection is logged.
+	AddExpectedMessage(TEXT("Object 'no-such-body' is not in any available catalog"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
 	FAutomationTestBase* Test = this;
 	const TSharedRef<FAuditState> State = MakeShared<FAuditState>();
 	State->StartTimeS = Context.Clock->GetClock().GetSecondsSinceJ2000();

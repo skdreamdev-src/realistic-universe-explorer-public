@@ -16,8 +16,8 @@ New to the program? The four-minute narrated guide shows everything step by step
 
 - **Full video:** [RealisticUniverseExplorer_VideoGuide.mp4](Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4) (4 min 12 s, 1280 × 820, 12.9 MB; [direct download](Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4?raw=true))
 - **Subtitles (English):** [RealisticUniverseExplorer_VideoGuide.srt](Docs/Guide/RealisticUniverseExplorer_VideoGuide.srt)
-- **Chapters:** starting the program, the screen, visiting a planet, looking around, controlling time, searching, the system map, flying the spaceship, landing, walking around, bookmarks and saving, the galaxy, settings, and a quick-reference card of every key.
-- **Made from the real program:** an automated tour films it, so nothing in it is mocked up ([how it is made](Tools/Guide/README.md)). The release zip carries the video next to `UniverseExplorer.exe`.
+- **Chapters:** starting the program, the screen, visiting a planet, looking around, controlling time, searching, the system map, flying the spaceship, landing, walking around, bookmarks and saving, the galaxy, settings, and a quick-reference card of the main keys.
+- **Filmed from the real program:** an automated tour plays the program and films every frame; only the highlights, key badges and captions are drawn on afterwards ([how it is made](Tools/Guide/README.md)). The release zip carries the video next to `UniverseExplorer.exe`.
 
 ## Screenshots
 
@@ -92,15 +92,18 @@ More screenshots for each milestone are in [Docs/Evidence](Docs/Evidence).
 
 | Key or mouse | Action | Key or mouse | Action |
 |---|---|---|---|
-| Left click | select | Space | pause / play |
-| Double click or F | fly to it | `,` and `.` | slower / faster time |
+| Left click (also on a name in the list) | select | Space | pause / play |
+| Double click or F | fly to it | `,` and `.` | slower / faster time (each press is a bigger step) |
+| Esc | deselect (or close the settings) | G | visit a random star nearby |
 | Right mouse + drag | look around | R | reverse time |
 | Mouse wheel | zoom | V | take the ship / step out |
 | M | system map | W A S D, Q E | fly or move; down, up |
 | N | galaxy map | Left Shift | faster |
 | Home | back to the Solar System | J | land / lift off |
 | Tab | orbit or free camera | B, F5, F9 | bookmark, save, load |
-| H | hide the interface | F10 | settings (every key can be changed) |
+| H | hide the interface | F10 | settings (the keys of most actions can be changed; the movement keys stay fixed) |
+
+With a gamepad: the sticks move and look, RB selects what is at the centre of the view, A flies to it and B deselects.
 
 ## Building from source
 
@@ -118,6 +121,7 @@ The program needs Windows 64-bit and Unreal Engine 5.8 (launcher build).
 - [Project status, evidence and known limitations](Docs/Spec/12_ROADMAP/STATUS.md)
 - [Design decisions (ADRs)](Docs/Spec/DECISIONS.md)
 - [Test plan](Docs/Spec/08_QUALITY/TEST_PLAN.md)
+- [Deep audit and fixes (M16): 83 findings and what was done](Docs/AUDIT_M16.md)
 - [Release audit 1.3.1](Docs/RELEASE_AUDIT_1.3.1.md)
 - [How the video guide is made](Tools/Guide/README.md)
 - [Data sources and third-party notices](THIRD_PARTY_NOTICES.md)

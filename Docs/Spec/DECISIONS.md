@@ -53,7 +53,7 @@
 
 - Date: 2026-11-29
 - Status: Accepted for M1; revisit at M5 (multi-level travel) and when real ephemerides arrive
-- Decision: Simulation time is seconds since J2000.0 on the TDB scale, stored as a double-double sum. Small frame increments therefore still accumulate at 1e15 s, where one double ULP is 0.125 s; this relies on UBT's default `/fp:precise`.
+- Decision: Simulation time is seconds since J2000.0 on the TDB scale, stored as a double-double sum. Small frame increments therefore still accumulate at 1e15 s, where one double ULP is 0.125 s. This needs IEEE-precise floating point. UBT 5.8 uses that by default only for Editor and Program targets and compiles Game targets with `/fp:fast`, which folded the sum away in packaged builds up to 1.3.1. Since M16, `UniverseExplorer.Build.cs` sets `FPSemanticsMode.Precise` for every target, and `RueSimulationClock.cpp` refuses to compile under `/fp:fast` (ADR-035).
   - Display is a proleptic Gregorian TDB calendar. TT is treated as TDB, a difference under 2 ms.
   - UTC display is deferred until a leap-second table is added.
   - Rate limits are ±100 Julian years per second; time limits are ±1e17 s. Reaching a limit pauses the clock and is reported, never silently clamped.
@@ -206,7 +206,7 @@
     - Ring shadows on the planet are not implemented.
   - **Translucency order:** the shells share the body centre, so the order is fixed: clouds (1), then atmosphere (2), then rings (3). The star glow stays at 10.
   - **Orbit lines:** orbits are drawn with `Rue::Orbit::SampleOrbitPathAroundBody`.
-    - The path passes exactly through the body's current position.
+    - The path passes exactly through the body's current position. Since M16 this also holds for a body placed by the Moon table or the N-body model: its line is the osculating ellipse of its current state (ADR-035).
     - Samples are refined geometrically from 1e-7 of a revolution, on top of 192 uniform samples.
     - Uniform chords near the focused body, which can be millions of km long, previously crossed the planet's disc after distance compression (seen in the M4 crescent review).
   - **Generated Unreal assets** (`Content/Generated/**`) are tracked in git (LFS). They are reproducible from the scripts, but a fresh clone must run without regenerating them. The ignore rule is now `/Generated/` (repository root only).
@@ -253,7 +253,7 @@
   - It uses the body's material, with vertices in the body-centred frame, so the pattern matches the globe.
   - Float vertex precision is about 0.6 m at Earth's radius, which is acceptable for a prototype.
   - Orbit overlays are hidden while the patch is shown.
-- **Map view (M):** a top-down orbit view of the primary star from 2.2 × the outermost body distance. A second M restores the previous view exactly. Selection is never changed.
+- **Map view (M):** a top-down orbit view of the primary star from 2.2 × the outermost body distance. A second M restores the previous view exactly (near a surface since M16 in the body's own frame, so it returns to the same place on the ground while time runs; the system map and the galaxy map replace each other; ADR-035). Selection is never changed.
 - **HUD occlusion:** the test is now in 3D (angle between directions < the occluder's angular radius). Ground whose centre is behind the camera therefore hides markers below the horizon.
 - **Inputs** (runtime Enhanced Input):
   - V ship, J land / lift-off, Z/C roll, B bookmark, M map, F5/F9 quick save/load.
@@ -338,7 +338,7 @@
 - **Procedural Milky Way (`rue.galaxy` 1.0.0, profile `milkyway-v1`):**
   - Density: thin and thick exponential discs normalised to the sourced local density of star systems at the Sun (339 systems within 10 pc); an exponential bar holding 30% of the systems, near end in the first quadrant; an illustrative four-arm spiral whose phase keeps the local density exact.
   - Brightness LOD (layered population): stars are split into luminosity decades. A band's stars are generated only in cells within the distance at which they reach bolometric magnitude 6.5 (no extinction), between 5 pc (every star near the camera) and 700 pc. About 118,000 stars are around the Sun. Each cell is an independent stream keyed by (band, cell), so any star regenerates from its ID `proc.milkyway-v1.b<band>.c<x>_<y>_<z>.k<n>`. No procedural star lies within 1 pc of the Sun. Cells are capped at 2048 stars; the rest of the galaxy is 50,000 integrated-light particles. The arms start outside the bar (the modulation ramps up from 60% of the bar half-length).
-  - A galaxy star's system is the M6 generator run around that exact star (`GenerateSystemAroundStar`). The standalone M6 path is unchanged (golden fixture). Approaching within ~2,000 au of a galaxy star, or of the Sun, enters its system. G now visits a random galaxy star within 50 pc.
+  - A galaxy star's system is the M6 generator run around that exact star (`GenerateSystemAroundStar`). The standalone M6 path is unchanged (golden fixture). Approaching within ~2,000 au of a galaxy star, or of the Sun, enters its system. G now visits a random galaxy star within 50 pc (since M16 picked by `FRueGalaxyModel::RandomStarNear` in about 20 ms, instead of listing every star within 50 pc for 6-9 s; ADR-035).
 - **Rendering:** one `ARueGalaxyView` actor with instanced components (no actor per star). Each instance is a sprite placed on the GPU (`M_RueGalaxyPoints`, one vertex-shader node): offset from a double-precision anchor, anchor-to-camera vector per component, the same scaled-space distance compression as the system view, and flux-conserving brightness (L/d²).
   - Band layers are rebuilt on worker threads when the camera crosses a cell.
   - Deep-sky objects are illustrative particle models (by morphology) inside their sourced envelope, oriented by position angle and axis ratio, with brightness from their V magnitude where sourced. An object under 24 px on screen draws a 1/8 subset at 8× luminosity (same total light).
@@ -456,9 +456,9 @@
 - Status: Accepted (M10). The owner answered the release question (ADR-028) with "complete this project end to end": read as approval to package Shipping and publish to the private repository. The public mirror stays sources-only (the owner's standing choice).
 - **Scope:** the engineering items of the M9 remediation plan (`Docs/RELEASE_AUDIT_M9.md` §11) that need no approval: an in-app key-rebinding screen with reset buttons, proper motion for the real sky, and eclipse visibility paths with local circumstances. Mapped planetary imagery still needs the owner's approval (asset download with licence implications) and stays proposed.
 - **Key rebinding:**
-  - The settings panel lists the 22 remappable single-key actions. "Change" captures the next key press through Slate (Escape cancels), and the new key applies at once: the controller swaps in a rebuilt Enhanced Input mapping context.
+  - The settings panel lists the 22 remappable single-key actions. "Change" captures the next key press through Slate (Escape cancels, except for Deselect, whose default key is Escape; since M16 a second click on the button also cancels), and the new key applies at once: the controller swaps in a rebuilt Enhanced Input mapping context.
   - `FRueUserSettings::ValidateBinding` refuses non-keyboard keys, the fixed movement and roll keys (WASD/QE, Z/C) and a key held by another action, giving the reason. A file that gives two actions one key keeps both defaults, with a warning.
-  - Only keys that differ from the default are stored. "Reset keys" and "Reset all settings" are in the panel. Tooltips and the hint line show the current keys.
+  - Only keys that differ from the default are stored. "Reset keys" and "Reset all settings" are in the panel. Tooltips, the hint line, messages and labels show the current keys (messages and labels since M16).
 - **Proper motion:**
   - Hipparcos `pmRA` (mu_alpha cos delta) and `pmDE` are fetched with the positions. `rue.star-catalog` v2 adds the two columns and `positionEpochSecondsSinceJ2000`. Named stars gain optional astrometry fields in SI: `properMotionRaCosDecRadPerS`, `properMotionDecRadPerS`, `positionEpochSecondsSinceJ2000` (all three or none; above 1e-11 rad/s, 65 arcsec/yr, is refused).
   - Motion is linear space motion at the catalogue distance (`Rue::Galactic::PropagateIcrsPc`). The catalogue has no radial velocities.
@@ -600,7 +600,7 @@
   - **Globe:** while a relief body's patch is shown, its globe sinks below the deepest terrain (−0.2 % more for the facets), so it cannot hide basin floors. The patch covers 1.3 horizon radii, so the shrink is never seen.
   - **Ship spawn:** entering the ship keeps its minimum height above the terrain, not above the mean sphere.
   - **Scale band:** a camera below the mean sphere (in a basin) counts as "Planet approach". The M7 rule had used a non-negative altitude as its test for a focus body. `RUE.Runtime.GalaxyScenario` caught it: the exploration scenario's Moon landing now ends at −738 m.
-  - **Mars datum:** elevations are relative to the areoid and drawn on the mean sphere. Absolute radii therefore differ from the real ones by the areoid's departure from that sphere: up to about 10 km, mostly its flattening, which the renderer does not model.
+  - **Mars datum:** elevations are relative to the areoid and drawn on the mean sphere. Absolute radii therefore differ from the real ones by the areoid's departure from that sphere: up to about 10 km, mostly its flattening. The globe is drawn with the catalog's triaxial radii, but the near-surface patch, the landing surface and the free camera's floor use the mean sphere, so they do not model it (corrected in M16).
 - **UI:**
   - **HUD:** over a relief body the ship's altitude is "above the terrain", followed by the ground's elevation above the datum and the model's name.
   - **Inspector:** names the model, its range and its datum.
@@ -662,8 +662,8 @@
 - Status: Accepted (M15).
   - The owner wrote: "I don't understand anything how to use this program, make a video guide for use", then "go end to end".
 - **Video:** `Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4`, with English subtitles in the `.srt` beside it.
-  - It runs about four minutes, in 23 chapters: starting the program, the screen, visiting and looking around a planet, time, search, the system map, flying the ship, landing on the Moon, walking around beside the astronaut and the rover, bookmarks and saving, the galaxy map, coming home, settings, and a quick-reference card of every key.
-  - Everything shown is the real program; nothing is mocked up.
+  - It runs about four minutes, in 23 chapters: starting the program, the screen, visiting and looking around a planet, time, search, the system map, flying the ship, landing on the Moon, walking around beside the astronaut and the rover, bookmarks and saving, the galaxy map, coming home, settings, and a quick-reference card of the main keys.
+  - Everything shown is filmed from the real program. The highlights, key badges, captions, and the title and reference cards are drawn on afterwards (until M16, the typing in the search box was too; since M16 the tour types into the real search box).
 - **Pipeline** (`Tools/Guide/README.md`), made only with what is on the machine:
   - **Script:** `video_script.json` holds the narration and overlays.
   - **Voice:** `make_narration.ps1` uses the offline Windows speech voice (System.Speech).
@@ -676,7 +676,7 @@
   - One capture session hung (one core busy, no frames for 17 minutes) while other projects' editors shared the iGPU. That session was stopped and the capture run again.
 - **First-use fixes found while scripting the narration:**
   - **Re-entering a parked ship:** near a parked ship (within 100 km), V gets back into it. Before, V launched a new ship at the camera and abandoned the parked one.
-  - **Braking:** assisted flight brakes with a 0.25 s response (`BrakeTimeS`) and still accelerates with 0.6 s. The target speed falls with the altitude, so with the old 0.6 s lag a head-on approach was underdamped. Holding W towards the Moon hit the ground from 95 km at 248 km/s (seen in the tour's HUD). It now slows to a gentle touchdown, which `RUE.Exploration.Flight` checks. Boost can still make a hard contact, as before.
+  - **Braking:** assisted flight brakes with a 0.25 s response (`BrakeTimeS`) and still accelerates with 0.6 s. The target speed falls with the altitude, so with the old 0.6 s lag a head-on approach was underdamped. Holding W towards the Moon hit the ground from 95 km at 248 km/s (seen in the tour's HUD). It now slows to a gentle touchdown, which `RUE.Exploration.Flight` checks. Boost could still make a hard contact, and so could movement speeds above about 1.1× (superseded in M16: braking is at least critically damped at every speed and with Boost, ADR-035).
   - **Free-camera speed:** the free camera and assisted flight take their speed from the distance to the terrain where a body has relief, not to the mean sphere. Near a high site the camera no longer rushes away.
   - **Walking around a parked ship:** the free camera now travels with the nearest body, and within 0.2 radii of its surface it also turns with it, as if standing on it (`CarryWithFreeAnchor`).
     - Before, the free camera stayed fixed in space. Stepping out of a landed ship (V) left it behind at the Moon's orbital speed, and within seconds the screen showed only stars (seen in the tour).
@@ -695,3 +695,96 @@
   - **Filming off-screen:** the tour is filmed with `-RenderOffScreen`. In a visible window, frames stopped being saved partway through one capture, while the tour logic carried on (probably a minimised window or a locked remote session).
   - **Building beside another project:** `Tools\build.ps1` passes `-NoHotReloadFromIDE` when only another project's Live Coding session runs. UBT refuses to build during any Live Coding session for the same executable, and every launcher-engine project shares `UnrealEditor.exe`. The guard is kept when this project's own session runs.
 - **Not done:** the narration is a synthetic voice in English only, and there is no interactive in-app tutorial.
+
+## ADR-035 — Deep audit and fixes (M16)
+
+- Date: 2026-12-02 to 2026-12-04
+- Status: Accepted (M16). The owner asked to "check deeply and deeply to find any bugs and complete all end to end". Two points are the owner's to decide (see the end).
+- **Audit:** 17 independent reviewers (11 by area, 6 by lens) plus 5 sent by a completeness critic found 125 raw findings, 83 after merging. Each finding was checked by three independent skeptics (code path, reachability, documented intent) and counted with at least two votes: all 83 were confirmed. The list, with the outcome of each, is `Docs/AUDIT_M16.md`.
+- **How it was fixed:** nine groups of files in parallel (no builds), each reviewed independently and refined, then the cross-file changes and the overlay layout. The integrator built, tested and documented everything (STATUS M16).
+- **Decisions made by the fixes** (each amends the ADR named):
+  - **Floating point (ADR-006):** the module is IEEE-precise for every target (`FPSemanticsMode.Precise`). Packaged builds up to 1.3.1 were compiled with `/fp:fast`, which folded the clock's double-double sum away: from about 1e13 s the rate was wrong, and from 2^48 s time stalled at 1 s/s. The packaged smoke test now runs the clock, time-scale, validity and procedural unit specs on game-target code.
+  - **Validity spans (ADR-015):**
+    - Outside an orbit's validity span the a, e and i rates are held at the span's edges, while the node, the argument of periapsis and the mean anomaly keep their rates. Every catalog orbit stays a bound ellipse over the whole ±1e17 s clock range; before, the planets fell into the Sun from +10.6 kyr (Saturn) to +38 kyr (Earth).
+    - Rotation blocks whose IAU pole has linear terms (Mercury, Earth, the Moon, Mars, Jupiter, Saturn) carry a validity span of J2000 ± 20 Julian centuries (years 0-4000), written by `build_solar_system_catalog.py` 1.2.0. Outside it the linear pole terms are held; W and the periodic terms keep running. Earth's axial tilt therefore stays 23.44-23.50° at any time (before: 35.6° at ±10 kyr, 92.5° at ±20 kyr).
+    - The span is a project choice: the IAU gives no span. Over ±20 centuries Earth's linear pole stays within 0.146° of the IAU 1976 precession, and the builder fails above 0.15°. The owner may choose another span.
+    - The inspector shows a notice outside either span and tags the axial tilt "approximate". There is no long-term precession model.
+  - **Orbit lines (ADR-020):** a body placed by the Moon table or the N-body model gets the osculating ellipse of its current state as its line, so the line passes through the drawn body again (the Moon's missed it by 1.5-4.7 lunar radii, and the N-body planets' lines by 2-30 radii).
+  - **Views and saves (ADR-021):**
+    - A free view within 1.2 radii of a body is saved in the body's own frame, marked with the optional view key `"bodyFixed": true` (the schema version stays 1, and files without the key keep their meaning). Builds up to 1.3.1 load such a view with a warning and place it in ecliptic axes.
+    - The camera reaches the frame's clock time right after the clock steps (`URueClockSubsystem::OnClockTicked`), so B, F5/F9, M/N and V never see the previous frame's camera. Before, V beside a parked ship discarded it at 600× and above, and bookmarks came back about 1 km off at 1× and thousands of km off at 3600×.
+    - Saved distances are bounded by 1e25 m (`Rue::Save::MaxViewDistanceM`) instead of 1e22 m, and azimuths are wrapped in constant time (a hand-edited 1e17 used to hang the game).
+    - A load or bookmark jump whose anchor check fails restores the previous system, so it changes nothing.
+    - The system map and the galaxy map replace each other, and any other change of view (a focus, a bookmark, a load, the ship, Tab) leaves both.
+    - Tab during a fly-to ends the flight where it is; Tab after a seamless system entry orbits the nearest body of the new system.
+  - **Flight (ADR-021, ADR-034):**
+    - Assisted flight brakes at least critically damped at every gain: brake time min(0.25 s, 1/(4k)), with k = 0.6 × speed multiplier × boost. The cruise target is measured to the landing gear.
+    - A head-on approach touches down at 2 m/s or less at every speed multiplier from 0.01 to 100, with Boost, at 10-60 fps (192 cases in `RUE.Audit.Flight`). Before, multipliers above about 1.1× hit the ground at up to 32 km/s.
+    - Every touchdown leaves the ship upright on its gear, keeping its heading. Before, a head-on landing stood the ship on its nose, 14 m underground.
+    - Releasing the controls stops the ship faster above 1.67× and with Boost than at 1×. That is intended.
+  - **Procedural generation (ADR-022, ADR-025):**
+    - Generator `rue.starsystem` 1.2.0: synchronous moons spin at exactly the mean motion the propagator uses. The seed-42 golden fixture was regenerated, with 18 lines changed (versions, one rate and its note). Saves are unaffected, because IDs carry the seed, not the version.
+    - `FRueRandom::PoissonTruncated` tabulates only the terms that can change the draw, and the draws stay bit-identical (23,040 draws compared with the full table).
+    - "New system" (G) picks its star with `FRueGalaxyModel::RandomStarNear`: about 20 ms near the Sun, instead of a 6-9 s freeze listing 760,465 cells.
+    - The real sky replaces the naked-eye procedural stars only while the real star catalog is loaded.
+  - **Eclipses (ADR-026):**
+    - The EVENTS tab searches its window in 16-day chunks on the whole-day grid from J2000, within a 3 ms budget per frame. The chunks are cached, so a moved window searches only its new chunks. The relative dates ("in N d", "today") are computed when drawn. Before, a 4-year search ran in one frame every 180 simulated days.
+    - The eclipse source propagates only Earth's orbit for the Sun: bit-identical, and about 24 times cheaper.
+    - Searches that start at a non-whole day find greatest instants up to a second different from before. The NASA comparisons allow 60 s.
+    - Go keeps the movement speed.
+  - **Rendering (ADR-020, ADR-027, ADR-032):**
+    - The near-surface patch appears 200 km above the drawn surface, including the equatorial bulges of Earth, Jupiter and Saturn. While it is shown, every globe sinks below it, but the atmosphere and cloud shells keep their size.
+    - A body hides markers below the horizon down to its deepest ground, so this works in basins such as Tycho and the lunar maria.
+    - The player's ship lights the scene only while flown or parked within 100 km, the V re-entry range.
+    - The station is drawn at any distance.
+    - The real-sky layer is anchored near the camera when the camera is far from the Sun, so named stars no longer vanish when flown to.
+    - Relief has one height at each pole: the last half cell blends to the polar row's mean.
+  - **Input and settings (ADR-018, ADR-021, ADR-028, ADR-029):**
+    - **Gamepad:** RB selects the body or marker nearest the centre of the view.
+    - **Escape:** it closes an open settings panel before it deselects, and Escape can be given back to Deselect in the panel.
+    - **Refused keys:** F11 (the viewport's fullscreen toggle) and, in development builds, the console key cannot be bound.
+    - **Engine debug keys:** `DefaultInput.ini` clears the engine's debug key bindings (`!DebugExecBindings=ClearArray`). In development builds, F5 also switched to the shader-complexity view and F9 wrote a screenshot.
+    - **Display mode:** the panel shows the window mode actually in effect.
+    - **Key names:** messages and labels name the keys currently bound.
+    - **Clicks:** panel backgrounds take their own clicks. A click on an object-list row selects, and a second click within 0.35 s flies there, as in the 3D view and the guide.
+    - **Inspector:** it has "Show orbit" / "Hide orbit" for the selected body (drawn even with orbit lines off, until O or a star-system change). "Bookmark" anchors the bookmark to the selected object.
+  - **Overlay layout (ADR-028):** the overlay works at every text size (75-200 %).
+    - Rows of buttons wrap, and the side panels widen above 100 %.
+    - Drawing order: the search results above everything, then the settings panel above the inspector and the bars.
+    - The status line ends with an ellipsis and shows the whole line as a tooltip.
+    - HUD labels follow the text size, contrast and DPI.
+    - A text-size or contrast change keeps the tab, the search, the scroll positions and any key capture.
+    - Visible changes at 100 %:
+      - the tabs take two rows;
+      - Galaxy sits below New system / Sol;
+      - a fourth inspector button goes on a second row;
+      - EVENTS details take two lines;
+      - F3 is a dark panel between the left panel and the inspector.
+  - **Search:**
+    - It finds designations printed in names (NGC 6822) and IDs typed with spaces or punctuation (HIP 677, M 31).
+    - Procedural galaxy stars are found by their stable ID, and by their PS- name while on screen.
+  - **Tests and tools:**
+    - **Scratch settings:** every game-session scenario, the gallery and the video tour use their own settings file (`Rue::Tests::BeginRuntimeScenario`). `Tools\test.ps1 -Runtime` and the packaged smoke test pass `-RueUserSettings=rue_user_settings_session.json`, so the user's `Saved/rue_user_settings.json` is never read or written.
+    - **Video tour:** it fails on missing frames and on a hard landing. `compose_video.py` refuses an incomplete capture.
+    - **Launch check:** it watches `%LOCALAPPDATA%\UniverseExplorer\Saved\Crashes`, where Shipping writes crash reports. Before, it watched only the package folder, where Shipping never writes. That folder was found empty on 2026-12-02, so no crash was missed for 1.0.0-1.3.1. The check also requires a clean exit.
+    - **Blender:** `run_blender.ps1` keeps Blender's whole output and decides by its exit code. The M14 scripts bake into `Saved/RueBakeStaging` and move the maps into `Art/` only after validation.
+    - **Asset import:** `import_assets.py` checks the manifest hashes before it imports anything.
+    - **Downloads:** the fetch scripts download to `.part` files and move them into place only when they are complete. `-UseCache` keeps a cached file only if it matches its manifest.
+    - **Data:** `build_m8_data.py` 1.2.1 tags all 338 named stars with their constellation. 40 had lost it, including those of the constellations whose abbreviation has a second capital, such as UMa and CMa.
+  - **Repository sync (ADR-024):**
+    - The public mirror's gate refuses content it cannot read (zstd, gzip, xz, bzip2, 7-Zip), opens zip archives, looks for user paths in binary files and checks file paths. `-CheckPublicOnly` runs the gate alone.
+    - The Blender save files (`Art/Source`) are no longer mirrored. The scripts in `Tools/Blender` rebuild them.
+    - A transcript over 32 MB is stored as gzip parts of at most 32 MB of JSONL each. A finished part never changes, and each part is written to a temporary file first. Before, an oversized transcript truncated the previous snapshot and then deleted it, so the session had not been backed up since 2026-12-01 15:57.
+  - **Video guide (ADR-034):**
+    - The narration no longer overstates:
+      - the period key is pressed a few times;
+      - the bottom lines are the keyboard shortcuts, not all of them;
+      - the keys of most actions can be changed;
+      - the Galaxy button opens and closes the map;
+      - the galaxy map is a model.
+    - The tour types into the real search box and presses Faster step by step.
+    - The reference card gained Esc and G.
+- **Owner's decisions:**
+  - **Public repository history (F51):** Blender saves zstd-compressed, which the old gate could not read. So the .blend files published since 2026-11-30 contain a user path (`C:\Users\...\Documents`), and one of them contains the client folder name. They stay in the public repository's history and LFS storage until the repository is deleted and recreated from a clean snapshot. That is a destructive, public action, so it has not been done.
+  - **Search aliases (F116):** alias lists that are not part of a name (Luna, NGC 224, Bayer names) need an optional `aliases` field in the catalog schema, filled by the data builders. It has not been added.
+- **Not done:** the gas giants' floor and patch still use the mean sphere, so below the cloud tops the patch lies 1,581 km (Jupiter) or 2,036 km (Saturn) under the drawn equator. Rotation and orbits have no long-term (multi-millennium) model. The other limitations are listed in STATUS.

@@ -19,6 +19,15 @@ Last updated: 2026-12-01
 - [x] M10 Completion (post-release-candidate remediation, ADR-029): in-app key rebinding, star proper motion, eclipse ground tracks; Shipping package. Evidence: see "M10 evidence"; tag `m10`.
 - [x] M12 Mapped planetary imagery (after the release, ADR-031): public-domain NASA/USGS global maps of Mercury, Earth, the Moon, Mars and Jupiter. Evidence: see "M12 evidence"; tag `m12`. Not in the 1.0.0 zip.
 - [x] M14 Production models (after the release, ADR-033): the ship (v003), the station (v002) and the asteroid (v002) rebuilt with real detail and baked PBR textures, and the boards' astronaut and rover modelled and shown beside the landed ship. Evidence: see "M14 evidence"; tag `m14`. Not in the 1.2.0 zip.
+- [x] M16 Deep audit (ADR-035): a multi-agent audit confirmed 83 findings (2 high, 29 medium, 52 low); 82 are fixed and 1 is partly fixed (search aliases need the owner's decision). They are listed with their fixes in `Docs/AUDIT_M16.md`. Highlights:
+  - the packaged game's clock lost precision (`/fp:fast`);
+  - "New system" froze the game for 6-9 s;
+  - head-on landings crashed at higher speed settings, or ended nose-down;
+  - saved views near a surface returned to the wrong spot;
+  - planets fell into the Sun after 10,000 years;
+  - the overlay broke at large text sizes;
+  - the backup sync deleted the session snapshot, and the public mirror's gate could not read compressed Blender files.
+  Evidence: see "M16 evidence"; tag `m16`.
 - [x] M15 Video guide (after the release, ADR-034): a narrated, subtitled four-minute guide filmed from the real program (`Docs/Guide/RealisticUniverseExplorer_VideoGuide.mp4`). Making it found and fixed: the clock stepping between the camera and the views (a landed ship sat 1.5 km off the drawn terrain), head-on flights overshooting into the ground, the free camera left behind by the moving Moon or sinking below the ground, and V not re-entering a parked ship. Evidence: see "M15 evidence"; tag `m15`. In the 1.3.1 zip, which carries the guide beside the executable.
 - [x] M13 Terrain relief (after the release, ADR-032): LOLA, MOLA and MESSENGER elevation models shade the Moon, Mars and Mercury with their true slopes, and the ship lands on the terrain. Evidence: see "M13 evidence"; tag `m13`. Not in the 1.1.0 zip.
 - [x] M11 Stellar populations (after the release, ADR-030): red giants and white dwarfs in the procedural galaxy, and systems around them laid out from their progenitors. Evidence: see "M11 evidence"; tag `m11`. Not in the 1.0.0 zip.
@@ -119,7 +128,7 @@ Scope: the M9 remediation items that needed no approval, then the release (ADR-0
 | Unit tests | `Tools\test.ps1` | **159 / 159 passed**. New `RUE.Completion`:<br>• proper motion: five stars within 0.04 arcsec of SIMBAD J2000, mu Cas 1.0 arcsec (astrometric binary)<br>• GMST and precession against Meeus examples<br>• all 22 solar eclipses of 2021–2030 against NASA: gamma 0.0007, magnitude 0.0016, greatest-eclipse point 0.57 deg, width 3% and duration 6.3 s (hybrid aside, ADR-029)<br>`RUE.Polish`: rebinding rules |
 | Runtime | `Tools\test.ps1 -Runtime` | **8 / 8 passed**. `RUE.Runtime.PolishScenario`: live rebinding, including real Slate key events ("Capture through Slate key events: yes"). New `RUE.Runtime.CompletionScenario`: "Go" to the 2027-02-06 annular eclipse draws its central line (224 segments), none a day later; Arcturus moves 227.9 arcsec in 100 years. No project warnings or errors |
 | Visual review | `Tools\test.ps1 -Gallery` (52 framings) | Kept in `Docs/Evidence/M10/`:<br>• the settings panel with the keyboard section<br>• the 2024-04-08 total eclipse with its central line, the Moon's shadow on it<br>• the 2027-02-06 annular eclipse |
-| Performance | same run, `gallery_fps.csv` | Not comparable: another Unreal project's game session ran on the machine during both M10 gallery runs. Earth at High measured 26.9–28.3 FPS against 32.4 at M9. M10 adds no per-frame work of that size (cached eclipse path lookup, a 4 Hz proper-motion check), so the M9 figures remain the benchmark |
+| Performance | same run, `gallery_fps.csv` | Not comparable: another Unreal project's game session ran on the machine during both M10 gallery runs. Earth at High measured 26.9–28.3 FPS against 32.4 at M9. M10 adds no per-frame work of that size (cached eclipse path lookup, a 4 Hz proper-motion check), so the M9 figures remain the benchmark. Correction (M16 audit, F103): the EVENTS tab did add such work. It searched four years of eclipses, with ground tracks, in one frame every 180 simulated days (50-100 ms or more). Since M16 it searches in cached 16-day chunks within 3 ms per frame (the whole window takes 3.3 ms in total) |
 | Packaged Development | `Tools\package.ps1 -Smoke` | BUILD SUCCESSFUL (982 MB); **8 / 8 runtime scenarios passed inside the packaged game**; no project warnings or errors |
 | Packaged Shipping | `Tools\package.ps1 -Configuration Shipping -LaunchCheck -Zip -Version 1.0.0` | BUILD SUCCESSFUL (642 MB). Launch check passed: rendered for 40 s, closed cleanly, no crash report; screenshot `Docs/Evidence/M10/shipping_launch_1.0.0.png`. Zip 282 MB, without symbols; SHA-256 in `Docs/RELEASE_AUDIT_1.0.md` |
 | Release | Tags `m10`, `v1.0.0` pushed (private repository) | The GitHub release with the zip is pending: the upload was blocked by Claude Code's permission check and needs the owner (`Docs/RELEASE_AUDIT_1.0.md` §7). Public binaries also need the executable's embedded source paths removed first |
@@ -245,21 +254,21 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 | RUE-004 | Met | Frame and scaled-space tests; camera-relative rendering replaces origin rebasing (ADR-016) |
 | RUE-005 | Met | Clock tests plus runtime checks |
 | RUE-006 | Met | Click, list and search selection with an inspector (runtime scenario, UI tests) |
-| RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated) |
-| RUE-008 | Met | 169 unit tests and 10 runtime scenarios (M12). The M10 set (159 and 8) also ran inside the packaged build |
+| RUE-007 | Met | Kepler orbits, IAU rotation, orbit lines through the body (Horizons-validated). M16: also for bodies placed by the Moon table or the N-body model (osculating ellipses); orbits and poles stay valid over the whole clock range, held at their validity spans' edges with a notice |
+| RUE-008 | Met | 259 unit tests and 17 runtime scenarios (M16); the runtime scenarios, the clock and the numeric audit specs also run inside the packaged build |
 | RUE-009 | Met | Validated against 36 JPL Horizons vectors |
 | RUE-010 | Met | Orbit, free, ship, system-map and galaxy-map views; log-speed flights from 3 m (landed) to 1e24 m with a monotonic approach verified (Earth to Andromeda in the galaxy scenario); scale bands from planet approach to extragalactic; seamless system entry without camera jumps (ADR-025) |
 | RUE-011 | Met | Blender LOD spheres, per-body styles, atmosphere and cloud shells, rings with planet shadow (M3/M4). M12: public-domain NASA/USGS maps for Mercury, Earth, the Moon, Mars and Jupiter (ADR-031); the other bodies keep the illustrative look, disclosed in the inspector; M13: true slopes of the Moon, Mars and Mercury from LOLA, MOLA and the MESSENGER DEM (ADR-032); M14: production models of the ship, station, asteroid, astronaut and rover with baked PBR textures (ADR-033) |
-| RUE-012 | Met | Search by exact ID, name, prefix and tag, with parent disambiguation |
+| RUE-012 | Met, except alias lists | Search by exact ID (also ignoring spaces and punctuation, M16), name (including designations printed in it, such as NGC 6822), prefix, word and tag, with parent disambiguation; procedural galaxy stars by stable ID, and by PS- name while on screen. Alias lists that are not part of a name (Luna, NGC 224, Bayer names) need a schema change awaiting the owner's decision (ADR-035) |
 | RUE-013 | Met | Deterministic generator: byte-identical output per seed, golden fixture, seed and generator version recorded in every dataset (ADR-022) |
 | RUE-014 | Met | Distant objects are instanced (GPU-placed sprites, 41 instanced components for ~245,000 sprites, no actor per star) with brightness LOD for stars and size LOD for deep-sky objects; profiling evidence in "M7 evidence" (A/B FPS, ProfileGPU) |
 | RUE-015 | Met | JSON exploration state (time, view, selection, bookmarks, discoveries): exact round-trip test and runtime save/load/reject scenario |
-| RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. M13: landings on the Moon, Mars and Mercury follow their elevation grids, and the patch follows the terrain (Olympus Mons summit and Tycho in the runtime scenario) |
+| RUE-016 | Met (prototype) | Landing autopilot: controlled landing unit test (10 km, Moon) and runtime landing (300 m); near-surface patch. M13: landings on the Moon, Mars and Mercury follow their elevation grids, and the patch follows the terrain (Olympus Mons summit and Tycho in the runtime scenario). M16: every touchdown, manual or autopilot, leaves the ship upright on its gear, and head-on approaches touch down at 2 m/s or less at every speed setting |
 | RUE-017 | Met | Procedural Milky Way from a published structure model: repeatable generation (determinism and statistics tests, ID round trips) and a performance profile; M11: red giants and white dwarfs as their own deterministic populations (ADR-030) |
 | RUE-018 | Met | Optional selective N-body (Sun, planets, Moon): stability tests (energy, angular momentum, reversibility, determinism), accuracy against Horizons, bounded per-frame cost, Kepler fallback outside ±500 years (ADR-026) |
 | RUE-019 | Met | Every M8 import (IERS, NSSDC, NASA eclipses, Hipparcos, IAU names, Horizons Moon) records URL, retrieval time, SHA-256 and licence; reports in `Data/Reports/m8_import_report.md` and the catalogs' provenance blocks |
 
-## Known limitations (after M15)
+## Known limitations (after M16)
 
 - Surface appearance: Mercury, Earth, the Moon, Mars and Jupiter show public-domain NASA/USGS maps (M12; Jupiter's longitude placement is approximate). The other bodies are procedural and illustrative (disclosed in the inspector). The Moon, Mars and Mercury are shaded with their true slopes (M13: LOLA, MOLA, MESSENGER DEM), but mountains cast no shadows, and there is no detail texture: up close the maps are soft (about 2.7 km per pixel on the Moon, 10 km on Earth). Earth has no relief layer (its map has shaded topography), no night lights and no real clouds.
 - The atmosphere is a rim-glow shell, not a scattering model. Clouds rotate with the body and have no weather motion.
@@ -269,7 +278,26 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - The models (M14) are procedural, hand-tuned hard-surface models with baked PBR textures, not sculpted or photoscanned. Up close, the astronaut and the rover read as good game props, not film-grade characters. They are static: no rig, no animation, no on-foot or rover gameplay. The engine glow is static. The asteroid model is not drawn in the app. A parked ship is not saved with the view: a load leaves it where it is until the ship is launched again.
 - The near-surface patch follows the elevation grid on the Moon, Mars and Mercury (M13), but the grid has 0.25° cells (7.6 km on the Moon), so close to the ground the terrain is smooth; there is no detail texture, and the ship casts no shadow on the ground. Elevations are drawn on the mean sphere: on Mars, absolute radii differ from the real ones by the areoid's departure from it (up to about 10 km, mostly the flattening). Other bodies land on their mean sphere.
 - The video guide (M15) is English only, with a synthetic voice. It shows the 1280 × 720 layout, and there is no interactive tutorial in the program. It must be filmed again after user-interface changes (`Tools/Guide/README.md`).
-- The free camera keeps eye height (1.7 m) above the surface of the body it is near. It cannot go inside a body, including a gas giant's mean sphere.
+- The free camera keeps eye height (1.7 m) above the surface of the solid body it is near, and cannot go inside it or below a gas giant's mean sphere. Catalog spacecraft are open structures it can enter. Below Jupiter's and Saturn's drawn cloud tops, the near-surface patch, the landing surface and the free camera's floor use the mean sphere. Descending over the equator, the view therefore switches from the drawn cloud tops to the patch 200 km above them, with the ground 1,581 km (Jupiter) or 2,036 km (Saturn) lower. The orbit camera never gets that close.
+- Validity spans (M16):
+  - Outside 1800-2050 (the Moon: 1990-2030), the a, e and i of the approximate orbital elements are held at the span's edges, while the orbits keep precessing.
+  - Outside J2000 ± 2000 years, the linear pole terms of Mercury, Earth, the Moon, Mars, Jupiter and Saturn are held. That span is a project choice; the IAU gives none.
+  - There is no long-term secular or precession model. Axial tilts measured against the orbit plane of date therefore drift far from J2000 (Mercury by 1.2° at ±10 kyr).
+  - The inspector shows a notice and tags the tilt "approximate".
+- Search has no alias lists (Luna, NGC 224, Bayer names). They need an optional `aliases` field in the catalog schema, which awaits the owner's decision (ADR-035). Procedural galaxy stars are found by stable ID at any time, and by their PS- name only while marked, focused or selected.
+- Flight (M16):
+  - Assisted-flight braking is firmer above 1.67× and with Boost than at 1×.
+  - An oblique approach at a very high gain can slide for one frame before it touches down, for example 30× or more with Boost, or 100× at 10-20 fps.
+  - During a fly-to, V, B, F5, M and N still see the camera one clock step old.
+- Builds up to 1.3.1 load a body-fixed free view saved by 1.3.2 (near a surface) with a warning, and place it in ecliptic axes.
+- "New system" in sparse space (about 1.3-21 kpc above the disc at the Sun's radius, or near the disc's edge) lists the whole 50 pc sphere: a hitch of about 0.1-0.2 s. Near the Galactic centre a pick takes a few tens of ms.
+- Near a relief pole the surface is a cone towards the polar row's mean: it has one height and no steps, but it is not smooth at the pole point itself.
+- Overlay:
+  - Text that wraps automatically learns its width at its first paint. In a new overlay (startup, or a text-size or contrast change), the hints, the scale note, the settings notes and the developer panel stay on one line for their first frame.
+  - On windows that are not 16:9, the bottom rows lay out 1880 units wide for the very first frame after startup.
+  - The mouse wheel over a panel still zooms the view.
+  - Under `-nullrhi`, Slate does not paint, so paint-time behaviour is checked only in rendered runs (the EVENTS dates, the inspector's header surviving its refresh, panel clicks).
+- The fetch scripts cannot check the size of a download whose server announces no Content-Length: the chunked VizieR, SIMBAD TAP and Horizons queries.
 - Saves are JSON files in `Saved/SaveGames/` with no cloud or versioned migration yet (schema v1 only).
 - One star system is loaded at a time. Every star of the procedural Milky Way can be visited (its system is generated on entry), and standalone M6 systems (`rue.System.Generate <seed>`) are shown at the Sun's place in the galaxy.
 - The naked-eye sky is the real Hipparcos catalogue (points), moved by its proper motions as linear space motion (M10; no radial velocities, so nearby fast stars drift slightly in distance only to second order). Procedural galaxy stars are main-sequence stars, red giants and white dwarfs (M11). There are no binaries, supergiants, neutron stars or black holes, and no proper motion or Galactic rotation over time; evolved stars follow the systems' spatial density (no separate scale heights for old stars); extinction is applied only to the Milky Way's integrated light seen from inside.
@@ -283,13 +311,15 @@ Previews: `Art/Previews/*.png`. Sources: `Art/Source/*.blend`. Manifests: `Art/M
 - The first gallery shot has a one-off hitch of about 0.6 s (first-use shaders and streaming).
 - The clock is per game world (ADR-006).
 - Duplicate JSON keys are not detected.
-- Keyboard remapping covers the 22 single-key actions (settings panel, M10); movement (WASD/QE), roll (Z/C), the mouse and the gamepad are fixed.
+- Keyboard remapping covers the 22 single-key actions (settings panel, M10). Movement (WASD/QE), roll (Z/C), the mouse and the gamepad are fixed. F11 (fullscreen) and, in development builds, the console key cannot be bound (M16). The gamepad selects with RB, the body or marker nearest the view centre (M16). The panels, lists and search need the mouse and keyboard.
 - Windows only. Performance figures are from the audited iGPU over RDP; there is no agreed target PC.
 - Mapped imagery covers five bodies (M12) and relief three (M13). Venus has no visual surface map (its surface is only known by radar), and Saturn, Uranus, Neptune and the other moons have none in this release.
 
 ## Current blockers
 
-- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only), and whether any binary should be published publicly. Planetary imagery was settled in M12. The GitHub release uploads (1.0.0 to 1.3.0) need the owner: Claude Code's permission check refused them three times.
+- None for the release. Open owner decisions (not blockers): a target PC for performance claims (figures are from the audited iGPU only), and whether any binary should be published publicly. Since M16, two more:
+  - whether to delete and recreate the public mirror repository, to purge the Blender files that were published before the gate could read them (F51, ADR-035);
+  - whether to add an optional `aliases` field to the catalog schema for search (F116). Planetary imagery was settled in M12. The GitHub release uploads (1.0.0 to 1.3.0) need the owner: Claude Code's permission check refused them three times.
 
 ## Update rules
 
